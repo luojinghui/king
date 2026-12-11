@@ -266,7 +266,28 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     """
 }
 
-/// Hosts the tab's cached web view.
+/// Hosts the tab's cached web view. Only a container that is on screen claims the view, so the
+/// outgoing container (e.g. when switching to full-screen reading) can't keep it.
+final class WebHostView: NSView {
+    var session: DocumentSession?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        MainActor.assumeIsolated { claim() }
+    }
+
+    @MainActor
+    func claim() {
+        guard window != nil, let session else { return }
+        let web = WebViewStore.shared.view(for: session)
+        guard web.superview !== self else { return }
+        web.removeFromSuperview()
+        web.frame = bounds
+        web.autoresizingMask = [.width, .height]
+        addSubview(web)
+    }
+}
+
 struct WebContentView: NSViewRepresentable {
     let session: DocumentSession
     let source: String
@@ -276,25 +297,16 @@ struct WebContentView: NSViewRepresentable {
     // Read so SwiftUI re-runs update when a jump is requested.
     let pendingLocation: PendingLocation?
 
-    func makeNSView(context: Context) -> NSView {
-        let container = NSView()
-        container.wantsLayer = true
-        return container
+    func makeNSView(context: Context) -> WebHostView {
+        let host = WebHostView()
+        host.session = session
+        return host
     }
 
-    func updateNSView(_ container: NSView, context: Context) {
-        let web = WebViewStore.shared.view(for: session)
-        if web.superview !== container {
-            web.removeFromSuperview()
-            web.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(web)
-            NSLayoutConstraint.activate([
-                web.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                web.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                web.topAnchor.constraint(equalTo: container.topAnchor),
-                web.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
-        }
-        web.update(source: source, isMarkdown: isMarkdown, fileURL: session.url, version: version, zoom: zoom)
+    func updateNSView(_ host: WebHostView, context: Context) {
+        host.session = session
+        host.claim()
+        WebViewStore.shared.view(for: session)
+            .update(source: source, isMarkdown: isMarkdown, fileURL: session.url, version: version, zoom: zoom)
     }
 }

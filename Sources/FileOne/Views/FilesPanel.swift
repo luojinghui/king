@@ -156,10 +156,12 @@ private struct TreeRowView: View {
         .frame(height: 28)
         .background(isSelected ? Color.selectionFill : (hovering ? Color.primary.opacity(0.05) : .clear),
                     in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }
         .focusable()
+        .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.return) { activate(); return .handled }
         .onKeyPress(.space) { activate(); return .handled }

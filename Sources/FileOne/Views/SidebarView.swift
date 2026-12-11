@@ -196,10 +196,12 @@ private struct RecentRow: View {
         .padding(.vertical, 5)
         .background(isActive ? Color.selectionFill : (hovering ? Color.primary.opacity(0.05) : .clear),
                     in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onTapGesture { workspace.openRecent(record) }
         .onHover { hovering = $0 }
         .focusable()
+        .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.return) { workspace.openRecent(record); return .handled }
         .onKeyPress(.space) { workspace.openRecent(record); return .handled }

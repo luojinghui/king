@@ -46,6 +46,9 @@ struct FileOneApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 760)
+        // FileOne restores tabs itself; always present the main window at launch.
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
         .commands { FileOneCommands(workspace: workspace, settings: settings) }
 
         Settings {

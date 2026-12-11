@@ -60,6 +60,18 @@ private struct TabItem: View {
     @State private var hovering = false
     @FocusState private var focused: Bool
 
+    private var fillColor: Color {
+        if isActive { return Color.selectionFill }
+        return Color.primary.opacity(hovering ? 0.06 : 0.025)
+    }
+
+    private var borderColor: Color {
+        if focused { return Color.accentColor.opacity(0.7) }
+        return isActive ? .clear : Color.primary.opacity(0.08)
+    }
+
+    private var borderWidth: CGFloat { focused ? 1.5 : 0.5 }
+
     var body: some View {
         let showClose = hovering || focused || isActive
         HStack(spacing: 0) {
@@ -96,18 +108,13 @@ private struct TabItem: View {
         }
         .padding(.horizontal, TabMetrics.horizontalPadding)
         .frame(height: TabMetrics.height)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isActive ? Color.selectionFill : (hovering ? Color.primary.opacity(0.06) : Color.primary.opacity(0.025)))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(isActive ? Color.clear : Color.primary.opacity(0.08), lineWidth: 0.5)
-        )
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fillColor))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(borderColor, lineWidth: borderWidth))
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
         .focusable()
+        .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.space) { select(); return .handled }
         .onKeyPress(.return) { select(); return .handled }
