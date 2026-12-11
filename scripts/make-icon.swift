@@ -1,4 +1,4 @@
-// Renders the FileOne app icon: a hand-drawn ensō brush circle on deep ink blue.
+// Renders the FileOne app icon: a hand-drawn ink ensō on warm ivory paper with watercolor washes.
 // Usage: swift scripts/make-icon.swift <output.png>
 // Regenerate Resources/AppIcon.icns with scripts/make-icon.sh.
 import AppKit
@@ -29,26 +29,34 @@ NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 let ctx = NSGraphicsContext.current!.cgContext
 
-// MARK: Body — deep ink blue on Apple's 824 pt grid.
+// MARK: Body — warm ivory paper on Apple's 824 pt grid.
 let body = NSRect(x: 100, y: 100, width: 824, height: 824)
 let bodyPath = NSBezierPath(roundedRect: body, xRadius: 186, yRadius: 186)
 ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: color(0x050914, 0.28).cgColor)
-color(0x17213D).setFill()
+ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: color(0x5A4630, 0.14).cgColor)
+color(0xF6F1E8).setFill()
 bodyPath.fill()
 ctx.restoreGState()
 
 ctx.saveGState()
 bodyPath.addClip()
-NSGradient(colors: [color(0x2A3A66), color(0x1A2547), color(0x111832)], atLocations: [0, 0.55, 1],
+NSGradient(colors: [color(0xFDFBF7), color(0xF7F1E7), color(0xEEE5D7)], atLocations: [0, 0.55, 1],
            colorSpace: .sRGB)!.draw(in: body, angle: -90)
-// Soft glow behind the circle.
-NSGradient(colors: [color(0x4A63A8, 0.35), color(0x4A63A8, 0)])!
-    .draw(fromCenter: NSPoint(x: 512, y: 520), radius: 0, toCenter: NSPoint(x: 512, y: 520), radius: 420, options: [])
+// Watercolor washes: soft, irregular pools of pale peach and pale blue behind the circle.
+func wash(_ c: NSColor, at center: NSPoint, radius: CGFloat, blobs: Int) {
+    for _ in 0..<blobs {
+        let o = NSPoint(x: center.x + rng.range(-0.25, 0.25) * radius, y: center.y + rng.range(-0.25, 0.25) * radius)
+        let r = radius * rng.range(0.55, 0.95)
+        NSGradient(colors: [c, c.withAlphaComponent(0)])!
+            .draw(fromCenter: o, radius: 0, toCenter: o, radius: r, options: [])
+    }
+}
+wash(color(0xF6B98F, 0.16), at: NSPoint(x: 600, y: 612), radius: 330, blobs: 6)
+wash(color(0xA9C3EE, 0.15), at: NSPoint(x: 420, y: 410), radius: 310, blobs: 6)
 // Fine grain.
 for _ in 0..<4200 {
     let x = rng.range(body.minX, body.maxX), y = rng.range(body.minY, body.maxY), s = rng.range(0.8, 2.0)
-    (rng.next() > 0.5 ? color(0xFFFFFF, rng.range(0.02, 0.05)) : color(0x000000, rng.range(0.04, 0.08))).setFill()
+    (rng.next() > 0.5 ? color(0xFFFFFF, rng.range(0.20, 0.40)) : color(0x6B5440, rng.range(0.03, 0.07))).setFill()
     NSBezierPath(ovalIn: NSRect(x: x, y: y, width: s, height: s)).fill()
 }
 
@@ -58,7 +66,7 @@ let baseRadius: CGFloat = 238
 let startAngle: CGFloat = 1.08 * .pi         // enters on the left, just below horizontal
 let sweep: CGFloat = 1.86 * .pi              // clockwise, leaving an open gap at the lower left
 let steps = 1400
-let cream = color(0xF4EBDD)
+let cream = color(0x1F2738)   // brush ink (name kept for the stroke code below)
 
 func point(_ t: CGFloat, radialOffset: CGFloat = 0) -> NSPoint {
     let a = startAngle - sweep * t
@@ -126,7 +134,7 @@ for k in 0..<9 {
         grain.line(to: point(t, radialOffset: lane * width(t)))
         i += 4
     }
-    color(0xD9C8AE, k % 2 == 0 ? 0.55 : 0.35).setStroke()
+    color(0x6A7590, k % 2 == 0 ? 0.45 : 0.28).setStroke()
     grain.stroke()
 }
 
