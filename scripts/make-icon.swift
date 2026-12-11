@@ -1,4 +1,4 @@
-// Renders the FileOne app icon: an abstract, hand-drawn mark on warm paper.
+// Renders the FileOne app icon: a hand-drawn ensō brush circle on deep ink blue.
 // Usage: swift scripts/make-icon.swift <output.png>
 // Regenerate Resources/AppIcon.icns with scripts/make-icon.sh.
 import AppKit
@@ -6,7 +6,7 @@ import AppKit
 let canvas: CGFloat = 1024
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon_1024.png"
 
-/// Deterministic random numbers so the "hand-drawn" wobble is identical on every render.
+/// Deterministic random numbers so the brush texture is identical on every render.
 struct Rand {
     var state: UInt64
     mutating func next() -> CGFloat {
@@ -15,7 +15,7 @@ struct Rand {
     }
     mutating func range(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * next() }
 }
-var rng = Rand(state: 424)
+var rng = Rand(state: 2026)
 
 func color(_ hex: UInt32, _ a: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
@@ -29,114 +29,118 @@ NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 let ctx = NSGraphicsContext.current!.cgContext
 
-// MARK: Body — warm paper on Apple's 824 pt grid.
+// MARK: Body — deep ink blue on Apple's 824 pt grid.
 let body = NSRect(x: 100, y: 100, width: 824, height: 824)
 let bodyPath = NSBezierPath(roundedRect: body, xRadius: 186, yRadius: 186)
 ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: color(0x3A2A1A, 0.28).cgColor)
-color(0xF3EDE2).setFill()
+ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: color(0x050914, 0.28).cgColor)
+color(0x17213D).setFill()
 bodyPath.fill()
 ctx.restoreGState()
 
 ctx.saveGState()
 bodyPath.addClip()
-NSGradient(colors: [color(0xFAF6EE), color(0xF1E9DC), color(0xE9DFCF)], atLocations: [0, 0.6, 1],
+NSGradient(colors: [color(0x2A3A66), color(0x1A2547), color(0x111832)], atLocations: [0, 0.55, 1],
            colorSpace: .sRGB)!.draw(in: body, angle: -90)
-// Paper grain: tiny specks of light and dark.
-for _ in 0..<5200 {
-    let x = rng.range(body.minX, body.maxX), y = rng.range(body.minY, body.maxY)
-    let s = rng.range(0.8, 2.2)
-    (rng.next() > 0.5 ? color(0x6B5440, rng.range(0.03, 0.07)) : color(0xFFFFFF, rng.range(0.10, 0.25))).setFill()
+// Soft glow behind the circle.
+NSGradient(colors: [color(0x4A63A8, 0.35), color(0x4A63A8, 0)])!
+    .draw(fromCenter: NSPoint(x: 512, y: 520), radius: 0, toCenter: NSPoint(x: 512, y: 520), radius: 420, options: [])
+// Fine grain.
+for _ in 0..<4200 {
+    let x = rng.range(body.minX, body.maxX), y = rng.range(body.minY, body.maxY), s = rng.range(0.8, 2.0)
+    (rng.next() > 0.5 ? color(0xFFFFFF, rng.range(0.02, 0.05)) : color(0x000000, rng.range(0.04, 0.08))).setFill()
     NSBezierPath(ovalIn: NSRect(x: x, y: y, width: s, height: s)).fill()
 }
 
-// MARK: Sun — an irregular, slightly lopsided terracotta blob.
-func blob(center: NSPoint, radius: CGFloat, wobble: CGFloat, lobes: [CGFloat]) -> NSBezierPath {
-    let path = NSBezierPath()
-    let steps = 180
-    for i in 0...steps {
-        let t = CGFloat(i) / CGFloat(steps) * 2 * .pi
-        var r = radius
-        for (k, phase) in lobes.enumerated() { r += wobble / CGFloat(k + 1) * sin(CGFloat(k + 2) * t + phase) }
-        let p = NSPoint(x: center.x + r * cos(t), y: center.y + r * sin(t))
-        if i == 0 { path.move(to: p) } else { path.line(to: p) }
-    }
-    path.close()
-    return path
-}
-let sun = blob(center: NSPoint(x: 612, y: 600), radius: 178, wobble: 14, lobes: [0.4, 2.1, 4.0])
-ctx.saveGState()
-sun.addClip()
-NSGradient(colors: [color(0xF08A4B), color(0xE2582F)], atLocations: [0, 1], colorSpace: .sRGB)!
-    .draw(in: NSRect(x: 420, y: 410, width: 390, height: 390), angle: -60)
-// Dry-brush texture: lighter streaks inside the sun.
-for _ in 0..<36 {
-    let y = rng.range(420, 790), x = rng.range(420, 790)
-    color(0xFFD9B8, rng.range(0.05, 0.11)).setStroke()
-    let streak = NSBezierPath()
-    streak.lineWidth = rng.range(2, 6)
-    streak.lineCapStyle = .round
-    streak.move(to: NSPoint(x: x, y: y))
-    streak.line(to: NSPoint(x: x + rng.range(40, 120), y: y + rng.range(-14, 14)))
-    streak.stroke()
-}
-ctx.restoreGState()
+// MARK: Ensō — one brush stroke, blunt entry, full body, dissolving into a dry-brush tail.
+let center = NSPoint(x: 512, y: 512)
+let baseRadius: CGFloat = 238
+let startAngle: CGFloat = 1.08 * .pi         // enters on the left, just below horizontal
+let sweep: CGFloat = 1.86 * .pi              // clockwise, leaving an open gap at the lower left
+let steps = 1400
+let cream = color(0xF4EBDD)
 
-// MARK: Ink — one continuous brush stroke looping through the composition.
-/// Catmull-Rom interpolation through control points.
-func spline(_ pts: [NSPoint], samples: Int) -> [NSPoint] {
-    var out: [NSPoint] = []
-    for i in 0..<(pts.count - 1) {
-        let p0 = pts[max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[min(i + 2, pts.count - 1)]
-        for s in 0..<samples {
-            let t = CGFloat(s) / CGFloat(samples), t2 = t * t, t3 = t2 * t
-            func c(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
-                0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
-            }
-            out.append(NSPoint(x: c(p0.x, p1.x, p2.x, p3.x), y: c(p0.y, p1.y, p2.y, p3.y)))
+func point(_ t: CGFloat, radialOffset: CGFloat = 0) -> NSPoint {
+    let a = startAngle - sweep * t
+    // A hand-held circle: slightly egg-shaped and drifting inward as the brush travels.
+    let r = baseRadius + 6 * sin(2 * a + 0.9) + 3 * sin(3 * a + 2.0) - 10 * t + radialOffset
+    return NSPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
+}
+
+/// Brush half-width: blunt press, slight swell, then a long taper handed over to the bristles.
+func width(_ t: CGFloat) -> CGFloat {
+    let entry = 26 + 10 * min(t / 0.05, 1)
+    let swell = 1 + 0.10 * sin(.pi * min(t / 0.6, 1))
+    let taper = t < 0.58 ? 1 : max(1 - (t - 0.58) / 0.36, 0)
+    return entry * swell * (0.25 + 0.75 * taper)
+}
+
+// Solid body with slightly rough edges.
+for i in 0...steps {
+    let t = CGFloat(i) / CGFloat(steps)
+    guard t <= 0.84 else { break }
+    let w = width(t) * (t > 0.6 ? 0.9 : 1) + rng.range(-1.2, 1.2)
+    let p = point(t)
+    cream.setFill()
+    NSBezierPath(ovalIn: NSRect(x: p.x - w, y: p.y - w, width: w * 2, height: w * 2)).fill()
+}
+
+// Bristles: strands spread across the brush that take over as the body thins, then break apart.
+let strands = 24
+for k in 0..<strands {
+    let lane = (CGFloat(k) / CGFloat(strands - 1)) * 2 - 1
+    let strandEnd = rng.range(0.92, 1.0) - abs(lane) * 0.06
+    var segment: NSBezierPath?
+    func flush() { if let seg = segment { cream.setStroke(); seg.stroke() }; segment = nil }
+    for i in Int(0.50 * CGFloat(steps))...steps {
+        let t = CGFloat(i) / CGFloat(steps)
+        if t > strandEnd { break }
+        let dryness = max(0, (t - 0.80) / 0.20)
+        if rng.next() < 0.004 + 0.06 * dryness { flush(); continue }
+        // Strands keep the brush's original spread even as the solid body narrows.
+        let spread = max(width(t), 15) * 0.95
+        let p = point(t, radialOffset: lane * spread)
+        if let seg = segment { seg.line(to: p) } else {
+            let seg = NSBezierPath()
+            seg.lineCapStyle = .round
+            seg.lineJoinStyle = .round
+            seg.lineWidth = rng.range(3.0, 5.5) * (1 - 0.4 * dryness)
+            seg.move(to: p)
+            segment = seg
         }
     }
-    out.append(pts.last!)
-    return out
+    flush()
 }
 
-let control: [NSPoint] = [
-    NSPoint(x: 236, y: 300), NSPoint(x: 330, y: 248), NSPoint(x: 470, y: 268), NSPoint(x: 560, y: 360),
-    NSPoint(x: 548, y: 478), NSPoint(x: 440, y: 520), NSPoint(x: 350, y: 452), NSPoint(x: 386, y: 352),
-    NSPoint(x: 520, y: 318), NSPoint(x: 680, y: 350), NSPoint(x: 780, y: 300),
-]
-let path = spline(control, samples: 60)
-ctx.saveGState()
-let ink = color(0x231B15)
-for (i, p) in path.enumerated() {
-    let t = CGFloat(i) / CGFloat(path.count - 1)
-    // Pressure: starts light, swells through the loop, tapers out at the end.
-    let pressure = pow(sin(.pi * min(t * 1.08, 1)), 0.7)
-    let r = 6 + 17 * pressure + rng.range(-0.8, 0.8)
-    ink.setFill()
-    let jitter = NSPoint(x: p.x + rng.range(-0.8, 0.8), y: p.y + rng.range(-0.8, 0.8))
-    NSBezierPath(ovalIn: NSRect(x: jitter.x - r, y: jitter.y - r * 0.86, width: r * 2, height: r * 1.72)).fill()
-}
-ctx.restoreGState()
-// Dry-brush tail: a few hairlines splitting off where the stroke lifts.
-for k in 0..<4 {
-    let tail = path.suffix(70)
-    let hair = NSBezierPath()
-    hair.lineWidth = rng.range(1.2, 2.4)
-    hair.lineCapStyle = .round
-    let offset = CGFloat(k - 2) * 4.5
-    for (j, p) in tail.enumerated() {
-        let q = NSPoint(x: p.x, y: p.y + offset * CGFloat(j) / 70)
-        if j == 0 { hair.move(to: q) } else { hair.line(to: q) }
+// Hair grain: faint lines running with the stroke, as left by individual brush hairs.
+for k in 0..<9 {
+    let lane = rng.range(-0.75, 0.75)
+    let from = rng.range(0.03, 0.25), to = rng.range(0.45, 0.75)
+    let grain = NSBezierPath()
+    grain.lineWidth = rng.range(1.0, 2.0)
+    grain.lineCapStyle = .round
+    var i = Int(from * CGFloat(steps))
+    grain.move(to: point(from, radialOffset: lane * width(from)))
+    while CGFloat(i) / CGFloat(steps) < to {
+        let t = CGFloat(i) / CGFloat(steps)
+        grain.line(to: point(t, radialOffset: lane * width(t)))
+        i += 4
     }
-    ink.withAlphaComponent(rng.range(0.35, 0.6)).setStroke()
-    hair.stroke()
+    color(0xD9C8AE, k % 2 == 0 ? 0.55 : 0.35).setStroke()
+    grain.stroke()
 }
 
-// MARK: Accent — a small hand-placed blue dot.
-let dot = blob(center: NSPoint(x: 300, y: 690), radius: 34, wobble: 4, lobes: [1.0, 3.0])
-color(0x2E5BD6).setFill()
-dot.fill()
+// MARK: Accent — a small warm seal dot at the heart of the circle.
+let dotCenter = NSPoint(x: 512, y: 512)
+let dot = NSBezierPath()
+for i in 0...120 {
+    let a = CGFloat(i) / 120 * 2 * .pi
+    let r = 25 + 0.8 * sin(3 * a + 0.4) + 0.6 * sin(2 * a + 1.3)
+    let p = NSPoint(x: dotCenter.x + r * cos(a), y: dotCenter.y + r * sin(a))
+    if i == 0 { dot.move(to: p) } else { dot.line(to: p) }
+}
+dot.close()
+NSGradient(colors: [color(0xFF8A4C), color(0xEE5A2A)])!.draw(in: dot, angle: -70)
 
 ctx.restoreGState()
 NSGraphicsContext.restoreGraphicsState()
