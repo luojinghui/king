@@ -82,8 +82,30 @@ final class Workspace {
     func activate(_ s: DocumentSession, noteRecent: Bool = true) {
         activeID = s.id
         if noteRecent { library.noteOpened(s.url) }
-        fileTree.reveal(s.url)
+        reveal(s.url)
         saveSession()
+    }
+
+    /// Reveals a file in Files, rooted at its project when it belongs to one.
+    func reveal(_ url: URL) {
+        fileTree.reveal(url, preferredRoot: projectRoot(containing: url))
+    }
+
+    /// The project folder containing `url`: the selected project first, otherwise the deepest match.
+    func projectRoot(containing url: URL) -> URL? {
+        let candidates = library.projects.filter { $0.ref.exists && FileService.isAncestor($0.ref.url, of: url) }
+        if let id = library.selectedProjectID, let selected = candidates.first(where: { $0.id == id }) {
+            return selected.ref.url
+        }
+        return candidates.max { $0.ref.path.count < $1.ref.path.count }?.ref.url
+    }
+
+    /// Closes every tab except `keep`, asking about unsaved changes. Stops if the user cancels.
+    func closeOthers(keeping keep: DocumentSession) {
+        for s in tabs where s.id != keep.id {
+            if !close(s) { break }
+        }
+        if tabs.contains(where: { $0.id == keep.id }) { activate(keep, noteRecent: false) }
     }
 
     func showOpenPanel() {
@@ -391,7 +413,7 @@ final class Workspace {
         s.conflict = nil
         history.replaceURL(old, with: url)
         library.replaceURL(old, with: url)
-        if activeID == s.id { fileTree.reveal(url) }
+        if activeID == s.id { reveal(url) }
         saveSession()
     }
 
@@ -557,7 +579,7 @@ final class Workspace {
         }
         if let s = activeSession ?? tabs.first {
             activeID = s.id
-            fileTree.reveal(s.url)
+            reveal(s.url)
         }
     }
 }

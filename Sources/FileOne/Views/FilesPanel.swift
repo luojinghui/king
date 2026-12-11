@@ -5,6 +5,8 @@ import FileOneCore
 struct FilesPanel: View {
     @Bindable var workspace: Workspace
     @Bindable var tree: FileTreeModel
+    /// Set when a file is revealed; cleared once its row has been scrolled into view.
+    @State private var pendingScroll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -60,6 +62,7 @@ struct FilesPanel: View {
     }
 
     private var treeList: some View {
+        ScrollViewReader { proxy in
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 1) {
                 ForEach(tree.rows) { row in
@@ -76,6 +79,22 @@ struct FilesPanel: View {
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 16)
+        }
+        .onChange(of: tree.selectedURL) { _, _ in
+            pendingScroll = true
+            scrollToSelection(proxy)
+        }
+        .onChange(of: tree.rows.count) { _, _ in if pendingScroll { scrollToSelection(proxy) } }
+        .onAppear { pendingScroll = true; scrollToSelection(proxy) }
+        }
+    }
+
+    /// Keeps the selected file visible once the folders leading to it have opened.
+    private func scrollToSelection(_ proxy: ScrollViewProxy) {
+        guard let path = tree.selectedURL?.path, tree.rows.contains(where: { $0.id == path }) else { return }
+        pendingScroll = false
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(path, anchor: .center) }
         }
     }
 

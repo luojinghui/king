@@ -121,6 +121,8 @@ private struct TabItem: View {
         .hoverTip(session.url.path)
         .contextMenu {
             Button("Close Tab", action: close)
+            Button("Close Other Tabs") { Workspace.shared.closeOthers(keeping: session) }
+                .disabled(Workspace.shared.tabs.count < 2)
             Divider()
             Button("Copy Path") { FileService.copyPath(session.url) }
             Button("Show in Finder") { FileService.revealInFinder(session.url) }

@@ -9,6 +9,8 @@ final class FileNode: Identifiable {
     var children: [FileNode]?
     var isExpanded = false
     var isLoading = false
+    /// Callbacks waiting for an in-flight load of this directory.
+    @ObservationIgnored var loadWaiters: [() -> Void] = []
 
     nonisolated var id: String { url.path }
     var name: String { url.lastPathComponent }
@@ -57,7 +59,10 @@ final class FileTreeModel {
     }
 
     func load(_ node: FileNode, then: (() -> Void)? = nil) {
-        guard node.isDirectory, !node.isLoading else { then?(); return }
+        guard node.isDirectory else { then?(); return }
+        if let then { node.loadWaiters.append(then) }
+        // A load already in flight will run the waiters when it finishes.
+        guard !node.isLoading else { return }
         node.isLoading = true
         let url = node.url
         Task {
@@ -65,7 +70,9 @@ final class FileTreeModel {
             let previous = Dictionary((node.children ?? []).map { ($0.url.path, $0) }, uniquingKeysWith: { a, _ in a })
             node.children = entries.map { previous[$0.url.path] ?? FileNode(url: $0.url, isDirectory: $0.isDirectory) }
             node.isLoading = false
-            then?()
+            let waiters = node.loadWaiters
+            node.loadWaiters = []
+            waiters.forEach { $0() }
         }
     }
 
@@ -88,16 +95,36 @@ final class FileTreeModel {
         root.isExpanded = true
     }
 
-    /// Shows the file in the tree. Keeps the current root when it contains the file.
-    func reveal(_ url: URL) {
+    /// Shows the file in the tree, opening each folder level from the root down to the file.
+    /// - Parameter preferredRoot: root to use when the current one doesn't contain the file
+    ///   (the file's project, or a folder a couple of levels above it).
+    func reveal(_ url: URL, preferredRoot: URL? = nil) {
         let url = url.standardizedFileURL
         selectedURL = url
-        if root == nil || !FileService.isAncestor(root!.url, of: url) || root!.url == url {
-            setRoot(url.deletingLastPathComponent())
+        let keepCurrent = root.map { FileService.isAncestor($0.url, of: url) && $0.url != url } ?? false
+        if !keepCurrent {
+            setRoot(preferredRoot ?? Self.defaultRoot(for: url))
         }
         guard let root else { return }
         let relative = url.path.dropFirst(root.url.path.count).split(separator: "/").map(String.init)
         expand(root, along: Array(relative.dropLast()))
+    }
+
+    /// The file's folder, going up at most `levels` more, but never above the home folder
+    /// or to a volume root such as "/" or "/Volumes/X".
+    nonisolated static func defaultRoot(for file: URL, levels: Int = 2) -> URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
+        var dir = file.standardizedFileURL.deletingLastPathComponent()
+        for _ in 0..<levels {
+            let parent = dir.deletingLastPathComponent()
+            let path = parent.path
+            let components = parent.pathComponents.count
+            if path == "/" || components <= 2 { break }                 // "/" or "/Users", "/Volumes"
+            if parent.pathComponents.first == "/" && parent.pathComponents.dropFirst().first == "Volumes" && components <= 3 { break }
+            if path == home || home.hasPrefix(path + "/") { break }     // never root at or above the home folder
+            dir = parent
+        }
+        return dir
     }
 
     private func expand(_ node: FileNode, along components: [String]) {
