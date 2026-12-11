@@ -127,6 +127,7 @@ final class Workspace {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         library.addProject(url)
         fileTree.setRoot(url)
+        filesVisible = true
     }
 
     func selectProject(_ project: ProjectRecord) {
@@ -139,6 +140,7 @@ final class Workspace {
         library.selectedProjectID = project.id
         library.save()
         fileTree.setRoot(url)
+        filesVisible = true
     }
 
     func relocateProject(_ project: ProjectRecord) {
@@ -236,6 +238,8 @@ final class Workspace {
             else if let last = tabs.last { activate(last, noteRecent: false) }
             else { activeID = nil }
         }
+        // The Files selection mirrors the active tab; with nothing open there is nothing to mark.
+        if tabs.isEmpty { fileTree.selectedURL = nil }
         if tabs.isEmpty && isReading { exitReading() }
         saveSession()
         return true

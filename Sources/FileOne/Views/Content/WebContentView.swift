@@ -34,6 +34,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     private var loadedKey: String?
     private var expectedURL: URL?
     private var isLoaded = false
+    private var isCentered = false
 
     static func tempURL(for id: UUID) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("FileOne", isDirectory: true)
@@ -64,8 +65,13 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     override func smartMagnify(with event: NSEvent) {}
 
     @MainActor
-    func update(source: String, isMarkdown: Bool, fileURL: URL, version: Int, zoom: Double) {
+    func update(source: String, isMarkdown: Bool, fileURL: URL, version: Int, zoom: Double, centered: Bool = false) {
         if abs(pageZoom - zoom) > 0.001 { pageZoom = zoom }
+        if isMarkdown, centered != isCentered {
+            // Toggle the column style in place, so entering reading mode doesn't reload the page.
+            isCentered = centered
+            evaluateJavaScript("document.body.classList.toggle('reader', \(centered))")
+        }
         let key = "\(fileURL.path)|\(version)|\(source.hashValue)|\(isMarkdown)"
         if key != loadedKey {
             loadedKey = key
@@ -154,6 +160,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoaded = true
+        if isCentered { evaluateJavaScript("document.body.classList.add('reader')") }
         if let session, session.pendingLocation == nil, session.scrollY > 0 {
             session.pendingLocation = .scroll(session.scrollY)
         }
@@ -206,6 +213,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     body { font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
            color: var(--fg); -webkit-font-smoothing: antialiased; }
     .markdown-body { padding: 28px 32px 48px; }
+    body.reader .markdown-body { max-width: 760px; margin: 0 auto; padding-top: 56px; }
     h1, h2, h3, h4, h5, h6 { font-weight: 700; line-height: 1.25; margin: 1.4em 0 .5em; scroll-margin-top: 16px; }
     h1 { font-size: 2em; margin-top: .3em; letter-spacing: -.01em; }
     h2 { font-size: 1.55em; } h3 { font-size: 1.25em; } h4 { font-size: 1.05em; }
@@ -298,6 +306,8 @@ struct WebContentView: NSViewRepresentable {
     let version: Int
     // Read so SwiftUI re-runs update when a jump is requested.
     let pendingLocation: PendingLocation?
+    /// Full-screen reading centers a comfortable text column inside the full-width view.
+    var centered = false
 
     func makeNSView(context: Context) -> WebHostView {
         let host = WebHostView()
@@ -309,6 +319,7 @@ struct WebContentView: NSViewRepresentable {
         host.session = session
         host.claim()
         WebViewStore.shared.view(for: session)
-            .update(source: source, isMarkdown: isMarkdown, fileURL: session.url, version: version, zoom: zoom)
+            .update(source: source, isMarkdown: isMarkdown, fileURL: session.url, version: version, zoom: zoom,
+                    centered: centered)
     }
 }

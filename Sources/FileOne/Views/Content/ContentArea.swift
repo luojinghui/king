@@ -34,7 +34,8 @@ struct DocumentContentView: View {
                 ? MarkdownRenderer.render(session.draft!).html
                 : (session.renderedMarkdown ?? "")
             WebContentView(session: session, source: source, isMarkdown: true, zoom: session.zoom,
-                           version: session.contentVersion, pendingLocation: session.pendingLocation)
+                           version: session.contentVersion, pendingLocation: session.pendingLocation,
+                           centered: reading)
         case .html:
             WebContentView(session: session, source: session.previewText(useDraft: reading),
                            isMarkdown: false, zoom: session.zoom, version: session.contentVersion,

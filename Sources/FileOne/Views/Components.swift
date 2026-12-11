@@ -9,13 +9,29 @@ final class HoverTip {
     private var panel: NSPanel?
     private var pending: Task<Void, Never>?
     private var owner: UUID?
+    /// True while a menu (pull-down, context menu, popup) is tracking; tips would cover it.
+    private var menuOpen = false
+
+    private init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.menuOpen = true
+                self?.hide()
+            }
+        }
+        center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.menuOpen = false }
+        }
+    }
 
     func schedule(_ text: String, owner id: UUID) {
         pending?.cancel()
         owner = id
         pending = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled, let self, self.owner == id else { return }
+            guard !Task.isCancelled, let self, self.owner == id, !self.menuOpen,
+                  NSEvent.pressedMouseButtons == 0 else { return }
             self.show(text)
         }
     }
@@ -75,6 +91,10 @@ private struct HoverTipModifier: ViewModifier {
                 if inside { HoverTip.shared.schedule(text, owner: id) } else { HoverTip.shared.hide(owner: id) }
             }
             .simultaneousGesture(TapGesture().onEnded { HoverTip.shared.hide(owner: id) })
+            .onContinuousHover { phase in
+                // Any click (including right-click for context menus) dismisses the tip.
+                if case .active = phase, NSEvent.pressedMouseButtons != 0 { HoverTip.shared.hide(owner: id) }
+            }
             .onDisappear { HoverTip.shared.hide(owner: id) }
     }
 }

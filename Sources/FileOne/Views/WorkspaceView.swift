@@ -397,8 +397,7 @@ struct ReaderView: View {
             HStack(alignment: .top, spacing: 24) {
                 ZStack(alignment: .bottomTrailing) {
                     DocumentContentView(session: session, reading: true)
-                        .frame(maxWidth: session.kind == .markdown ? 780 : .infinity, maxHeight: .infinity)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if showOutline {
                     OutlineColumn(session: session) { settings.outlineVisibleInReader = false }
