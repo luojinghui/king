@@ -74,7 +74,7 @@ struct WorkspaceView: View {
             Text("Enter a new name, including the extension.")
         }
         .onChange(of: workspace.renameTarget) { _, url in renameText = url?.lastPathComponent ?? "" }
-        .alert("FileOne", isPresented: Binding(get: { workspace.errorMessage != nil },
+        .alert("King", isPresented: Binding(get: { workspace.errorMessage != nil },
                                                 set: { if !$0 { workspace.errorMessage = nil } })) {
             Button("OK", role: .cancel) { workspace.errorMessage = nil }
         } message: {
@@ -394,9 +394,7 @@ struct ReaderView: View {
     /// Reading column width at 100% zoom. Zooming in widens it proportionally; zooming out keeps it.
     static func columnWidth(for kind: FileKind) -> CGFloat? {
         switch kind {
-        case .markdown: return 824          // ~760px text column plus page margins
-        case .code, .json, .text: return 900
-        case .html: return 1100              // web pages need room for their own layout
+        case .markdown, .code, .json, .text, .html: return 1208
         case .image, .pdf, .media, .document, .binary: return nil
         }
     }
