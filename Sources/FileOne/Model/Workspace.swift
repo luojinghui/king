@@ -81,8 +81,56 @@ final class Workspace {
 
     func activate(_ s: DocumentSession, noteRecent: Bool = true) {
         activeID = s.id
-        if noteRecent { library.noteOpened(s.url) }
+        // Previews don't reorder Recents; keeping the tab open does.
+        if noteRecent && !s.isPreview { library.noteOpened(s.url) }
         reveal(s.url)
+        saveSession()
+    }
+
+    // MARK: Preview tabs
+
+    /// Opens a file from a list click: a single click previews it, a double click keeps it open.
+    func openFromList(_ url: URL, keep: Bool? = nil) {
+        let double = (NSApp.currentEvent?.clickCount ?? 1) >= 2
+        if keep ?? double {
+            if let s = open(url) { keepOpen(s) }
+        } else {
+            openPreview(url)
+        }
+    }
+
+    /// Shows the file in the single preview tab, replacing the previous preview if it has no edits.
+    @discardableResult
+    func openPreview(_ url: URL) -> DocumentSession? {
+        let url = url.standardizedFileURL
+        if FileService.isDirectory(url) { return open(url) }
+        if let existing = session(for: url) {
+            activate(existing)
+            return existing
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            errorMessage = FileServiceError.notFound(url).localizedDescription
+            return nil
+        }
+        let s = DocumentSession(url: url)
+        s.isPreview = true
+        s.load()
+        if let i = tabs.firstIndex(where: { $0.isPreview && !$0.isDirty && !$0.isEditing }) {
+            WebViewStore.shared.remove(tabs[i].id)
+            tabs[i] = s
+        } else {
+            tabs.append(s)
+        }
+        activate(s)
+        saveSession()
+        return s
+    }
+
+    /// Turns a preview tab into a regular tab and moves the file to the top of Recents.
+    func keepOpen(_ s: DocumentSession) {
+        guard s.isPreview else { return }
+        s.isPreview = false
+        library.noteOpened(s.url)
         saveSession()
     }
 
@@ -167,11 +215,11 @@ final class Workspace {
         }
     }
 
-    func openRecent(_ record: RecentRecord) {
+    func openRecent(_ record: RecentRecord, keep: Bool? = nil) {
         var ref = record.ref
         if let url = ref.resolve() {
             if ref != record.ref { library.relocateRecent(record.ref.path, to: url) }
-            open(url)
+            openFromList(url, keep: keep)
         } else {
             relocateMissingFile(path: record.ref.path) { [weak self] url in
                 self?.library.relocateRecent(record.ref.path, to: url)
@@ -271,6 +319,7 @@ final class Workspace {
 
     func beginEditing(_ s: DocumentSession? = nil) {
         guard let s = s ?? active else { return }
+        keepOpen(s)
         s.beginEditing()
     }
 

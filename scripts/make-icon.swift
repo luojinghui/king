@@ -1,5 +1,5 @@
-// Renders the FileOne app icon: a minimal cartoon "file buddy" — a white page with a folded corner
-// and two tilted capsule eyes, peeking out of a dark ink tile.
+// Renders the FileOne app icon: a flat, playful fan of three rounded file cards on a violet tile —
+// many kinds of files, opened in one place.
 // Usage: swift scripts/make-icon.swift <output.png>
 // Regenerate Resources/AppIcon.icns with scripts/make-icon.sh.
 import AppKit
@@ -19,94 +19,109 @@ NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 let ctx = NSGraphicsContext.current!.cgContext
 
-// MARK: Tile — dark ink squircle on Apple's 824 pt grid.
+// MARK: Tile — violet squircle on Apple's 824 pt grid, lit from the top.
 let body = NSRect(x: 100, y: 100, width: 824, height: 824)
 let bodyPath = NSBezierPath(roundedRect: body, xRadius: 186, yRadius: 186)
 ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: color(0x000000, 0.25).cgColor)
-color(0x1B2130).setFill()
+ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 26, color: color(0x2A1A6B, 0.30).cgColor)
+color(0x6A5CFF).setFill()
 bodyPath.fill()
 ctx.restoreGState()
 
 ctx.saveGState()
 bodyPath.addClip()
-NSGradient(colors: [color(0x2A3247), color(0x141925)])!.draw(in: body, angle: -90)
+NSGradient(colors: [color(0x8C7CFF), color(0x6253F5), color(0x4B3BD6)], atLocations: [0, 0.55, 1],
+           colorSpace: .sRGB)!.draw(in: body, angle: -90)
+// A big soft glow behind the cards.
+NSGradient(colors: [color(0xFFFFFF, 0.22), color(0xFFFFFF, 0)])!
+    .draw(fromCenter: NSPoint(x: 512, y: 560), radius: 0, toCenter: NSPoint(x: 512, y: 560), radius: 420, options: [])
 
-// MARK: Page — a big soft white sheet filling the tile, rounded top-left, dog-eared top-right.
-let top: CGFloat = 800           // top edge of the page
-let left: CGFloat = 196          // left edge of the page
-let foldX: CGFloat = 650         // where the top edge meets the fold
-let foldY: CGFloat = 520         // where the right edge meets the fold
-let right: CGFloat = 1000        // bleeds past the tile's right edge
-let corner: CGFloat = 170
-let foldDepth = right - foldX    // fold is 45°, so the flap is a right isosceles triangle
-let foldEndY = top - foldDepth
+// MARK: Cards — a rounded page with a soft dog-ear, rotated around a pivot below the tile's center.
+let cardW: CGFloat = 400, cardH: CGFloat = 500, radius: CGFloat = 64, ear: CGFloat = 120
+let pivot = NSPoint(x: 512, y: 230)
 
-let page = NSBezierPath()
-page.move(to: NSPoint(x: left, y: 0))
-page.line(to: NSPoint(x: left, y: top - corner))
-page.curve(to: NSPoint(x: left + corner, y: top),
-           controlPoint1: NSPoint(x: left, y: top - corner * 0.45),
-           controlPoint2: NSPoint(x: left + corner * 0.45, y: top))
-page.line(to: NSPoint(x: foldX - 18, y: top))
-page.curve(to: NSPoint(x: foldX + 12, y: top - 12),
-           controlPoint1: NSPoint(x: foldX - 4, y: top), controlPoint2: NSPoint(x: foldX + 4, y: top - 4))
-page.line(to: NSPoint(x: right, y: foldEndY))
-page.line(to: NSPoint(x: right, y: 0))
-page.close()
-_ = foldY
+/// Page outline in local coordinates (origin at the card's bottom-center).
+func pageOutline() -> NSBezierPath {
+    let l = -cardW / 2, r = cardW / 2, t = cardH
+    let p = NSBezierPath()
+    p.move(to: NSPoint(x: l + radius, y: 0))
+    p.line(to: NSPoint(x: r - radius, y: 0))
+    p.curve(to: NSPoint(x: r, y: radius), controlPoint1: NSPoint(x: r - radius * 0.45, y: 0),
+            controlPoint2: NSPoint(x: r, y: radius * 0.45))
+    p.line(to: NSPoint(x: r, y: t - ear))
+    p.line(to: NSPoint(x: r - ear, y: t))
+    p.line(to: NSPoint(x: l + radius, y: t))
+    p.curve(to: NSPoint(x: l, y: t - radius), controlPoint1: NSPoint(x: l + radius * 0.45, y: t),
+            controlPoint2: NSPoint(x: l, y: t - radius * 0.45))
+    p.line(to: NSPoint(x: l, y: radius))
+    p.curve(to: NSPoint(x: l + radius, y: 0), controlPoint1: NSPoint(x: l, y: radius * 0.45),
+            controlPoint2: NSPoint(x: l + radius * 0.45, y: 0))
+    p.close()
+    p.lineJoinStyle = .round
+    return p
+}
 
-ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: -6, height: -14), blur: 40, color: color(0x000000, 0.35).cgColor)
-color(0xFFFFFF).setFill()
-page.fill()
-ctx.restoreGState()
-ctx.saveGState()
-page.addClip()
-NSGradient(colors: [color(0xFFFFFF), color(0xF4F5F8), color(0xE4E7EE)], atLocations: [0, 0.6, 1],
-           colorSpace: .sRGB)!.draw(in: NSRect(x: left, y: 0, width: right - left, height: top), angle: -60)
+/// The folded corner flap, in local coordinates.
+func earOutline() -> NSBezierPath {
+    let r = cardW / 2, t = cardH, k: CGFloat = 26
+    let p = NSBezierPath()
+    p.move(to: NSPoint(x: r - ear, y: t))
+    p.line(to: NSPoint(x: r - ear, y: t - ear + k))
+    p.curve(to: NSPoint(x: r - ear + k, y: t - ear), controlPoint1: NSPoint(x: r - ear, y: t - ear + k * 0.4),
+            controlPoint2: NSPoint(x: r - ear + k * 0.4, y: t - ear))
+    p.line(to: NSPoint(x: r, y: t - ear))
+    p.close()
+    return p
+}
 
-// Soft shadow the flap casts on the page.
-let flap = NSBezierPath()
-flap.move(to: NSPoint(x: foldX, y: top))
-flap.line(to: NSPoint(x: right, y: foldEndY))
-flap.line(to: NSPoint(x: foldX + 34, y: foldEndY + 34))
-flap.close()
-ctx.saveGState()
-ctx.setShadow(offset: CGSize(width: -8, height: -12), blur: 30, color: color(0x1B2130, 0.30).cgColor)
-color(0xFFFFFF).setFill()
-flap.fill()
-ctx.restoreGState()
-ctx.restoreGState()
-
-// The folded flap itself: a warm orange accent, rounded at its inner corner.
-let flapShape = NSBezierPath()
-let inner = NSPoint(x: foldX + 34, y: foldEndY + 34)
-flapShape.move(to: NSPoint(x: foldX + 6, y: top - 4))
-flapShape.line(to: NSPoint(x: inner.x, y: inner.y + 60))
-flapShape.curve(to: NSPoint(x: inner.x + 60, y: inner.y),
-                controlPoint1: NSPoint(x: inner.x, y: inner.y + 18), controlPoint2: NSPoint(x: inner.x + 18, y: inner.y))
-flapShape.line(to: NSPoint(x: right + 4, y: foldEndY - 4))
-flapShape.close()
-NSGradient(colors: [color(0xFFA066), color(0xF0602C)])!.draw(in: flapShape, angle: -45)
-
-// MARK: Face — two tilted capsule eyes, glancing up and to the right.
-func capsule(center: NSPoint, width: CGFloat, height: CGFloat, angle: CGFloat) -> NSBezierPath {
-    let p = NSBezierPath(roundedRect: NSRect(x: -width / 2, y: -height / 2, width: width, height: height),
-                         xRadius: width / 2, yRadius: width / 2)
-    var t = AffineTransform(translationByX: center.x, byY: center.y)
+func placed(_ path: NSBezierPath, angle: CGFloat, lift: CGFloat) -> NSBezierPath {
+    let p = path.copy() as! NSBezierPath
+    var t = AffineTransform(translationByX: pivot.x, byY: pivot.y)
     t.rotate(byDegrees: angle)
+    t.translate(x: 0, y: lift)
     p.transform(using: t)
     return p
 }
-let eyeColor = color(0x1B2130)
-for c in [NSPoint(x: 420, y: 470), NSPoint(x: 604, y: 494)] {
-    let eye = capsule(center: c, width: 82, height: 176, angle: -28)
-    eyeColor.setFill()
-    eye.fill()
-    // Tiny catch-light so the eyes feel alive.
-    color(0xFFFFFF, 0.9).setFill()
-    capsule(center: NSPoint(x: c.x + 18, y: c.y + 48), width: 20, height: 36, angle: -28).fill()
+
+struct Card { let angle: CGFloat; let lift: CGFloat; let face: [UInt32]; let ear: UInt32 }
+let cards = [
+    Card(angle: 20, lift: 40, face: [0x5EE0C0, 0x2FC3A0], ear: 0x1E9C80),     // mint, back left
+    Card(angle: -20, lift: 40, face: [0xFFD166, 0xFFB443], ear: 0xE8921C),    // sunny yellow, back right
+    Card(angle: 0, lift: 70, face: [0xFFFFFF, 0xF1EEFF], ear: 0xFF7A45),      // white, front
+]
+
+for (i, c) in cards.enumerated() {
+    let page = placed(pageOutline(), angle: c.angle, lift: c.lift)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -18), blur: 36, color: color(0x24157A, 0.40).cgColor)
+    color(c.face[0]).setFill()
+    page.fill()
+    ctx.restoreGState()
+    NSGradient(colors: [color(c.face[0]), color(c.face[1])])!.draw(in: page, angle: -90)
+
+    let flap = placed(earOutline(), angle: c.angle, lift: c.lift)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: -6, height: -8), blur: 14, color: color(0x24157A, 0.25).cgColor)
+    color(c.ear).setFill()
+    flap.fill()
+    ctx.restoreGState()
+
+    // Front card content: a chunky smile-like arc and two text lines — friendly, not a face.
+    if i == cards.count - 1 {
+        func line(_ y: CGFloat, _ x0: CGFloat, _ x1: CGFloat, _ c: UInt32) {
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: x0, y: y)); p.line(to: NSPoint(x: x1, y: y))
+            p.lineWidth = 34; p.lineCapStyle = .round
+            p.transform(using: AffineTransform(translationByX: pivot.x, byY: pivot.y + c0lift))
+            color(c).setStroke(); p.stroke()
+        }
+        let c0lift = c.lift
+        line(300, -110, 110, 0xD9D3FF)
+        line(220, -110, 40, 0xD9D3FF)
+        // A big orange dot — the "one".
+        let dot = NSBezierPath(ovalIn: NSRect(x: pivot.x - 110 - 4, y: pivot.y + c.lift + 360, width: 76, height: 76))
+        NSGradient(colors: [color(0xFF9A5C), color(0xF2602E)])!.draw(in: dot, angle: -70)
+    }
 }
 
 ctx.restoreGState()

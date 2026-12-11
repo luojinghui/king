@@ -69,7 +69,7 @@ struct FilesPanel: View {
                     TreeRowView(url: row.node.url, name: row.node.name, isDirectory: row.node.isDirectory,
                                 depth: row.depth, isExpanded: row.node.isExpanded, isLoading: row.node.isLoading,
                                 isSelected: tree.selectedURL?.path == row.node.url.path) {
-                        if row.node.isDirectory { tree.toggle(row.node) } else { workspace.open(row.node.url) }
+                        if row.node.isDirectory { tree.toggle(row.node) } else { workspace.openFromList(row.node.url) }
                     } rename: {
                         workspace.renameTarget = row.node.url
                     } trash: {
@@ -113,7 +113,7 @@ struct FilesPanel: View {
                             tree.filter = ""
                             tree.setRoot(row.url)
                         } else {
-                            workspace.open(row.url)
+                            workspace.openFromList(row.url)
                         }
                     } rename: {
                         workspace.renameTarget = row.url

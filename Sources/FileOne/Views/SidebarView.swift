@@ -27,11 +27,6 @@ struct SidebarView: View {
                         IconButton(symbol: "plus", label: "Add Project", size: 22) { workspace.addProjectWithPanel() }
                     }
                     if projectsExpanded {
-                        if library.projects.isEmpty {
-                            Text("Add a folder to browse it in Files.")
-                                .font(.callout).foregroundStyle(.secondary)
-                                .padding(.horizontal, 12).padding(.vertical, 4)
-                        }
                         ForEach(library.projects) { project in
                             ProjectRow(project: project,
                                        isSelected: library.selectedProjectID == project.id
@@ -42,11 +37,6 @@ struct SidebarView: View {
                     SectionHeader(title: "Recents", expanded: $recentsExpanded) { EmptyView() }
                         .padding(.top, 10)
                     if recentsExpanded {
-                        if library.recents.isEmpty {
-                            Text("Files you open appear here.")
-                                .font(.callout).foregroundStyle(.secondary)
-                                .padding(.horizontal, 12).padding(.vertical, 4)
-                        }
                         ForEach(library.recents) { record in
                             RecentRow(record: record, isActive: workspace.active?.url.path == record.ref.path,
                                       workspace: workspace)
@@ -209,8 +199,8 @@ private struct RecentRow: View {
         .focusable(interactions: .activate)
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.return) { workspace.openRecent(record); return .handled }
-        .onKeyPress(.space) { workspace.openRecent(record); return .handled }
+        .onKeyPress(.return) { workspace.openRecent(record, keep: true); return .handled }
+        .onKeyPress(.space) { workspace.openRecent(record, keep: false); return .handled }
         .hoverTip(record.ref.path)
         .contextMenu { actions(url: url, missing: missing) }
         .accessibilityElement(children: .contain)
@@ -224,6 +214,8 @@ private struct RecentRow: View {
     /// Row actions. Removing only drops the entry from the list; the file on disk is untouched.
     @ViewBuilder
     private func actions(url: URL, missing: Bool) -> some View {
+        Button("Open") { workspace.openRecent(record, keep: true) }
+        Divider()
         Button("Show in Finder") { FileService.revealInFinder(url) }.disabled(missing)
         Button("Rename…") { workspace.renameTarget = url }.disabled(missing)
         Button("Copy Path") { FileService.copyPath(url) }

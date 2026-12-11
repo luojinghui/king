@@ -36,7 +36,11 @@ struct TabBarView: View {
             HStack(spacing: TabMetrics.spacing) {
                 ForEach(layout.visible, id: \.self) { i in
                     TabItem(session: tabs[i], isActive: tabs[i].id == workspace.activeID,
-                            select: { workspace.activate(tabs[i]) },
+                            select: {
+                                // Double-clicking a preview tab keeps it open.
+                                if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { workspace.keepOpen(tabs[i]) }
+                                workspace.activate(tabs[i])
+                            },
                             close: { workspace.close(tabs[i]) })
                 }
                 if !layout.hidden.isEmpty {
@@ -81,6 +85,7 @@ private struct TabItem: View {
                 .foregroundStyle(isActive ? Color.accentColor : .secondary)
             Text(session.displayName)
                 .font(Font(TabMetrics.font))
+                .italic(session.isPreview)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: TabMetrics.titleWidth(session.displayName), alignment: .leading)
@@ -118,8 +123,11 @@ private struct TabItem: View {
         .focused($focused)
         .onKeyPress(.space) { select(); return .handled }
         .onKeyPress(.return) { select(); return .handled }
-        .hoverTip(session.url.path)
+        .hoverTip(session.isPreview ? "Preview · double-click to keep open\n\(session.url.path)" : session.url.path)
         .contextMenu {
+            if session.isPreview {
+                Button("Keep Open") { Workspace.shared.keepOpen(session) }
+            }
             Button("Close Tab", action: close)
             Button("Close Other Tabs") { Workspace.shared.closeOthers(keeping: session) }
                 .disabled(Workspace.shared.tabs.count < 2)
@@ -128,7 +136,7 @@ private struct TabItem: View {
             Button("Show in Finder") { FileService.revealInFinder(session.url) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(session.displayName + (session.isDirty ? ", edited" : ""))
+        .accessibilityLabel(session.displayName + (session.isPreview ? ", preview" : "") + (session.isDirty ? ", edited" : ""))
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Close") { close() }
     }

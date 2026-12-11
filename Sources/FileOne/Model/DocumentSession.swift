@@ -22,6 +22,8 @@ final class DocumentSession: Identifiable {
     var url: URL
     var kind: FileKind
     var mode: Mode = .view
+    /// Preview tabs come from single clicks and are replaced by the next preview.
+    var isPreview = false
     var decoded: DecodedText?
     var draft: String?
     var loadError: String?

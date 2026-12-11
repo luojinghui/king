@@ -391,20 +391,32 @@ struct ReaderView: View {
     @Bindable var session: DocumentSession
     @Bindable var settings: AppSettings
 
+    /// Reading column width at 100% zoom. Zooming in widens it proportionally; zooming out keeps it.
+    static func columnWidth(for kind: FileKind) -> CGFloat? {
+        switch kind {
+        case .markdown: return 824          // ~760px text column plus page margins
+        case .code, .json, .text: return 900
+        case .html: return 1100              // web pages need room for their own layout
+        case .image, .pdf, .media, .document, .binary: return nil
+        }
+    }
+
     var body: some View {
         let showOutline = session.hasOutline && settings.outlineVisibleInReader
+        let column = Self.columnWidth(for: session.kind).map { $0 * max(session.zoom, 1) }
         ZStack(alignment: .topTrailing) {
             HStack(alignment: .top, spacing: 24) {
-                ZStack(alignment: .bottomTrailing) {
-                    DocumentContentView(session: session, reading: true)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                DocumentContentView(session: session, reading: true)
+                    .frame(maxWidth: column ?? .infinity, maxHeight: .infinity)
                 if showOutline {
                     OutlineColumn(session: session) { settings.outlineVisibleInReader = false }
                         .frame(width: 240)
                         .padding(.top, 64)
                 }
             }
+            // Content and outline stay together, centered on wide screens.
+            .frame(maxWidth: column.map { $0 + (showOutline ? 264 : 0) } ?? .infinity)
+            .frame(maxWidth: .infinity)
             .padding(.top, 20)
             .background(PinchZoomCatcher(zoom: session.zoom, enabled: session.kind.supportsZoom) {
                 workspace.setZoom($0, for: session)
