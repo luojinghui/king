@@ -142,7 +142,7 @@ private struct TreeRowView: View {
             .frame(width: 12)
             Image(systemName: isDirectory ? "folder" : FileKind.forURL(url).symbolName)
                 .font(.system(size: 13))
-                .foregroundStyle(isDirectory ? Color.accentColor : .secondary)
+                .foregroundStyle(.secondary)
                 .frame(width: 18)
             Text(name)
                 .font(.system(size: 13.5))
@@ -160,12 +160,12 @@ private struct TreeRowView: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: activate)
         .onHover { hovering = $0 }
-        .focusable()
+        .focusable(interactions: .activate)
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.return) { activate(); return .handled }
         .onKeyPress(.space) { activate(); return .handled }
-        .help(url.path)
+        .hoverTip(url.path)
         .contextMenu {
             Button(isDirectory ? (isExpanded ? "Collapse" : "Expand") : "Open", action: activate)
             Button("Show in Finder") { FileService.revealInFinder(url) }

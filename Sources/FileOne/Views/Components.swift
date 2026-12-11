@@ -1,11 +1,95 @@
 import SwiftUI
 import AppKit
 
-/// Fixed-size icon-only button with hover feedback and an accessibility label.
+/// Shows a short label in a floating panel shortly after the pointer rests on a control.
+/// The panel sits above every view, so it is never clipped by rows or covered by web content.
+@MainActor
+final class HoverTip {
+    static let shared = HoverTip()
+    private var panel: NSPanel?
+    private var pending: Task<Void, Never>?
+    private var owner: UUID?
+
+    func schedule(_ text: String, owner id: UUID) {
+        pending?.cancel()
+        owner = id
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, let self, self.owner == id else { return }
+            self.show(text)
+        }
+    }
+
+    func hide(owner id: UUID? = nil) {
+        if let id, id != owner { return }
+        pending?.cancel()
+        pending = nil
+        owner = nil
+        panel?.orderOut(nil)
+    }
+
+    private func show(_ text: String) {
+        let host = NSHostingView(rootView:
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+                .fixedSize()
+        )
+        let size = host.fittingSize
+        let panel = self.panel ?? {
+            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.hasShadow = true
+            p.level = .popUpMenu
+            p.ignoresMouseEvents = true
+            p.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+            self.panel = p
+            return p
+        }()
+        panel.contentView = host
+        // Below and slightly right of the pointer; flip above when near the bottom of the screen.
+        let mouse = NSEvent.mouseLocation
+        var origin = NSPoint(x: mouse.x - size.width / 2, y: mouse.y - size.height - 22)
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) {
+            let f = screen.visibleFrame
+            if origin.y < f.minY { origin.y = mouse.y + 16 }
+            origin.x = min(max(origin.x, f.minX + 4), f.maxX - size.width - 4)
+        }
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        panel.orderFront(nil)
+    }
+}
+
+private struct HoverTipModifier: ViewModifier {
+    let text: String
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                if inside { HoverTip.shared.schedule(text, owner: id) } else { HoverTip.shared.hide(owner: id) }
+            }
+            .simultaneousGesture(TapGesture().onEnded { HoverTip.shared.hide(owner: id) })
+            .onDisappear { HoverTip.shared.hide(owner: id) }
+    }
+}
+
+extension View {
+    /// Quick tooltip explaining an icon-only control.
+    func hoverTip(_ text: String) -> some View { modifier(HoverTipModifier(text: text)) }
+}
+
+/// Fixed-size icon-only button with hover feedback, a tooltip and an accessibility label.
 struct IconButton: View {
     let symbol: String
     let label: String
     var size: CGFloat = 30
+    var weight: Font.Weight = .regular
     var isOn = false
     var prominent = false
     var disabled = false
@@ -15,7 +99,7 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size * 0.5, weight: .regular))
+                .font(.system(size: size * 0.5, weight: weight))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size * 0.92)
                 .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -24,7 +108,7 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .onHover { hovering = $0 }
-        .help(label)
+        .hoverTip(label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }

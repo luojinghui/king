@@ -155,7 +155,7 @@ struct ZoomPill: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Reset zoom to 100%")
+        .hoverTip("Reset zoom to 100%")
         .accessibilityLabel("Zoom \(Int((zoom * 100).rounded())) percent")
         .accessibilityHint("Resets zoom to 100 percent")
     }
@@ -210,5 +210,69 @@ struct PinchZoomCatcher: NSViewRepresentable {
         }
 
         deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    }
+}
+
+/// Zoom pill that takes no space: it appears when the pointer reaches the bottom-right corner of the
+/// content viewport, or briefly after the zoom changes, and otherwise stays hidden.
+struct CornerZoomPill: View {
+    let zoom: Double
+    let reset: () -> Void
+    @State private var cornerHovered = false
+    @State private var pillHovered = false
+    @State private var recentlyChanged = false
+    @State private var hideTask: Task<Void, Never>?
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            CornerHoverTracker { cornerHovered = $0 }
+                .frame(width: 180, height: 96)
+                .allowsHitTesting(false)
+            ZoomPill(zoom: zoom, reset: reset)
+                .onHover { pillHovered = $0 }
+                .padding(16)
+                .opacity(cornerHovered || pillHovered || recentlyChanged ? 1 : 0)
+                .allowsHitTesting(cornerHovered || pillHovered || recentlyChanged)
+                .animation(.easeOut(duration: 0.15), value: cornerHovered || pillHovered || recentlyChanged)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .onChange(of: zoom) { _, _ in
+            recentlyChanged = true
+            hideTask?.cancel()
+            hideTask = Task {
+                try? await Task.sleep(for: .milliseconds(1400))
+                if !Task.isCancelled { recentlyChanged = false }
+            }
+        }
+    }
+}
+
+/// Reports pointer enter/exit for its frame without intercepting clicks or scrolling,
+/// so the content underneath (web view, text view) keeps working.
+struct CornerHoverTracker: NSViewRepresentable {
+    let onHover: (Bool) -> Void
+
+    func makeNSView(context: Context) -> TrackerView {
+        let v = TrackerView()
+        v.onHover = onHover
+        return v
+    }
+
+    func updateNSView(_ v: TrackerView, context: Context) { v.onHover = onHover }
+
+    final class TrackerView: NSView {
+        var onHover: ((Bool) -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                           owner: self, userInfo: nil))
+        }
+
+        override func mouseEntered(with event: NSEvent) { onHover?(true) }
+        override func mouseExited(with event: NSEvent) { onHover?(false) }
     }
 }

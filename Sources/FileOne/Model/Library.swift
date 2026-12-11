@@ -55,7 +55,7 @@ private struct LibraryFile: Codable {
 /// Projects, recents and the session list, persisted in Application Support.
 @MainActor @Observable
 final class Library {
-    static let recentLimit = 50
+    static let recentLimit = 30
 
     var projects: [ProjectRecord] = []
     var recents: [RecentRecord] = []
@@ -77,7 +77,7 @@ final class Library {
         guard let data = try? Data(contentsOf: libraryURL),
               let file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return }
         projects = file.projects
-        recents = file.recents
+        recents = Array(file.recents.prefix(Self.recentLimit))
         selectedProjectID = file.selectedProjectID
         // Follow moved files silently.
         for i in projects.indices { _ = projects[i].ref.resolve() }

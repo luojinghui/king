@@ -166,7 +166,7 @@ struct PathBarView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(session.url.path)
+                        .hoverTip(session.url.path)
                         .accessibilityLabel("Current file \(seg.title)")
                 }
             }
@@ -197,7 +197,7 @@ private struct SegmentButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(help)
+        .hoverTip(help)
         .accessibilityLabel("Folder \(title)")
         .accessibilityHint("Shows files and folders in \(title)")
     }

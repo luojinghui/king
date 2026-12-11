@@ -6,7 +6,7 @@ enum LayoutMetrics {
     static let tabRowHeight: CGFloat = 38
     static let pathRowHeight: CGFloat = 40
     static let filesWidth: CGFloat = 224
-    static let outlineWidth: CGFloat = 168
+    static let outlineWidth: CGFloat = 220
     /// Smallest content width considered readable before side columns give way.
     static let minContentWidth: CGFloat = 440
     static let dividerHitWidth: CGFloat = 8
@@ -186,10 +186,9 @@ struct WorkspaceView: View {
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
                     .accessibilityHint("Saves to the original file")
-            } else {
-                IconButton(symbol: "pencil", label: "Edit (⌘E)", size: 32, prominent: session?.canEdit ?? false,
-                           disabled: !(session?.canEdit ?? false)) {
-                    workspace.beginEditing()
+            } else if let session, session.canEdit {
+                IconButton(symbol: "square.and.pencil", label: "Edit (⌘E)", size: 32, weight: .semibold) {
+                    workspace.beginEditing(session)
                 }
             }
             IconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Full Screen Reading", size: 32,
@@ -215,7 +214,7 @@ struct WorkspaceView: View {
                     Label("Open in Browser", systemImage: "globe")
                 }
                 .buttonStyle(.borderless)
-                .help("Open the saved file in your default browser")
+                .hoverTip("Open the saved file in your default browser")
             }
             if session.kind == .json && session.isEditing {
                 Button { session.formatJSONDraft() } label: {
@@ -223,7 +222,7 @@ struct WorkspaceView: View {
                 }
                 .buttonStyle(.borderless)
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-                .help("Format the draft (⇧⌘F). Undo restores the original text.")
+                .hoverTip("Format the draft (⇧⌘F). Undo restores the original text.")
             }
             if [.image, .pdf, .binary].contains(session.kind) {
                 Button { FileService.openWithDefaultApp(session.url) } label: {
@@ -244,8 +243,7 @@ struct WorkspaceView: View {
         ZStack(alignment: .bottomTrailing) {
             DocumentContentView(session: session)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            ZoomPill(zoom: session.zoom) { workspace.setZoom(1, for: session) }
-                .padding(16)
+            CornerZoomPill(zoom: session.zoom) { workspace.setZoom(1, for: session) }
         }
         .background(PinchZoomCatcher(zoom: session.zoom) { workspace.setZoom($0, for: session) })
         .clipped()
@@ -316,7 +314,7 @@ private struct AppearanceMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Appearance: \(settings.appearance.title)")
+        .hoverTip("Appearance: \(settings.appearance.title)")
         .accessibilityLabel("Appearance")
         .accessibilityValue(settings.appearance.title)
     }
@@ -336,7 +334,7 @@ private struct SettingsButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Settings (⌘,)")
+        .hoverTip("Settings (⌘,)")
         .accessibilityLabel("Settings")
     }
 }
@@ -394,7 +392,7 @@ struct ReaderView: View {
                 }
                 if showOutline {
                     OutlineColumn(session: session) { settings.outlineVisibleInReader = false }
-                        .frame(width: 200)
+                        .frame(width: 240)
                         .padding(.top, 64)
                 }
             }
@@ -416,8 +414,7 @@ struct ReaderView: View {
             .padding(.trailing, 24)
         }
         .overlay(alignment: .bottomTrailing) {
-            ZoomPill(zoom: session.zoom) { workspace.setZoom(1, for: session) }
-                .padding(16)
+            CornerZoomPill(zoom: session.zoom) { workspace.setZoom(1, for: session) }
         }
         .background(Color.contentBackground)
         .background(EscapeKeyMonitor { workspace.exitReading() })
@@ -443,7 +440,7 @@ private struct ReaderButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(label)
+        .hoverTip(label)
         .accessibilityLabel(label)
     }
 }

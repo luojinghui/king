@@ -99,7 +99,7 @@ private struct TabItem: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(isActive ? Color.accentColor : .secondary)
-                    .help("Close \(session.displayName)")
+                    .hoverTip("Close \(session.displayName)")
                     .accessibilityLabel("Close \(session.displayName)")
                 }
             }
@@ -113,12 +113,12 @@ private struct TabItem: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
-        .focusable()
+        .focusable(interactions: .activate)
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.space) { select(); return .handled }
         .onKeyPress(.return) { select(); return .handled }
-        .help(session.url.path)
+        .hoverTip(session.url.path)
         .contextMenu {
             Button("Close Tab", action: close)
             Divider()
@@ -155,7 +155,7 @@ private struct OverflowMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("\(sessions.count) more open files")
+        .hoverTip("\(sessions.count) more open files")
         .accessibilityLabel("\(sessions.count) more open files")
     }
 }

@@ -82,7 +82,7 @@ private struct SidebarActionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("New File (⌘N)")
+        .hoverTip("New File (⌘N)")
         .accessibilityLabel("New File")
     }
 }
@@ -128,7 +128,7 @@ private struct ProjectRow: View {
             HStack(spacing: 10) {
                 Image(systemName: missing ? "exclamationmark.triangle" : "folder")
                     .font(.system(size: 14))
-                    .foregroundStyle(missing ? Color.orange : (isSelected ? Color.accentColor : .secondary))
+                    .foregroundStyle(missing ? Color.orange : .secondary)
                     .frame(width: 20)
                 Text(project.name)
                     .font(.system(size: 14))
@@ -145,7 +145,7 @@ private struct ProjectRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(missing ? "Can't find \(project.ref.path)" : project.ref.path)
+        .hoverTip(missing ? "Can't find \(project.ref.path)" : project.ref.path)
         .contextMenu {
             Button("Show in Finder") { NSWorkspace.shared.open(project.ref.url) }.disabled(missing)
             Button("Locate…") { workspace.relocateProject(project) }
@@ -161,64 +161,73 @@ private struct RecentRow: View {
     let isActive: Bool
     let workspace: Workspace
     @State private var hovering = false
+    @State private var menuHovering = false
     @FocusState private var focused: Bool
 
     var body: some View {
         let url = record.ref.url
         let missing = !record.ref.exists
-        let showActions = (hovering || focused) && !missing
         HStack(spacing: 8) {
             Image(systemName: missing ? "exclamationmark.triangle" : FileKind.forURL(url).symbolName)
-                .font(.system(size: 14))
+                .font(.system(size: 13.5))
                 .foregroundStyle(missing ? Color.orange : .secondary)
                 .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(url.lastPathComponent)
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(missing ? .secondary : .primary)
-                    .lineLimit(1)
-                Text(record.ref.path)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-            }
+            Text(url.lastPathComponent)
+                .font(.system(size: 13.5))
+                .foregroundStyle(missing ? .secondary : .primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
             Spacer(minLength: 0)
-            if showActions {
-                HStack(spacing: 0) {
-                    IconButton(symbol: "folder", label: "Show in Finder", size: 22) { FileService.revealInFinder(url) }
-                    IconButton(symbol: "pencil", label: "Rename", size: 22) { workspace.renameTarget = url }
-                    IconButton(symbol: "trash", label: "Move to Trash", size: 22) { workspace.moveToTrash(url) }
-                }
+            // The "more" menu keeps its slot so showing it on hover doesn't shift the name.
+            Menu {
+                actions(url: url, missing: missing)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 20)
+                    .background(menuHovering ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .opacity(hovering || focused ? 1 : 0)
+            .onHover { menuHovering = $0 }
+            .hoverTip("More")
+            .accessibilityLabel("More actions for \(url.lastPathComponent)")
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
+        .frame(height: 30)
         .background(isActive ? Color.selectionFill : (hovering ? Color.primary.opacity(0.05) : .clear),
                     in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Color.accentColor.opacity(0.7) : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onTapGesture { workspace.openRecent(record) }
         .onHover { hovering = $0 }
-        .focusable()
+        .focusable(interactions: .activate)
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(.return) { workspace.openRecent(record); return .handled }
         .onKeyPress(.space) { workspace.openRecent(record); return .handled }
-        .help(record.ref.path)
-        .contextMenu {
-            Button("Open") { workspace.openRecent(record) }
-            Button("Show in Finder") { FileService.revealInFinder(url) }.disabled(missing)
-            Button("Copy Path") { FileService.copyPath(url) }
-            Button("Rename…") { workspace.renameTarget = url }.disabled(missing)
-            Divider()
-            Button("Move to Trash") { workspace.moveToTrash(url) }.disabled(missing)
-            Button("Remove from Recents") { workspace.library.removeRecent(url) }
-        }
+        .hoverTip(record.ref.path)
+        .contextMenu { actions(url: url, missing: missing) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(url.lastPathComponent), \(record.ref.path)" + (missing ? ", missing" : ""))
+        .accessibilityLabel(url.lastPathComponent + (missing ? ", missing" : ""))
+        .accessibilityHint(record.ref.path)
         .accessibilityAction(named: "Show in Finder") { FileService.revealInFinder(url) }
         .accessibilityAction(named: "Rename") { workspace.renameTarget = url }
-        .accessibilityAction(named: "Move to Trash") { workspace.moveToTrash(url) }
+        .accessibilityAction(named: "Remove from Recents") { workspace.library.removeRecent(url) }
+    }
+
+    /// Row actions. Removing only drops the entry from the list; the file on disk is untouched.
+    @ViewBuilder
+    private func actions(url: URL, missing: Bool) -> some View {
+        Button("Show in Finder") { FileService.revealInFinder(url) }.disabled(missing)
+        Button("Rename…") { workspace.renameTarget = url }.disabled(missing)
+        Button("Copy Path") { FileService.copyPath(url) }
+        Divider()
+        Button("Remove from Recents") { workspace.library.removeRecent(url) }
     }
 }

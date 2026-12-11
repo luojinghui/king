@@ -205,7 +205,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     html, body { background: transparent; margin: 0; }
     body { font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
            color: var(--fg); -webkit-font-smoothing: antialiased; }
-    .markdown-body { max-width: 700px; padding: 28px 32px 120px; }
+    .markdown-body { padding: 28px 32px 48px; }
     h1, h2, h3, h4, h5, h6 { font-weight: 700; line-height: 1.25; margin: 1.4em 0 .5em; scroll-margin-top: 16px; }
     h1 { font-size: 2em; margin-top: .3em; letter-spacing: -.01em; }
     h2 { font-size: 1.55em; } h3 { font-size: 1.25em; } h4 { font-size: 1.05em; }
@@ -280,6 +280,8 @@ final class WebHostView: NSView {
     func claim() {
         guard window != nil, let session else { return }
         let web = WebViewStore.shared.view(for: session)
+        // SwiftUI reuses this host across tabs: drop any other tab's web view so pages never stack.
+        for other in subviews where other !== web { other.removeFromSuperview() }
         guard web.superview !== self else { return }
         web.removeFromSuperview()
         web.frame = bounds
