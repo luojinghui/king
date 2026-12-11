@@ -14,6 +14,10 @@ public enum FileKind: Equatable, Sendable {
     case text
     case image
     case pdf
+    /// Audio or video played with AVKit.
+    case media
+    /// Documents previewed with Quick Look: Office, iWork, RTF, fonts.
+    case document
     case binary
 
     public static func forURL(_ url: URL) -> FileKind {
@@ -39,12 +43,18 @@ public enum FileKind: Equatable, Sendable {
             return .code(.generic)
         case "txt", "text", "log", "csv", "tsv", "rtf0", "gitignore", "", "license", "readme":
             return .text
-        case "png", "jpg", "jpeg", "gif", "heic", "heif", "tif", "tiff", "bmp", "webp", "ico", "icns", "svg":
+        case "png", "jpg", "jpeg", "jpe", "gif", "heic", "heif", "avif", "tif", "tiff", "bmp", "webp", "ico", "icns",
+             "svg", "psd", "jp2", "tga", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2":
             return .image
         case "pdf": return .pdf
+        case "mp4", "m4v", "mov", "qt", "mp3", "m4a", "m4b", "wav", "aac", "aif", "aiff", "aifc", "flac", "caf",
+             "3gp", "ts":
+            return .media
+        case "doc", "docx", "xls", "xlsx", "ppt", "pptx", "key", "pages", "numbers", "rtf", "rtfd", "odt",
+             "ods", "odp", "ttf", "otf", "ttc", "usdz", "reality", "epub":
+            return .document
         case "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "pkg", "app", "exe", "dll", "so", "dylib",
-             "o", "a", "class", "jar", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "key", "pages", "numbers",
-             "mp3", "mp4", "mov", "m4a", "wav", "aac", "flac", "avi", "mkv", "ttf", "otf", "woff", "woff2",
+             "o", "a", "class", "jar", "avi", "mkv", "wmv", "flv", "webm", "woff", "woff2",
              "sqlite", "db", "bin", "iso":
             return .binary
         default:
@@ -56,11 +66,19 @@ public enum FileKind: Equatable, Sendable {
     public var isText: Bool {
         switch self {
         case .markdown, .html, .json, .code, .text: return true
-        case .image, .pdf, .binary: return false
+        case .image, .pdf, .media, .document, .binary: return false
         }
     }
 
     public var hasRenderedPreview: Bool { self == .markdown || self == .html }
+
+    /// Whether pinch and the zoom pill apply to this viewer.
+    public var supportsZoom: Bool {
+        switch self {
+        case .media, .document, .binary: return false
+        default: return true
+        }
+    }
 
     public var language: CodeLanguage {
         switch self {
@@ -84,6 +102,8 @@ public enum FileKind: Equatable, Sendable {
         case .text: return "doc.plaintext"
         case .image: return "photo"
         case .pdf: return "doc.richtext"
+        case .media: return "play.rectangle"
+        case .document: return "doc.text.image"
         case .binary: return "doc.questionmark"
         }
     }

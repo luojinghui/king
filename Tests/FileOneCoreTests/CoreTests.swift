@@ -97,3 +97,18 @@ import Foundation
         #expect(throws: TextCodecError.binaryContent) { try TextCodec.decode(Data([0x89, 0x50, 0, 1])) }
     }
 }
+
+@Suite struct FileKindTests {
+    @Test func routesCommonFormats() {
+        #expect(FileKind.forExtension("PDF") == .pdf)
+        #expect(FileKind.forExtension("jpg") == .image)
+        #expect(FileKind.forExtension("JPEG") == .image)
+        #expect(FileKind.forExtension("heic") == .image)
+        #expect(FileKind.forExtension("mp4") == .media)
+        #expect(FileKind.forExtension("mp3") == .media)
+        #expect(FileKind.forExtension("docx") == .document)
+        #expect(FileKind.forExtension("xlsx") == .document)
+        #expect(FileKind.forExtension("zip") == .binary)
+        #expect(!FileKind.media.supportsZoom && FileKind.pdf.supportsZoom)
+    }
+}

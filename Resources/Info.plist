@@ -15,6 +15,7 @@
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>© 2026 Jinghui Luo · kingjing424@gmail.com</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key><false/>
 	<key>CFBundleDocumentTypes</key>
@@ -41,6 +42,20 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.image</string>
+				<string>com.adobe.pdf</string>
+				<string>public.movie</string>
+				<string>public.audio</string>
+				<string>public.rtf</string>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
+				<string>com.microsoft.word.doc</string>
+				<string>com.microsoft.excel.xls</string>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>com.apple.keynote.key</string>
+				<string>com.apple.iwork.pages.sec-pages</string>
+				<string>com.apple.iwork.numbers.sec-numbers</string>
+				<string>public.font</string>
 				<string>public.data</string>
 				<string>public.folder</string>
 			</array>

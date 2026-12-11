@@ -55,7 +55,13 @@ struct DocumentContentView: View {
                 .id("view-\(session.id)")
         case .image:
             ImageContentView(session: session)
-        case .pdf, .binary:
+        case .pdf:
+            PDFContentView(session: session, zoom: session.zoom, version: session.contentVersion)
+        case .media:
+            MediaPlayerView(url: session.url, version: session.contentVersion)
+        case .document:
+            QuickLookView(url: session.url, version: session.contentVersion)
+        case .binary:
             UnsupportedFileView(session: session)
         }
     }
@@ -164,23 +170,27 @@ struct ZoomPill: View {
 /// Captures trackpad pinch inside its bounds and reports a continuous scale.
 struct PinchZoomCatcher: NSViewRepresentable {
     let zoom: Double
+    var enabled = true
     let onChange: (Double) -> Void
 
     func makeNSView(context: Context) -> CatcherView {
         let v = CatcherView()
         v.handler = onChange
         v.currentZoom = zoom
+        v.enabled = enabled
         return v
     }
 
     func updateNSView(_ v: CatcherView, context: Context) {
         v.handler = onChange
         v.currentZoom = zoom
+        v.enabled = enabled
     }
 
     final class CatcherView: NSView {
         var handler: ((Double) -> Void)?
         var currentZoom = 1.0
+        var enabled = true
         private var monitor: Any?
         private var gestureStart = 1.0
         private var cumulative = 1.0
@@ -192,7 +202,8 @@ struct PinchZoomCatcher: NSViewRepresentable {
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .magnify) { [weak self] event in
-                guard let self, let window = self.window, event.window === window, !self.isHiddenOrHasHiddenAncestor else {
+                guard let self, self.enabled, let window = self.window, event.window === window,
+                      !self.isHiddenOrHasHiddenAncestor else {
                     return event
                 }
                 let p = self.convert(event.locationInWindow, from: nil)

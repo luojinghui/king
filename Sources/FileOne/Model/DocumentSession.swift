@@ -40,9 +40,12 @@ final class DocumentSession: Identifiable {
     var jsonIssue: JSONIssue?
     /// Formatted JSON for view mode (display only).
     var jsonDisplay: String?
+    /// Short viewer status shown in the path row, e.g. "Page 3 of 12" or "1920 × 1080".
+    var viewerInfo: String?
 
     @ObservationIgnored var scrollY: Double = 0
     @ObservationIgnored var editorScrollY: Double = 0
+    @ObservationIgnored var pdfPageIndex = 0
     @ObservationIgnored var bookmark: Data?
     @ObservationIgnored weak var editorTextView: NSTextView?
     @ObservationIgnored private var outlineTask: Task<Void, Never>?

@@ -62,6 +62,9 @@ struct FileOneCommands: Commands {
     @Bindable var settings: AppSettings
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About FileOne") { AboutPanel.show() }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New File…") { workspace.showNewFile = true }
                 .keyboardShortcut("n")
@@ -141,5 +144,31 @@ struct FileOneCommands: Commands {
             Button("Previous Tab") { workspace.selectNextTab(-1) }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
         }
+    }
+}
+
+/// Standard About panel with author credits.
+enum AboutPanel {
+    static let author = "Jinghui Luo"
+    static let email = "kingjing424@gmail.com"
+
+    @MainActor
+    static func show() {
+        let center = NSMutableParagraphStyle()
+        center.alignment = .center
+        let base: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: center,
+        ]
+        let credits = NSMutableAttributedString(string: "Author: \(author)\n", attributes: base)
+        var link = base
+        link[.link] = URL(string: "mailto:\(email)")
+        credits.append(NSAttributedString(string: email, attributes: link))
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: credits,
+            .applicationName: "FileOne",
+        ])
+        NSApp.activate()
     }
 }
