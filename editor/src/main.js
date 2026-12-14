@@ -55,31 +55,43 @@ crepe.on((listener) => {
 // The preview reports the top-level block at the top of its viewport ({ index, offset, text, y });
 // the editor's top-level blocks follow the same order, and the text fingerprint finds the block
 // when the two differ (raw HTML, images, etc.).
-const fingerprint = (el) => (el.textContent || '').replace(/\s+/g, '').slice(0, 32);
-const topBlocks = () => Array.from(document.querySelector('.ProseMirror')?.children || []);
+const fingerprint = (text) => (text || '').replace(/\s+/g, '').slice(0, 32);
+// The document's top-level nodes, not the DOM children: ProseMirror also puts widget decorations
+// (e.g. the cursor plugin's zero-height <div class="ProseMirror-widget">) at the top level, which
+// would shift the indices and could be taken for the block at the top of the viewport.
+let pmView = null;
+const topBlocks = () => {
+  if (!pmView) return [];
+  const out = [];
+  pmView.state.doc.forEach((node, offset) => {
+    const dom = pmView.nodeDOM(offset);
+    // Node text, not DOM text: block views add UI text such as a code block's language button.
+    if (dom && dom.nodeType === 1) out.push({ el: dom, text: node.textContent });
+  });
+  return out;
+};
 
 function findBlock(a) {
   const blocks = topBlocks();
   if (!blocks.length || a.index == null) return null;
   const want = (a.text || '').slice(0, 16);
   if (want) {
-    // Nearest block (by index) whose text contains the fingerprint; editor blocks may carry extra
-    // UI text such as a code block's language button.
+    // Nearest block (by index) whose text contains the fingerprint.
     for (let d = 0; d < 24; d++) {
       for (const i of d ? [a.index - d, a.index + d] : [a.index]) {
-        const el = blocks[i];
-        if (el && fingerprint(el).includes(want)) return el;
+        const b = blocks[i];
+        if (b && fingerprint(b.text).includes(want)) return b.el;
       }
     }
   }
-  return blocks[Math.min(a.index, blocks.length - 1)] || null;
+  return blocks[Math.min(a.index, blocks.length - 1)]?.el || null;
 }
 
 function topAnchor() {
   const blocks = topBlocks();
   for (let i = 0; i < blocks.length; i++) {
-    const r = blocks[i].getBoundingClientRect();
-    if (r.bottom > 1) return { index: i, offset: Math.max(0, -r.top), text: fingerprint(blocks[i]), y: window.scrollY };
+    const r = blocks[i].el.getBoundingClientRect();
+    if (r.bottom > 1) return { index: i, offset: Math.max(0, -r.top), text: fingerprint(blocks[i].text), y: window.scrollY };
   }
   return null;
 }
@@ -116,6 +128,7 @@ const root = document.getElementById('editor');
 if (init.anchor) root.style.visibility = 'hidden';
 
 crepe.create().then(() => {
+  crepe.editor.action((ctx) => { pmView = ctx.get(editorViewCtx); });
   baseline = crepe.getMarkdown();
   const anchor = init.anchor;
   const el = scrollToAnchor(anchor);
