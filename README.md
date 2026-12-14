@@ -1,4 +1,4 @@
-# FileOne
+# King
 
 原生 macOS 本地文件工作台（SwiftUI + AppKit + WebKit）。需求见 [spec](spec/README.md)，设计稿见 [design](design/)。
 
@@ -10,9 +10,9 @@
 ## 构建与运行
 
 ```bash
-scripts/bundle.sh            # release 构建并打包为 build/FileOne.app（ad-hoc 签名）
+scripts/bundle.sh            # release 构建并打包为 build/King.app（ad-hoc 签名）
 scripts/bundle.sh debug      # debug 构建
-open build/FileOne.app
+open build/King.app
 scripts/test.sh              # 运行 FileOneCore 单元测试
 ```
 

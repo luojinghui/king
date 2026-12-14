@@ -16,7 +16,22 @@ struct DocumentContentView: View {
                     Button("Try Again") { session.load() }
                     Button("Open in Default App") { FileService.openWithDefaultApp(session.url) }
                 }
-            } else if session.isEditing && !reading {
+            } else if session.kind == .markdown {
+                // The preview keeps the same identity in both modes; the editor loads on top of it
+                // invisibly and fades in once rendered, so entering edit mode never shows a blank page.
+                let editorShown = session.isEditing && session.editorReady
+                ZStack {
+                    viewer
+                        .opacity(editorShown ? 0 : 1)
+                        .allowsHitTesting(!session.isEditing)
+                    if session.isEditing {
+                        MarkdownEditorView(session: session, zoom: session.zoom, centered: reading,
+                                           jumpLine: session.editorJumpLine)
+                            .opacity(editorShown ? 1 : 0)
+                    }
+                }
+                .animation(.easeOut(duration: 0.15), value: editorShown)
+            } else if session.isEditing && session.kind != .html && !reading {
                 CodeTextView(session: session, text: "", editable: true, language: session.kind.language,
                              lineNumbers: session.kind != .text, wraps: true, zoom: session.zoom,
                              jumpLine: session.editorJumpLine)
@@ -39,7 +54,7 @@ struct DocumentContentView: View {
         case .html:
             WebContentView(session: session, source: session.previewText(useDraft: reading),
                            isMarkdown: false, zoom: session.zoom, version: session.contentVersion,
-                           pendingLocation: session.pendingLocation)
+                           pendingLocation: session.pendingLocation, editing: session.isEditing)
         case .json:
             let source = reading ? session.previewText(useDraft: true) : session.text
             let pretty = reading ? (try? JSONFormatter.format(source).get()) : session.jsonDisplay
@@ -145,26 +160,68 @@ struct Banner<Actions: View>: View {
     }
 }
 
-/// Rounded percentage pill anchored to the bottom-right of the content viewport. Click resets to 100%.
+/// Rounded zoom control anchored to the bottom-right of the content viewport:
+/// − and + step by 5%, clicking the percentage resets to 100%.
 struct ZoomPill: View {
+    static let range = 0.8...1.5
+    static let step = 0.05
+
     let zoom: Double
-    let reset: () -> Void
+    let setZoom: (Double) -> Void
+
+    private var percent: Int { Int((zoom * 100).rounded()) }
 
     var body: some View {
-        Button(action: reset) {
-            Text("\(Int((zoom * 100).rounded()))%")
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .frame(minWidth: 54, minHeight: 26)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
-                .contentShape(Capsule())
+        HStack(spacing: 0) {
+            stepButton("minus", label: "Zoom Out", delta: -Self.step, disabled: zoom <= Self.range.lowerBound + 0.001)
+            Button { setZoom(1) } label: {
+                Text("\(percent)%")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .frame(minWidth: 40, minHeight: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverTip("Reset zoom to 100%")
+            .accessibilityLabel("Zoom \(percent) percent")
+            .accessibilityHint("Resets zoom to 100 percent")
+            stepButton("plus", label: "Zoom In", delta: Self.step, disabled: zoom >= Self.range.upperBound - 0.001)
+        }
+        .padding(.horizontal, 4)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+    }
+
+    private func stepButton(_ symbol: String, label: String, delta: Double, disabled: Bool) -> some View {
+        ZoomStepButton(symbol: symbol, label: label, disabled: disabled) {
+            // Snap to the 5% grid so steps stay round after a pinch.
+            let next = ((zoom + delta) / Self.step).rounded() * Self.step
+            setZoom(min(max(next, Self.range.lowerBound), Self.range.upperBound))
+        }
+    }
+}
+
+private struct ZoomStepButton: View {
+    let symbol: String
+    let label: String
+    let disabled: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(disabled ? Color.secondary.opacity(0.4) : Color.primary.opacity(0.75))
+                .frame(width: 22, height: 22)
+                .background(hovering && !disabled ? Color.primary.opacity(0.08) : .clear, in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .hoverTip("Reset zoom to 100%")
-        .accessibilityLabel("Zoom \(Int((zoom * 100).rounded())) percent")
-        .accessibilityHint("Resets zoom to 100 percent")
+        .disabled(disabled)
+        .onHover { hovering = $0 }
+        .hoverTip(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -225,66 +282,21 @@ struct PinchZoomCatcher: NSViewRepresentable {
     }
 }
 
-/// Zoom pill that takes no space: it appears when the pointer reaches the bottom-right corner of the
-/// content viewport, or briefly after the zoom changes, and otherwise stays hidden.
+/// Zoom pill anchored to the bottom-right of the content viewport. Always visible; dimmed while the
+/// zoom is at 100% and fully opaque when zoomed or hovered.
 struct CornerZoomPill: View {
     let zoom: Double
-    let reset: () -> Void
-    @State private var cornerHovered = false
-    @State private var pillHovered = false
-    @State private var recentlyChanged = false
-    @State private var hideTask: Task<Void, Never>?
+    let setZoom: (Double) -> Void
+    @State private var hovered = false
+
+    private var isDefault: Bool { abs(zoom - 1) < 0.001 }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            CornerHoverTracker { cornerHovered = $0 }
-                .frame(width: 180, height: 96)
-                .allowsHitTesting(false)
-            ZoomPill(zoom: zoom, reset: reset)
-                .onHover { pillHovered = $0 }
-                .padding(16)
-                .opacity(cornerHovered || pillHovered || recentlyChanged ? 1 : 0)
-                .allowsHitTesting(cornerHovered || pillHovered || recentlyChanged)
-                .animation(.easeOut(duration: 0.15), value: cornerHovered || pillHovered || recentlyChanged)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .onChange(of: zoom) { _, _ in
-            recentlyChanged = true
-            hideTask?.cancel()
-            hideTask = Task {
-                try? await Task.sleep(for: .milliseconds(1400))
-                if !Task.isCancelled { recentlyChanged = false }
-            }
-        }
-    }
-}
-
-/// Reports pointer enter/exit for its frame without intercepting clicks or scrolling,
-/// so the content underneath (web view, text view) keeps working.
-struct CornerHoverTracker: NSViewRepresentable {
-    let onHover: (Bool) -> Void
-
-    func makeNSView(context: Context) -> TrackerView {
-        let v = TrackerView()
-        v.onHover = onHover
-        return v
-    }
-
-    func updateNSView(_ v: TrackerView, context: Context) { v.onHover = onHover }
-
-    final class TrackerView: NSView {
-        var onHover: ((Bool) -> Void)?
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                           owner: self, userInfo: nil))
-        }
-
-        override func mouseEntered(with event: NSEvent) { onHover?(true) }
-        override func mouseExited(with event: NSEvent) { onHover?(false) }
+        ZoomPill(zoom: zoom, setZoom: setZoom)
+            .onHover { hovered = $0 }
+            .padding(16)
+            .opacity(isDefault && !hovered ? 0.4 : 1)
+            .animation(.easeOut(duration: 0.15), value: isDefault && !hovered)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 }

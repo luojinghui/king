@@ -1,0 +1,2 @@
+@import '@milkdown/crepe/theme/frame-dark.css';
+.milkdown { --crepe-color-background: transparent; }

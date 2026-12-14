@@ -88,7 +88,7 @@ struct UnsupportedFileView: View {
             }
             .font(.callout)
             .foregroundStyle(.secondary)
-            Text(reason ?? "FileOne can't preview this file type.")
+            Text(reason ?? "King can't preview this file type.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

@@ -70,6 +70,14 @@ public enum FileKind: Equatable, Sendable {
         }
     }
 
+    /// Plain source and text files open straight into the editor and save automatically.
+    public var isLiveEditable: Bool {
+        switch self {
+        case .code, .text: return true
+        default: return false
+        }
+    }
+
     public var hasRenderedPreview: Bool { self == .markdown || self == .html }
 
     /// Whether pinch and the zoom pill apply to this viewer.

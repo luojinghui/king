@@ -5,11 +5,12 @@ enum LayoutMetrics {
     static let trafficLightsWidth: CGFloat = 78
     static let tabRowHeight: CGFloat = 38
     static let pathRowHeight: CGFloat = 40
-    static let filesWidth: CGFloat = 224
     static let outlineWidth: CGFloat = 220
     /// Smallest content width considered readable before side columns give way.
     static let minContentWidth: CGFloat = 440
     static let dividerHitWidth: CGFloat = 8
+    /// Page width of Markdown and PDF at 100% zoom. Zoom scales it; narrower viewports reflow into it.
+    static let pageWidth: CGFloat = 1208
 }
 
 /// Effective column layout for a given window width. User preferences stay untouched;
@@ -19,6 +20,7 @@ struct ColumnLayout: Equatable {
     var sidebarWidth: CGFloat
     var sidebarFits: Bool
     var showFiles: Bool
+    var filesWidth: CGFloat
     var showOutline: Bool
 
     @MainActor init(width: CGFloat, settings: AppSettings, workspace: Workspace, hasOutline: Bool) {
@@ -28,8 +30,11 @@ struct ColumnLayout: Equatable {
             ? min(settings.sidebarWidth, max(AppSettings.minSidebarWidth, width - LayoutMetrics.minContentWidth))
             : 0
         var remaining = width - sidebarWidth
-        showFiles = workspace.filesVisible && remaining - LayoutMetrics.filesWidth >= LayoutMetrics.minContentWidth
-        if showFiles { remaining -= LayoutMetrics.filesWidth }
+        showFiles = workspace.filesVisible && remaining - AppSettings.minFilesWidth >= LayoutMetrics.minContentWidth
+        filesWidth = showFiles
+            ? min(settings.filesWidth, max(AppSettings.minFilesWidth, remaining - LayoutMetrics.minContentWidth))
+            : 0
+        remaining -= filesWidth
         showOutline = settings.outlineVisible && hasOutline
             && remaining - LayoutMetrics.outlineWidth >= LayoutMetrics.minContentWidth
     }
@@ -94,11 +99,13 @@ struct WorkspaceView: View {
                     }
                     .frame(height: LayoutMetrics.tabRowHeight)
                     .background(WindowDragArea())
-                    SidebarView(workspace: workspace)
+                    SidebarView(workspace: workspace, settings: settings)
                 }
                 .frame(width: layout.sidebarWidth)
                 .background(Color.sidebarBackground)
-                SidebarDivider(settings: settings, currentWidth: layout.sidebarWidth)
+                ColumnDivider(label: "Sidebar width", currentWidth: layout.sidebarWidth,
+                              range: AppSettings.minSidebarWidth...AppSettings.maxSidebarWidth,
+                              direction: 1) { settings.sidebarWidth = $0 }
             }
             VStack(spacing: 0) {
                 topRow(layout)
@@ -120,10 +127,22 @@ struct WorkspaceView: View {
                     }
                     .frame(maxWidth: .infinity)
                     if layout.showFiles {
-                        Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1)
-                        FilesPanel(workspace: workspace, tree: workspace.fileTree)
-                            .frame(width: LayoutMetrics.filesWidth - 1)
+                        ColumnDivider(label: "Files width", currentWidth: layout.filesWidth,
+                                      range: AppSettings.minFilesWidth...AppSettings.maxFilesWidth,
+                                      direction: -1) { settings.filesWidth = $0 }
                     }
+                    // Kept mounted while hidden: showing Files again doesn't rebuild the tree or
+                    // jump its scroll position.
+                    // Hidden, it keeps its real width (clipped to zero), so showing it needs no
+                    // relayout of the rows.
+                    FilesPanel(workspace: workspace, tree: workspace.fileTree, isVisible: layout.showFiles)
+                        .frame(width: (layout.showFiles ? layout.filesWidth : settings.filesWidth) - 1)
+                        .frame(width: layout.showFiles ? layout.filesWidth - 1 : 0, alignment: .leading)
+                        .clipped()
+                        .opacity(layout.showFiles ? 1 : 0)
+                        .allowsHitTesting(layout.showFiles)
+                        .accessibilityHidden(!layout.showFiles)
+                        .disabled(!layout.showFiles)
                 }
             }
             .background(Color.contentBackground)
@@ -178,7 +197,9 @@ struct WorkspaceView: View {
     private func toolbarActions(_ layout: ColumnLayout) -> some View {
         let session = workspace.active
         HStack(spacing: 4) {
-            if let session, session.isEditing {
+            if let session, session.isManualEditing, session.editsInPlace {
+                DoneEditingButton(size: 28) { workspace.finishEditing(session) }
+            } else if let session, session.isManualEditing {
                 Button("Cancel") { workspace.cancelEditing(session) }
                     .controlSize(.small)
                     .accessibilityHint("Discards edits and returns to viewing")
@@ -186,17 +207,24 @@ struct WorkspaceView: View {
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
                     .accessibilityHint("Saves to the original file")
-            } else if let session, session.canEdit {
-                IconButton(symbol: "square.and.pencil", label: "Edit (⌘E)", size: 32, weight: .semibold) {
+            } else if let session, session.canEdit, !session.isLive {
+                IconButton(symbol: "square.and.pencil", label: "Edit (⌘E)", size: 32, symbolSize: 18, weight: .medium) {
                     workspace.beginEditing(session)
                 }
             }
-            IconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Full Screen Reading", size: 32,
-                       disabled: session == nil) {
-                workspace.enterReading()
+            if let session, session.canEdit, !session.isLive {
+                // Separates document actions from the window controls on the right.
+                Rectangle()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: 1, height: 18)
+                    .padding(.horizontal, 6)
+                    .accessibilityHidden(true)
             }
-            AppearanceMenu(settings: settings)
-            SettingsButton()
+            if session != nil {
+                IconButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Full Screen Reading", size: 32) {
+                    workspace.enterReading()
+                }
+            }
             IconButton(symbol: layout.showFiles ? "folder.fill" : "folder",
                        label: layout.showFiles ? "Hide Files" : "Show Files", size: 32, isOn: layout.showFiles) {
                 workspace.filesVisible = !layout.showFiles
@@ -210,11 +238,9 @@ struct WorkspaceView: View {
             PathBarView(session: session)
             Spacer(minLength: 8)
             if session.kind == .html {
-                Button { FileService.openWithDefaultApp(session.url) } label: {
-                    Label("Open in Browser", systemImage: "globe")
+                IconButton(symbol: "globe", label: "Open in Browser", size: 28) {
+                    FileService.openWithDefaultApp(session.url)
                 }
-                .buttonStyle(.borderless)
-                .hoverTip("Open the saved file in your default browser")
             }
             if session.kind == .json && session.isEditing {
                 Button { session.formatJSONDraft() } label: {
@@ -231,10 +257,9 @@ struct WorkspaceView: View {
                     .accessibilityLabel(info)
             }
             if [.image, .pdf, .media, .document, .binary].contains(session.kind) {
-                Button { FileService.openWithDefaultApp(session.url) } label: {
-                    Label("Open in Default App", systemImage: "arrow.up.forward.app")
+                IconButton(symbol: "arrow.up.forward.app", label: "Open in Default App", size: 28) {
+                    FileService.openWithDefaultApp(session.url)
                 }
-                .buttonStyle(.borderless)
             }
             if session.hasOutline && !layout.showOutline && !settings.outlineVisible {
                 IconButton(symbol: "list.bullet", label: "Show Outline", size: 28) { settings.outlineVisible = true }
@@ -250,7 +275,7 @@ struct WorkspaceView: View {
             DocumentContentView(session: session)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if session.kind.supportsZoom {
-                CornerZoomPill(zoom: session.zoom) { workspace.setZoom(1, for: session) }
+                CornerZoomPill(zoom: session.zoom) { workspace.setZoom($0, for: session) }
             }
         }
         .background(PinchZoomCatcher(zoom: session.zoom, enabled: session.kind.supportsZoom) {
@@ -260,10 +285,14 @@ struct WorkspaceView: View {
     }
 }
 
-/// Drag handle between the sidebar and the content. Stops at the minimum width.
-private struct SidebarDivider: View {
-    @Bindable var settings: AppSettings
+/// Drag handle between two columns. `direction` is +1 when the resized column is on the left
+/// (dragging right widens it) and -1 when it's on the right. Stops at the range limits.
+private struct ColumnDivider: View {
+    let label: String
     let currentWidth: CGFloat
+    let range: ClosedRange<CGFloat>
+    let direction: CGFloat
+    let setWidth: (CGFloat) -> Void
     @State private var dragStart: CGFloat?
     @State private var hovering = false
 
@@ -283,70 +312,26 @@ private struct SidebarDivider: View {
                         DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { value in
                                 if dragStart == nil { dragStart = currentWidth }
-                                let proposed = (dragStart ?? currentWidth) + value.translation.width
-                                settings.sidebarWidth = min(max(proposed, AppSettings.minSidebarWidth), AppSettings.maxSidebarWidth)
+                                let proposed = (dragStart ?? currentWidth) + direction * value.translation.width
+                                setWidth(clamp(proposed))
                             }
                             .onEnded { _ in dragStart = nil }
                     )
             }
             .zIndex(1)
             .accessibilityElement()
-            .accessibilityLabel("Sidebar width")
+            .accessibilityLabel(label)
             .accessibilityValue("\(Int(currentWidth)) points")
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: settings.sidebarWidth = min(settings.sidebarWidth + 20, AppSettings.maxSidebarWidth)
-                case .decrement: settings.sidebarWidth = max(settings.sidebarWidth - 20, AppSettings.minSidebarWidth)
+                case .increment: setWidth(clamp(currentWidth + 20))
+                case .decrement: setWidth(clamp(currentWidth - 20))
                 @unknown default: break
                 }
             }
     }
-}
 
-private struct AppearanceMenu: View {
-    @Bindable var settings: AppSettings
-
-    var body: some View {
-        Menu {
-            Picker("Appearance", selection: $settings.appearance) {
-                ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            Image(systemName: "circle.lefthalf.filled")
-                .font(.system(size: 16))
-                .foregroundStyle(Color.primary.opacity(0.78))
-                .frame(width: 32, height: 29)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .hoverTip("Appearance: \(settings.appearance.title)")
-        .accessibilityLabel("Appearance")
-        .accessibilityValue(settings.appearance.title)
-    }
-}
-
-private struct SettingsButton: View {
-    @State private var hovering = false
-
-    var body: some View {
-        SettingsLink {
-            Image(systemName: "gearshape")
-                .font(.system(size: 16))
-                .foregroundStyle(Color.primary.opacity(0.78))
-                .frame(width: 32, height: 29)
-                .background(hovering ? Color.primary.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .hoverTip("Settings (⌘,)")
-        .accessibilityLabel("Settings")
-    }
+    private func clamp(_ w: CGFloat) -> CGFloat { min(max(w, range.lowerBound), range.upperBound) }
 }
 
 private struct EmptyWorkspaceView: View {
@@ -391,17 +376,21 @@ struct ReaderView: View {
     @Bindable var session: DocumentSession
     @Bindable var settings: AppSettings
 
-    /// Reading column width at 100% zoom. Zooming in widens it proportionally; zooming out keeps it.
-    static func columnWidth(for kind: FileKind) -> CGFloat? {
+    /// Reading column width, or nil when the content centers its own page (Markdown keeps the web view
+    /// full width so its scrollbar stays at the window edge; PDF sizes its pages itself; HTML fills).
+    static func columnWidth(for kind: FileKind, zoom: Double, withOutline: Bool) -> CGFloat? {
+        let page = LayoutMetrics.pageWidth
         switch kind {
-        case .markdown, .code, .json, .text, .html: return 1208
-        case .image, .pdf, .media, .document, .binary: return nil
+        case .markdown: return withOutline ? page * zoom : nil
+        case .code, .json, .text: return page * max(zoom, 1)
+        // HTML pages paint their own background and layout, so they fill the whole area.
+        case .html, .image, .pdf, .media, .document, .binary: return nil
         }
     }
 
     var body: some View {
         let showOutline = session.hasOutline && settings.outlineVisibleInReader
-        let column = Self.columnWidth(for: session.kind).map { $0 * max(session.zoom, 1) }
+        let column = Self.columnWidth(for: session.kind, zoom: session.zoom, withOutline: showOutline)
         ZStack(alignment: .topTrailing) {
             HStack(alignment: .top, spacing: 24) {
                 DocumentContentView(session: session, reading: true)
@@ -415,19 +404,30 @@ struct ReaderView: View {
             // Content and outline stay together, centered on wide screens.
             .frame(maxWidth: column.map { $0 + (showOutline ? 264 : 0) } ?? .infinity)
             .frame(maxWidth: .infinity)
-            .padding(.top, 20)
+            // HTML pages paint their own background edge to edge; a top inset would show a band of
+            // the reader background above them.
+            .padding(.top, session.kind == .html ? 0 : 20)
             .background(PinchZoomCatcher(zoom: session.zoom, enabled: session.kind.supportsZoom) {
                 workspace.setZoom($0, for: session)
             })
 
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                if session.editsInPlace && session.canEdit {
+                    if session.isEditing {
+                        DoneEditingButton(size: 28) { workspace.toggleEditing(session) }
+                    } else {
+                        IconButton(symbol: "square.and.pencil", label: "Edit (⌘E)", size: 32, symbolSize: 18, weight: .medium) {
+                            workspace.toggleEditing(session)
+                        }
+                    }
+                }
                 if session.hasOutline {
-                    ReaderButton(symbol: "list.bullet", label: showOutline ? "Hide Outline" : "Show Outline",
-                                 isOn: showOutline) {
+                    IconButton(symbol: "list.bullet", label: showOutline ? "Hide Outline" : "Show Outline",
+                               size: 32, isOn: showOutline) {
                         settings.outlineVisibleInReader.toggle()
                     }
                 }
-                ReaderButton(symbol: "arrow.down.right.and.arrow.up.left", label: "Exit Full Screen (Esc)", isOn: false) {
+                IconButton(symbol: "arrow.down.right.and.arrow.up.left", label: "Exit Full Screen (Esc)", size: 32) {
                     workspace.exitReading()
                 }
             }
@@ -436,35 +436,11 @@ struct ReaderView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if session.kind.supportsZoom {
-                CornerZoomPill(zoom: session.zoom) { workspace.setZoom(1, for: session) }
+                CornerZoomPill(zoom: session.zoom) { workspace.setZoom($0, for: session) }
             }
         }
         .background(Color.contentBackground)
         .background(EscapeKeyMonitor { workspace.exitReading() })
-    }
-}
-
-private struct ReaderButton: View {
-    let symbol: String
-    let label: String
-    let isOn: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(isOn ? Color.accentColor : .primary)
-                .frame(width: 34, height: 34)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(hovering ? 0.25 : 0.12)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .hoverTip(label)
-        .accessibilityLabel(label)
     }
 }
 

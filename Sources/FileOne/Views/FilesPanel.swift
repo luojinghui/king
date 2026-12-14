@@ -5,6 +5,8 @@ import FileOneCore
 struct FilesPanel: View {
     @Bindable var workspace: Workspace
     @Bindable var tree: FileTreeModel
+    /// The panel stays mounted while hidden (so showing it is instant and keeps its scroll position).
+    var isVisible = true
     /// Set when a file is revealed; cleared once its row has been scrolled into view.
     @State private var pendingScroll = false
 
@@ -15,8 +17,17 @@ struct FilesPanel: View {
                     .font(.system(size: 20, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                IconButton(symbol: "folder.badge.minus", label: "Collapse All Folders", size: 28,
-                           disabled: tree.root == nil) { tree.collapseAll() }
+                HStack(spacing: 2) {
+                    IconButton(symbol: "scope", label: "Reveal Current File", size: 24,
+                               disabled: workspace.active == nil) {
+                        if let url = workspace.active?.url {
+                            tree.filter = ""
+                            workspace.reveal(url)
+                        }
+                    }
+                    IconButton(symbol: "folder.badge.minus", label: "Collapse All Folders", size: 24,
+                               disabled: tree.root == nil) { tree.collapseAll() }
+                }
             }
             .frame(height: 40)
             .padding(.horizontal, 14)
@@ -66,35 +77,48 @@ struct FilesPanel: View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 1) {
                 ForEach(tree.rows) { row in
+                    let url = row.node.url, path = row.id, isDirectory = row.node.isDirectory
                     TreeRowView(url: row.node.url, name: row.node.name, isDirectory: row.node.isDirectory,
-                                depth: row.depth, isExpanded: row.node.isExpanded, isLoading: row.node.isLoading,
+                                depth: row.depth, isExpanded: row.node.isExpanded, isLoading: row.node.showsSpinner,
                                 isSelected: tree.selectedURL?.path == row.node.url.path) {
-                        if row.node.isDirectory { tree.toggle(row.node) } else { workspace.openFromList(row.node.url) }
+                        if isDirectory { tree.toggle(path: path) } else { workspace.openFromList(url) }
                     } rename: {
-                        workspace.renameTarget = row.node.url
+                        workspace.renameTarget = url
                     } trash: {
-                        workspace.moveToTrash(row.node.url)
+                        workspace.moveToTrash(url)
+                    } addProject: {
+                        workspace.addProject(url)
                     }
+                    .equatable()
                 }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 16)
+        }
+        .onChange(of: tree.revealCount) { _, _ in
+            pendingScroll = true
+            scrollToSelection(proxy)
         }
         .onChange(of: tree.selectedURL) { _, _ in
             pendingScroll = true
             scrollToSelection(proxy)
         }
         .onChange(of: tree.rows.count) { _, _ in if pendingScroll { scrollToSelection(proxy) } }
-        .onAppear { pendingScroll = true; scrollToSelection(proxy) }
+        .onAppear { pendingScroll = true; scrollToSelection(proxy, animated: false) }
         }
     }
 
     /// Keeps the selected file visible once the folders leading to it have opened.
-    private func scrollToSelection(_ proxy: ScrollViewProxy) {
+    private func scrollToSelection(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        // Also runs while hidden: the panel keeps its real width then, so it is already in place when shown.
         guard let path = tree.selectedURL?.path, tree.rows.contains(where: { $0.id == path }) else { return }
         pendingScroll = false
         DispatchQueue.main.async {
-            withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(path, anchor: .center) }
+            if animated && isVisible {
+                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(path, anchor: .center) }
+            } else {
+                proxy.scrollTo(path, anchor: .center)
+            }
         }
     }
 
@@ -119,7 +143,11 @@ struct FilesPanel: View {
                         workspace.renameTarget = row.url
                     } trash: {
                         workspace.moveToTrash(row.url)
+                    } addProject: {
+                        tree.filter = ""
+                        workspace.addProject(row.url)
                     }
+                    .equatable()
                 }
                 if tree.filterTruncated {
                     Text("Showing the first matches only.").font(.caption).foregroundStyle(.secondary).padding(12)
@@ -131,7 +159,9 @@ struct FilesPanel: View {
     }
 }
 
-private struct TreeRowView: View {
+/// Equatable on its displayed data (the actions only capture the row's URL or node), so toggling a
+/// folder re-renders the rows that changed instead of every visible row.
+private struct TreeRowView: View, Equatable {
     let url: URL
     let name: String
     let isDirectory: Bool
@@ -143,8 +173,15 @@ private struct TreeRowView: View {
     let activate: () -> Void
     let rename: () -> Void
     let trash: () -> Void
+    let addProject: () -> Void
     @State private var hovering = false
     @FocusState private var focused: Bool
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.url == b.url && a.name == b.name && a.isDirectory == b.isDirectory && a.depth == b.depth
+            && a.isExpanded == b.isExpanded && a.isLoading == b.isLoading && a.isSelected == b.isSelected
+            && a.highlight == b.highlight
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -189,6 +226,10 @@ private struct TreeRowView: View {
             Button(isDirectory ? (isExpanded ? "Collapse" : "Expand") : "Open", action: activate)
             Button("Show in Finder") { FileService.revealInFinder(url) }
             Button("Copy Path") { FileService.copyPath(url) }
+            if isDirectory {
+                Divider()
+                Button("Add as Project", action: addProject)
+            }
             Divider()
             Button("Rename…", action: rename)
             Button("Move to Trash", action: trash)

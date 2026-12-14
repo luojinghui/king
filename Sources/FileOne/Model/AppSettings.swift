@@ -27,6 +27,9 @@ final class AppSettings {
     static let defaultSidebarWidth: CGFloat = 232
     static let minSidebarWidth: CGFloat = 180
     static let maxSidebarWidth: CGFloat = 420
+    static let defaultFilesWidth: CGFloat = 224
+    static let minFilesWidth: CGFloat = 180
+    static let maxFilesWidth: CGFloat = 420
 
     private let defaults = UserDefaults.standard
 
@@ -38,6 +41,9 @@ final class AppSettings {
     }
     var sidebarWidth: CGFloat {
         didSet { defaults.set(Double(sidebarWidth), forKey: "sidebarWidth") }
+    }
+    var filesWidth: CGFloat {
+        didSet { defaults.set(Double(filesWidth), forKey: "filesWidth") }
     }
     var sidebarVisible: Bool {
         didSet { defaults.set(sidebarVisible, forKey: "sidebarVisible") }
@@ -63,6 +69,8 @@ final class AppSettings {
         }
         let w = d.double(forKey: "sidebarWidth")
         sidebarWidth = w > 0 ? min(max(CGFloat(w), Self.minSidebarWidth), Self.maxSidebarWidth) : Self.defaultSidebarWidth
+        let fw = d.double(forKey: "filesWidth")
+        filesWidth = fw > 0 ? min(max(CGFloat(fw), Self.minFilesWidth), Self.maxFilesWidth) : Self.defaultFilesWidth
         sidebarVisible = d.object(forKey: "sidebarVisible") as? Bool ?? true
         outlineVisible = d.object(forKey: "outlineVisible") as? Bool ?? true
         outlineVisibleInReader = d.object(forKey: "outlineVisibleInReader") as? Bool ?? true

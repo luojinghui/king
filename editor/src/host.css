@@ -1,0 +1,120 @@
+/* Matches the Markdown preview (WebContentView.markdownCSS): same fonts, colors, spacing and
+   page margins, so switching between viewing and editing doesn't move or restyle the text. */
+:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --border: rgba(0,0,0,.1);
+        --code-bg: rgba(0,0,0,.045); --link: #0a64d8; --popup-bg: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #f2f2f7; --muted: #a1a1a6; --border: rgba(255,255,255,.14);
+          --code-bg: rgba(255,255,255,.07); --link: #4ea1ff; --popup-bg: #2a2a2c; }
+}
+html, body { margin: 0; background: transparent; }
+body { -webkit-font-smoothing: antialiased; }
+
+/* `body .milkdown` outranks the theme files (including the dark one loaded later). */
+body .milkdown {
+  --crepe-color-background: transparent;
+  --crepe-color-on-background: var(--fg);
+  /* Popups (link tooltip, toolbar, menus) need an opaque surface or the text shows through.
+     In-document blocks use --code-bg explicitly below. */
+  --crepe-color-surface: var(--popup-bg);
+  --crepe-font-title: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  --crepe-font-default: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  --crepe-font-code: ui-monospace, "SF Mono", Menlo, monospace;
+  --crepe-base-font-size: 15px;
+  color: var(--fg);
+}
+
+/* Page margins: identical to the preview. */
+body .milkdown .ProseMirror { padding: 28px 48px 120px; line-height: 1.65; }
+#editor { max-width: 1208px; margin: 0 auto; }
+body.reader .milkdown .ProseMirror { padding-top: 56px; }
+
+/* Compact block handle so it fits in the 48px margin. */
+body .milkdown .milkdown-block-handle .operation-item { width: 22px; height: 22px; padding: 2px; }
+body .milkdown .milkdown-block-handle .operation-item svg { width: 18px; height: 18px; }
+
+/* Typography. */
+body .milkdown .ProseMirror h1, body .milkdown .ProseMirror h2, body .milkdown .ProseMirror h3,
+body .milkdown .ProseMirror h4, body .milkdown .ProseMirror h5, body .milkdown .ProseMirror h6 {
+  font-weight: 700; line-height: 1.25; margin: 1.4em 0 .5em; padding: 0; scroll-margin-top: 16px;
+}
+body .milkdown .ProseMirror h1 { font-size: 2em; letter-spacing: -.01em; margin-top: .3em; }
+body .milkdown .ProseMirror > h1:first-child, body .milkdown .ProseMirror > :first-child { margin-top: .3em; }
+body .milkdown .ProseMirror h2 { font-size: 1.55em; }
+body .milkdown .ProseMirror h3 { font-size: 1.25em; }
+body .milkdown .ProseMirror h4 { font-size: 1.05em; }
+body .milkdown .ProseMirror h5, body .milkdown .ProseMirror h6 { font-size: .95em; color: var(--muted); }
+body .milkdown .ProseMirror p { font-size: 1em; line-height: 1.65; padding: 0; margin: 0 0 1em; }
+body .milkdown .ProseMirror li p { margin: 0; }
+body .milkdown .ProseMirror .milkdown-list-item-block + .milkdown-list-item-block { margin-top: .2em; }
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper,
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper .label { height: 1.65em; }
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper .label { padding: 0; }
+body .milkdown .ProseMirror a { color: var(--link); text-decoration: none; }
+body .milkdown .ProseMirror a:hover { text-decoration: underline; }
+body .milkdown .ProseMirror code {
+  color: inherit; background: var(--code-bg); font: .88em/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  padding: .12em .35em; border-radius: 5px; display: inline;
+}
+body .milkdown .ProseMirror pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; }
+body .milkdown .ProseMirror pre code { background: none; padding: 0; font-size: .86em; }
+body .milkdown .milkdown-code-block { background: var(--code-bg); border-radius: 8px; margin: 0 0 1em; }
+body .milkdown .ProseMirror blockquote { padding: 0 1em; margin: 0 0 1em; color: var(--muted); }
+body .milkdown .ProseMirror blockquote::before { width: 3px; top: 0; bottom: 0; border-radius: 0; background: var(--border); }
+body .milkdown .ProseMirror hr { background-color: var(--border); padding: 0; height: 1px; margin: 2em 0; }
+body .milkdown .ProseMirror img { max-width: 100%; border-radius: 6px; }
+body .milkdown .ProseMirror table { margin: 0 0 1em; }
+body .milkdown .ProseMirror th, body .milkdown .ProseMirror td { border-color: var(--border); }
+body .milkdown .ProseMirror th { background: var(--code-bg); font-weight: 600; }
+
+/* Block geometry matches the preview (measured), so blocks don't shift when entering edit mode. */
+/* Lists: preview items are one 24px line, indented 40px, with 1em after the list. */
+body .milkdown .ProseMirror ul, body .milkdown .ProseMirror ol { margin: 0 0 1em; padding: 0; }
+body .milkdown .ProseMirror li.list-item { padding-left: 6px; }
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper,
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper .label { height: 1.6em; }
+/* Blockquote: the bar is drawn by ::before and takes no space; leave room for it as the border does. */
+body .milkdown .ProseMirror blockquote { padding-left: calc(1em + 3px); }
+/* Code blocks: same padding, font and line height as the preview's <pre>; tools float on hover. */
+/* The preview's <pre> keeps the body's 1.65 line box (24px) around .86em code text. */
+body .milkdown .milkdown-code-block { position: relative; padding: 12px 14px; line-height: 1.65em; }
+body .milkdown .milkdown-code-block .tools {
+  position: absolute; top: 6px; right: 8px; z-index: 2; height: auto; gap: 6px;
+  opacity: 0; transition: opacity .12s;
+}
+body .milkdown .milkdown-code-block:hover .tools,
+body .milkdown .milkdown-code-block:focus-within .tools { opacity: 1; }
+body .milkdown .milkdown-code-block .tools .language-button { margin: 0; }
+body .milkdown .milkdown-code-block .cm-editor {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em; line-height: inherit;
+}
+body .milkdown .milkdown-code-block .cm-scroller { font: inherit; line-height: inherit; }
+body .milkdown .milkdown-code-block .cm-gutters { display: none; }
+body .milkdown .milkdown-code-block .cm-content { padding: 0; }
+body .milkdown .milkdown-code-block .cm-line { padding: 0; }
+/* Tables: content-sized, 6px 12px cells, 1em after. */
+body .milkdown .milkdown-table-block { margin: 0 0 1em; }
+body .milkdown .milkdown-table-block table { width: auto; margin: 0; }
+body .milkdown .ProseMirror th, body .milkdown .ProseMirror td { padding: 6px 12px; line-height: 1.65; }
+body .milkdown .ProseMirror th p, body .milkdown .ProseMirror td p { margin: 0; }
+
+/* Code blocks look exactly like the preview: no syntax colors, no editor chrome. */
+body .milkdown .milkdown-code-block .cm-editor,
+body .milkdown .milkdown-code-block .cm-gutters { background: transparent !important; }
+body .milkdown .milkdown-code-block .cm-content,
+body .milkdown .milkdown-code-block .cm-line { color: var(--fg); }
+body .milkdown .milkdown-code-block .cm-line * {
+  color: inherit !important; font-style: inherit !important; font-weight: inherit !important;
+  text-decoration: none !important;
+}
+body .milkdown .milkdown-code-block .cm-activeLine,
+body .milkdown .milkdown-code-block .cm-selectionMatch,
+body .milkdown .milkdown-code-block .cm-matchingBracket,
+body .milkdown .milkdown-code-block .cm-nonmatchingBracket { background: transparent !important; }
+body .milkdown .milkdown-code-block .cm-cursor { border-left-color: var(--fg); }
+
+/* Floating UI stays above the document and reads as a popup. */
+body .milkdown .milkdown-link-preview, body .milkdown .milkdown-link-edit { z-index: 20; }
+body .milkdown .milkdown-link-preview > .link-preview,
+body .milkdown .milkdown-link-edit > .link-edit {
+  border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0,0,0,.14);
+}

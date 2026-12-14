@@ -52,7 +52,7 @@ struct NewFileSheet: View {
                 .accessibilityHint("Choose a folder")
             }
             if isBinaryName {
-                Label("This creates an empty file. FileOne can't edit this type; use “Open in Default App” after creating it.",
+                Label("This creates an empty file. King can't edit this type; use “Open in Default App” after creating it.",
                       systemImage: "info.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)

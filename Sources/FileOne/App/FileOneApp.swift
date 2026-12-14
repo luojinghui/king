@@ -40,12 +40,12 @@ struct FileOneApp: App {
     private let settings = AppSettings.shared
 
     var body: some Scene {
-        Window("FileOne", id: "main") {
+        Window("King", id: "main") {
             WorkspaceView(workspace: workspace, settings: settings)
                 .frame(minWidth: 520, minHeight: 380)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1180, height: 760)
+        .defaultSize(WindowAccessor.WindowPlacement.defaultSize)
         // FileOne restores tabs itself; always present the main window at launch.
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
@@ -63,7 +63,7 @@ struct FileOneCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About FileOne") { AboutPanel.show() }
+            Button("About King") { AboutPanel.show() }
         }
         CommandGroup(replacing: .newItem) {
             Button("New File…") { workspace.showNewFile = true }
@@ -98,11 +98,12 @@ struct FileOneCommands: Commands {
         }
         CommandGroup(after: .textEditing) {
             Divider()
-            Button(workspace.active?.isEditing == true ? "Cancel Editing" : "Edit") {
-                if workspace.active?.isEditing == true { workspace.cancelEditing() } else { workspace.beginEditing() }
+            Button(workspace.active?.isManualEditing == true
+                   ? (workspace.active?.editsInPlace == true ? "Done Editing" : "Cancel Editing") : "Edit") {
+                workspace.toggleEditing()
             }
             .keyboardShortcut("e")
-            .disabled(!(workspace.active?.canEdit ?? false))
+            .disabled(!(workspace.active?.canEdit ?? false) || workspace.active?.isLive == true)
             Button("Format JSON") { workspace.active?.formatJSONDraft() }
                 .disabled(!(workspace.active?.kind == .json && workspace.active?.isEditing == true))
         }
@@ -167,7 +168,7 @@ enum AboutPanel {
         credits.append(NSAttributedString(string: email, attributes: link))
         NSApp.orderFrontStandardAboutPanel(options: [
             .credits: credits,
-            .applicationName: "FileOne",
+            .applicationName: "King",
         ])
         NSApp.activate()
     }

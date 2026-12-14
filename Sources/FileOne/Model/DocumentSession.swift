@@ -5,6 +5,8 @@ import FileOneCore
 enum PendingLocation: Equatable {
     case anchor(String)
     case scroll(Double)
+    /// Markdown preview: a top-level block as JSON ({index, offset, text, y}), e.g. where the editor was.
+    case block(String)
     case top
 }
 
@@ -39,6 +41,8 @@ final class DocumentSession: Identifiable {
     var activeAnchor: String?
     var pendingLocation: PendingLocation?
     var editorJumpLine: Int?
+    /// The Markdown editor has rendered; until then the preview stays on screen (no blank flash).
+    var editorReady = false
     var jsonIssue: JSONIssue?
     /// Formatted JSON for view mode (display only).
     var jsonDisplay: String?
@@ -47,6 +51,9 @@ final class DocumentSession: Identifiable {
 
     @ObservationIgnored var scrollY: Double = 0
     @ObservationIgnored var editorScrollY: Double = 0
+    /// Markdown preview: the block at the top of the viewport ({index, offset, text, y}), so the
+    /// editor opens where the reader was.
+    @ObservationIgnored var previewAnchor: [String: Any]?
     @ObservationIgnored var pdfPageIndex = 0
     @ObservationIgnored var bookmark: Data?
     @ObservationIgnored weak var editorTextView: NSTextView?
@@ -61,6 +68,19 @@ final class DocumentSession: Identifiable {
     var displayName: String { url.lastPathComponent }
     var text: String { decoded?.text ?? "" }
     var isEditing: Bool { mode == .edit }
+    /// Edited in place with autosave; there is no separate view mode or Edit/Save step.
+    var isLive: Bool { kind.isLiveEditable && decoded != nil }
+    /// Edit mode the user entered explicitly (Markdown, HTML, JSON).
+    var isManualEditing: Bool { isEditing && !isLive }
+    /// Markdown (WYSIWYG) and HTML (click-to-edit) are edited in place and saved as you go;
+    /// "Done" leaves editing. JSON keeps Cancel and Save.
+    var editsInPlace: Bool { kind == .markdown || kind == .html }
+    /// Whether draft changes are written to disk automatically.
+    var autosaves: Bool { isEditing && (isLive || editsInPlace) }
+
+    /// Called after typing pauses in a live tab; the workspace writes the draft to disk.
+    @ObservationIgnored static var autosaveHandler: ((DocumentSession) -> Void)?
+    @ObservationIgnored private var autosaveTask: Task<Void, Never>?
     var isDirty: Bool { draft != nil && draft != decoded?.text }
     var canEdit: Bool { kind.isText && decoded != nil }
     var hasOutline: Bool { kind == .markdown && !outline.isEmpty }
@@ -82,12 +102,17 @@ final class DocumentSession: Identifiable {
     }
 
     func apply(_ snapshot: FileSnapshot) {
+        let hadEdits = isDirty
         kind = snapshot.kind
         decoded = snapshot.decoded
         diskModificationDate = snapshot.modificationDate
         fileSize = snapshot.size
         conflict = nil
         refreshDerived()
+        if isLive {
+            mode = .edit
+            if !hadEdits { draft = text }
+        }
         contentVersion += 1
     }
 
@@ -110,8 +135,12 @@ final class DocumentSession: Identifiable {
         guard canEdit, mode == .view else { return }
         draft = text
         saveError = nil
+        editorReady = false
         mode = .edit
-        editorJumpLine = activeAnchor.flatMap { a in outline.first { $0.anchor == a }?.line }
+        // Markdown opens at the preview's visible block instead (see MarkdownEditorWebView).
+        if kind != .markdown || previewAnchor == nil {
+            editorJumpLine = activeAnchor.flatMap { a in outline.first { $0.anchor == a }?.line }
+        }
     }
 
     func discardEditing() {
@@ -124,6 +153,7 @@ final class DocumentSession: Identifiable {
 
     func draftDidChange(_ newText: String) {
         draft = newText
+        if autosaves { scheduleAutosave() }
         guard kind == .markdown || kind == .json else { return }
         outlineTask?.cancel()
         outlineTask = Task { [weak self] in
@@ -131,6 +161,15 @@ final class DocumentSession: Identifiable {
             guard let self, !Task.isCancelled, let draft = self.draft else { return }
             if self.kind == .markdown { self.outline = MarkdownRenderer.outline(draft) }
             if self.kind == .json { self.jsonIssue = JSONFormatter.validate(draft) }
+        }
+    }
+
+    private func scheduleAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled, self.isDirty, self.conflict == nil else { return }
+            Self.autosaveHandler?(self)
         }
     }
 

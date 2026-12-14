@@ -109,6 +109,8 @@ struct IconButton: View {
     let symbol: String
     let label: String
     var size: CGFloat = 30
+    /// Glyph point size; defaults to half the button size. Lets visually small symbols be nudged up.
+    var symbolSize: CGFloat? = nil
     var weight: Font.Weight = .regular
     var isOn = false
     var prominent = false
@@ -119,7 +121,7 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size * 0.5, weight: weight))
+                .font(.system(size: symbolSize ?? size * 0.5, weight: weight))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size * 0.92)
                 .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -145,6 +147,30 @@ struct IconButton: View {
         if disabled { return .clear }
         if isOn { return .accentColor.opacity(hovering ? 0.18 : 0.12) }
         return hovering ? Color.primary.opacity(0.07) : .clear
+    }
+}
+
+/// Shared "finish editing" control: an accent-filled checkmark, used in the toolbar and in full-screen reading.
+struct DoneEditingButton: View {
+    var size: CGFloat = 32
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "checkmark")
+                .font(.system(size: size * 0.44, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Color.accentColor.opacity(hovering ? 0.88 : 1),
+                            in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .hoverTip("Done Editing (⌘E)")
+        .accessibilityLabel("Done Editing")
+        .accessibilityHint("Saves and returns to viewing")
     }
 }
 

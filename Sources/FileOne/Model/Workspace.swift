@@ -34,6 +34,11 @@ final class Workspace {
     var active: DocumentSession? { tabs.first { $0.id == activeID } }
 
     private init() {
+        DocumentSession.autosaveHandler = { [weak self] s in
+            guard let self, self.tabs.contains(where: { $0.id == s.id }) else { return }
+            self.keepOpen(s)
+            self.save(s)
+        }
         restoreSession()
         if let id = library.selectedProjectID, let p = library.projects.first(where: { $0.id == id }), p.ref.exists,
            active == nil {
@@ -115,7 +120,7 @@ final class Workspace {
         let s = DocumentSession(url: url)
         s.isPreview = true
         s.load()
-        if let i = tabs.firstIndex(where: { $0.isPreview && !$0.isDirty && !$0.isEditing }) {
+        if let i = tabs.firstIndex(where: { $0.isPreview && !$0.isDirty && !$0.isManualEditing }) {
             WebViewStore.shared.remove(tabs[i].id)
             tabs[i] = s
         } else {
@@ -173,6 +178,11 @@ final class Workspace {
         panel.canCreateDirectories = true
         panel.prompt = "Add Project"
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        addProject(url)
+    }
+
+    /// Adds a folder to Projects (or selects it if already there) and browses it in Files.
+    func addProject(_ url: URL) {
         library.addProject(url)
         fileTree.setRoot(url)
         filesVisible = true
@@ -271,7 +281,9 @@ final class Workspace {
     /// Closes a tab, asking about unsaved changes first. Returns false when cancelled.
     @discardableResult
     func close(_ s: DocumentSession, force: Bool = false) -> Bool {
-        if !force, s.isDirty {
+        if !force, s.isDirty, s.autosaves, s.conflict == nil, save(s) {
+            // Live tabs flush their pending autosave instead of asking.
+        } else if !force, s.isDirty {
             switch Dialogs.askSaveChanges(fileName: s.displayName) {
             case .save: guard save(s) else { return false }
             case .discard: break
@@ -281,6 +293,7 @@ final class Workspace {
         guard let i = tabs.firstIndex(where: { $0.id == s.id }) else { return true }
         tabs.remove(at: i)
         WebViewStore.shared.remove(s.id)
+        MarkdownEditorStore.shared.remove(s.id)
         if activeID == s.id {
             if tabs.indices.contains(i) { activate(tabs[i], noteRecent: false) }
             else if let last = tabs.last { activate(last, noteRecent: false) }
@@ -300,6 +313,7 @@ final class Workspace {
     /// Resolves every dirty tab before the window closes or the app quits.
     func confirmCloseAll() -> Bool {
         if closeConfirmed { return true }
+        for s in tabs where s.isDirty && s.autosaves && s.conflict == nil { save(s) }
         let dirty = tabs.filter(\.isDirty)
         if dirty.isEmpty { closeConfirmed = true; return true }
         let choice = dirty.count == 1
@@ -318,13 +332,44 @@ final class Workspace {
     // MARK: Editing and saving
 
     func beginEditing(_ s: DocumentSession? = nil) {
-        guard let s = s ?? active else { return }
+        guard let s = s ?? active, !s.isEditing else { return }
         keepOpen(s)
+        // A fresh editor always starts from the current text.
+        MarkdownEditorStore.shared.remove(s.id)
         s.beginEditing()
     }
 
+    /// Toggles editing for ⌘E and the toolbar: Markdown and HTML finish (saving), JSON cancels.
+    func toggleEditing(_ s: DocumentSession? = nil) {
+        guard let s = s ?? active, !s.isLive else { return }
+        if !s.isEditing { beginEditing(s) } else if s.editsInPlace { finishEditing(s) } else { cancelEditing(s) }
+    }
+
+    /// Leaves in-place editing of Markdown or HTML: takes the latest content from the page,
+    /// saves it, and returns to the rendered view.
+    func finishEditing(_ s: DocumentSession? = nil) {
+        guard let s = s ?? active, s.isEditing, s.editsInPlace else { return }
+        let complete: @MainActor (String?, String?) -> Void = { [weak self] latest, anchor in
+            guard let self, s.isEditing else { return }
+            if let latest { s.draft = latest }
+            // The preview reopens at the block the editor was showing.
+            if let anchor { s.pendingLocation = .block(anchor) }
+            if s.isDirty, !self.save(s) { return }   // stays in editing with the error banner
+            s.mode = .view
+            s.draft = nil
+            s.refreshDerived()
+            s.contentVersion += 1
+            MarkdownEditorStore.shared.remove(s.id)
+        }
+        if s.kind == .markdown {
+            if let editor = MarkdownEditorStore.shared.existing(s.id) { editor.currentMarkdown(complete) } else { complete(nil, nil) }
+        } else {
+            WebViewStore.shared.view(for: s).collectHTMLEdits { html in complete(html ?? s.draft, nil) }
+        }
+    }
+
     func cancelEditing(_ s: DocumentSession? = nil) {
-        guard let s = s ?? active, s.isEditing else { return }
+        guard let s = s ?? active, s.isManualEditing else { return }
         if s.isDirty, !Dialogs.confirm("Discard changes to “\(s.displayName)”?",
                                        info: "Your edits since the last save will be lost.", ok: "Discard") {
             return
@@ -344,11 +389,17 @@ final class Workspace {
             s.fileSize = FileService.attributes(s.url)?.size ?? s.fileSize
             s.saveError = nil
             s.conflict = nil
+            s.bookmark = try? s.url.bookmarkData()
+            if s.autosaves {
+                // Stay in the editor; the draft now matches disk. Keep the editor (and its
+                // cursor and undo stack) by not bumping contentVersion.
+                s.draft = decoded.text
+                return true
+            }
             s.draft = nil
             s.mode = .view
             s.refreshDerived()
             s.contentVersion += 1
-            s.bookmark = try? s.url.bookmarkData()
             return true
         } catch FileServiceError.changedOnDisk {
             return resolveSaveConflict(s)
@@ -416,6 +467,7 @@ final class Workspace {
         }
         s.draft = nil
         s.mode = .view
+        MarkdownEditorStore.shared.remove(s.id)
         s.load()
     }
 
@@ -451,7 +503,7 @@ final class Workspace {
             if s.conflict == .missing { s.conflict = nil }
             guard let date = attrs.date, let known = s.diskModificationDate,
                   abs(date.timeIntervalSince(known)) > 0.0005 else { continue }
-            if s.isEditing {
+            if s.isDirty || s.isManualEditing {
                 if s.conflict != .changedOnDisk { s.conflict = .changedOnDisk }
             } else {
                 s.load()
@@ -542,7 +594,7 @@ final class Workspace {
                     let draft = s.draft
                     let wasEditing = s.isEditing
                     s.load()
-                    if s.canEdit, wasEditing { s.mode = .edit; s.draft = draft } else { s.mode = .view; s.draft = nil }
+                    if s.canEdit, wasEditing { s.mode = .edit; s.draft = draft } else if !s.isLive { s.mode = .view; s.draft = nil }
                     WebViewStore.shared.remove(s.id)
                 } else {
                     s.contentVersion += 1

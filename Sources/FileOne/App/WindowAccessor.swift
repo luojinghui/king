@@ -37,7 +37,7 @@ struct WindowAccessor: NSViewRepresentable {
             window.tabbingMode = .disallowed
             window.minSize = NSSize(width: 520, height: 380)
             window.isMovableByWindowBackground = false
-            window.setFrameAutosaveName("FileOneMainWindow")
+            WindowPlacement.restore(window)
             if let close = window.standardWindowButton(.closeButton) {
                 close.target = closeHandler
                 close.action = #selector(CloseHandler.performClose(_:))
@@ -47,6 +47,12 @@ struct WindowAccessor: NSViewRepresentable {
                          NSWindow.didBecomeKeyNotification] {
                 observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                     self?.positionTrafficLights()
+                })
+            }
+            for name in [NSWindow.didMoveNotification, NSWindow.didEndLiveResizeNotification,
+                         NSWindow.didChangeScreenNotification, NSWindow.willCloseNotification] {
+                observers.append(center.addObserver(forName: name, object: window, queue: .main) { _ in
+                    WindowPlacement.save(window)
                 })
             }
             observers.append(center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window,
@@ -74,6 +80,41 @@ struct WindowAccessor: NSViewRepresentable {
         }
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+    }
+
+    /// Remembers where the main window was (screen + top-left corner) and reopens it there at the default size.
+    enum WindowPlacement {
+        static let defaultSize = NSSize(width: 1360, height: 860)
+        private static let key = "MainWindowTopLeft"
+        private static var restored = false
+
+        static func save(_ window: NSWindow) {
+            guard restored, window.isVisible || window.isMiniaturized,
+                  !window.styleMask.contains(.fullScreen) else { return }
+            let f = window.frame
+            UserDefaults.standard.set(NSStringFromPoint(NSPoint(x: f.minX, y: f.maxY)), forKey: key)
+        }
+
+        static func restore(_ window: NSWindow) {
+            guard !restored else { return }
+            restored = true
+            UserDefaults.standard.removeObject(forKey: "NSWindow Frame FileOneMainWindow")
+            guard let raw = UserDefaults.standard.string(forKey: key) else { return }
+            let topLeft = NSPointFromString(raw)
+            let saved = NSRect(x: topLeft.x, y: topLeft.y - defaultSize.height,
+                               width: defaultSize.width, height: defaultSize.height)
+            // Use the screen the window was mostly on; fall back to the main screen if that display is gone.
+            func overlap(_ s: NSScreen) -> CGFloat {
+                let r = s.frame.intersection(saved)
+                return r.isNull ? 0 : r.width * r.height
+            }
+            let screen = NSScreen.screens.filter { overlap($0) > 0 }.max { overlap($0) < overlap($1) } ?? NSScreen.main
+            guard let visible = screen?.visibleFrame else { return }
+            let w = min(defaultSize.width, visible.width), h = min(defaultSize.height, visible.height)
+            let x = min(max(topLeft.x, visible.minX), visible.maxX - w)
+            let top = min(max(topLeft.y, visible.minY + h), visible.maxY)
+            window.setFrame(NSRect(x: x, y: top - h, width: w, height: h), display: false)
+        }
     }
 
     /// Asks about unsaved drafts before the window closes.

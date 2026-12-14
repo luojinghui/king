@@ -30,17 +30,17 @@ FileOne 是面向个人使用的原生 macOS 本地文件工作台。核心流�
 
 ## 功能模块
 
-| 模块 | 功能介绍 |
-| --- | --- |
-| [01 工作区与工具栏](01-workspace/README.md) | 窗口分区、工具栏顺序、窄窗口、空状态和布局恢复 |
-| [02 项目、最近文件和 Files](02-file-navigation/README.md) | 目录授权、历史记录、置顶文件树、路径与 Finder |
-| [03 文件标签](03-tabs/README.md) | 标签去重、打开顺序、悬停关闭、溢出、草稿和链接历史 |
-| [04 文件查看与编辑](04-content/README.md) | Markdown、HTML、JSON、JS、TXT、图片及未来查看器 |
-| [05 Markdown 大纲](05-outline/README.md) | 标题层级、滚动定位、章节高亮和独立显示 |
-| [06 缩放与全屏阅读](06-reading-zoom/README.md) | 双指捏合、80%–150%、点击恢复和全屏 |
-| [07 文件操作](07-file-operations/README.md) | 新建、命名、重命名、废纸篓和外部修改 |
-| [08 设置与持久化](08-settings/README.md) | 外观、默认新建目录、会话恢复与授权 |
-| [09 实施计划与整体验收](09-delivery/README.md) | 任务顺序、依赖、集成场景和验收边界 |
+| 模块                                                | 功能介绍                               |
+| ------------------------------------------------- | ---------------------------------- |
+| [01 工作区与工具栏](01-workspace/README.md)              | 窗口分区、工具栏顺序、窄窗口、空状态和布局恢复            |
+| [02 项目、最近文件和 Files](02-file-navigation/README.md) | 目录授权、历史记录、置顶文件树、路径与 Finder         |
+| [03 文件标签](03-tabs/README.md)                      | 标签去重、打开顺序、悬停关闭、溢出、草稿和链接历史          |
+| [04 文件查看与编辑](04-content/README.md)                | Markdown、HTML、JSON、JS、TXT、图片及未来查看器 |
+| [05 Markdown 大纲](05-outline/README.md)            | 标题层级、滚动定位、章节高亮和独立显示                |
+| [06 缩放与全屏阅读](06-reading-zoom/README.md)           | 双指捏合、80%–150%、点击恢复和全屏              |
+| [07 文件操作](07-file-operations/README.md)           | 新建、命名、重命名、废纸篓和外部修改                 |
+| [08 设置与持久化](08-settings/README.md)                | 外观、默认新建目录、会话恢复与授权。                 |
+| [09 实施计划与整体验收](09-delivery/README.md)             | 任务顺序、依赖、集成场景和验收边界。                 |
 
 ## 实现基础
 

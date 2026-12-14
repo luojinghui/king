@@ -7,12 +7,10 @@ import FileOneCore
 
 // MARK: PDF
 
-/// PDF view whose scale is "fit width" multiplied by the tab's zoom, so the zoom pill and pinch
-/// behave the same as for other documents.
+/// PDF view whose pages are as wide as the shared page width (or the viewport, when narrower),
+/// multiplied by the tab's zoom, so PDFs line up with Markdown and HTML.
 final class ZoomablePDFView: PDFView {
     var zoom: Double = 1 { didSet { if abs(oldValue - zoom) > 0.0001 { applyScale() } } }
-    /// Upper bound for the fit-width base scale so wide windows don't blow pages up.
-    private let maxFitScale: CGFloat = 1.25
 
     override func layout() {
         super.layout()
@@ -27,7 +25,7 @@ final class ZoomablePDFView: PDFView {
         guard let page = document?.page(at: 0) else { return }
         let pageWidth = page.bounds(for: displayBox).width
         guard pageWidth > 0, bounds.width > 0 else { return }
-        let fit = min((bounds.width - 48) / pageWidth, maxFitScale)
+        let fit = min(bounds.width - 48, LayoutMetrics.pageWidth) / pageWidth
         let target = max(fit, 0.1) * CGFloat(zoom)
         if abs(scaleFactor - target) > 0.0005 { scaleFactor = target }
     }

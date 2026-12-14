@@ -1,16 +1,17 @@
 import SwiftUI
 import FileOneCore
 
-/// Left column: FileOne, New, Projects and Recents.
+/// Left column: King, New, Projects and Recents, with Settings and appearance pinned to the bottom.
 struct SidebarView: View {
     @Bindable var workspace: Workspace
+    @Bindable var settings: AppSettings
     @State private var projectsExpanded = true
     @State private var recentsExpanded = true
 
     var body: some View {
         let library = workspace.library
         VStack(alignment: .leading, spacing: 0) {
-            Text("FileOne")
+            Text("King")
                 .font(.system(size: 22, weight: .bold))
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
@@ -47,6 +48,9 @@ struct SidebarView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.automatic)
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            SidebarFooter(settings: settings)
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
@@ -60,8 +64,9 @@ private struct SidebarActionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 14)).frame(width: 20)
+            // Same icon column and spacing as SectionHeader so the glyphs and titles line up.
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).frame(width: 14)
                 Text(title).font(.system(size: 14))
                 Spacer(minLength: 0)
             }
@@ -74,6 +79,97 @@ private struct SidebarActionRow: View {
         .onHover { hovering = $0 }
         .hoverTip("New File (⌘N)")
         .accessibilityLabel("New File")
+    }
+}
+
+/// Bottom bar: Settings icon on the left, the appearance switch on the right.
+private struct SidebarFooter: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            HStack(spacing: 4) {
+                SettingsButton()
+                Spacer(minLength: 8)
+                AppearancePicker(settings: settings)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 46)
+        }
+    }
+}
+
+private struct SettingsButton: View {
+    @State private var hovering = false
+
+    var body: some View {
+        SettingsLink {
+            Image(systemName: "gearshape")
+                .font(.system(size: 14))
+                .foregroundStyle(Color.primary.opacity(0.78))
+                .frame(width: 28, height: 26)
+                .background(hovering ? Color.primary.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .hoverTip("Settings (⌘,)")
+        .accessibilityLabel("Settings")
+    }
+}
+
+/// System / Light / Dark as a compact segmented pill.
+private struct AppearancePicker: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(AppearanceMode.allCases) { mode in
+                Segment(mode: mode, isOn: settings.appearance == mode) { settings.appearance = mode }
+            }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Appearance")
+    }
+
+    private struct Segment: View {
+        let mode: AppearanceMode
+        let isOn: Bool
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isOn ? Color.primary : Color.primary.opacity(hovering ? 0.75 : 0.5))
+                    .frame(width: 26, height: 22)
+                    .background {
+                        if isOn {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.contentBackground)
+                                .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .hoverTip(mode.title)
+            .accessibilityLabel(mode.title)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+
+        private var symbol: String {
+            switch mode {
+            case .system: return "circle.lefthalf.filled"
+            case .light: return "sun.max"
+            case .dark: return "moon"
+            }
+        }
     }
 }
 

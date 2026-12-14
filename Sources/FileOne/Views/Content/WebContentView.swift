@@ -35,6 +35,9 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     private var expectedURL: URL?
     private var isLoaded = false
     private var isCentered = false
+    /// HTML text editing: elements become editable when clicked.
+    private var isEditingPage = false
+    private var editBaseline = ""
 
     static func tempURL(for id: UUID) -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("FileOne", isDirectory: true)
@@ -64,9 +67,32 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     override func magnify(with event: NSEvent) {}
     override func smartMagnify(with event: NSEvent) {}
 
+    /// ⌘E, ⌘S and ⌘W belong to King even when the page has focus (WebKit uses ⌘E for Find).
+    static func isAppShortcut(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard flags == .command else { return false }
+        return ["e", "s", "w"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if Self.isAppShortcut(event), NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     @MainActor
-    func update(source: String, isMarkdown: Bool, fileURL: URL, version: Int, zoom: Double, centered: Bool = false) {
-        if abs(pageZoom - zoom) > 0.001 { pageZoom = zoom }
+    func update(source: String, isMarkdown: Bool, fileURL: URL, version: Int, zoom: Double, centered: Bool = false,
+                editing: Bool = false) {
+        if abs(pageZoom - zoom) > 0.001 {
+            pageZoom = zoom
+            evaluateJavaScript("window.__foInvalidate && window.__foInvalidate()")
+        }
+        if editing != isEditingPage {
+            isEditingPage = editing
+            if editing { editBaseline = session?.text ?? source }
+            if isLoaded { applyEditMode() }
+        }
+        // While editing, the page is the document: autosaves must not reload it.
+        if isEditingPage { return }
         if isMarkdown, centered != isCentered {
             // Toggle the column style in place, so entering reading mode doesn't reload the page.
             isCentered = centered
@@ -104,6 +130,28 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     }
 
     @MainActor
+    private func applyEditMode() {
+        if isEditingPage {
+            let json = (try? JSONSerialization.data(withJSONObject: [editBaseline]))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+            evaluateJavaScript(Self.editScript)
+            evaluateJavaScript("window.__foEdit.start(\(json)[0])")
+        } else {
+            evaluateJavaScript("window.__foEdit && window.__foEdit.stop()")
+        }
+    }
+
+    /// The HTML source with the text edits made on the page applied, or nil when nothing changed
+    /// or the page isn't editable.
+    @MainActor
+    func collectHTMLEdits(_ completion: @escaping @MainActor (String?) -> Void) {
+        guard isEditingPage, isLoaded else { completion(nil); return }
+        evaluateJavaScript("window.__foEdit ? window.__foEdit.collect() : null") { result, _ in
+            MainActor.assumeIsolated { completion(result as? String) }
+        }
+    }
+
+    @MainActor
     func applyPendingLocation() {
         guard let session, let pending = session.pendingLocation else { return }
         session.pendingLocation = nil
@@ -115,6 +163,9 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
             evaluateJavaScript("window.__foSetScroll && window.__foSetScroll(\(y))")
         case .top:
             evaluateJavaScript("window.__foSetScroll && window.__foSetScroll(0)")
+        case .block(let json):
+            // JSON is valid JS; "</" can't occur outside a script tag here.
+            evaluateJavaScript("window.__foScrollToBlock && window.__foScrollToBlock(\(json))")
         }
     }
 
@@ -133,8 +184,17 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
                 target = c?.url ?? session.url
             }
             Workspace.shared.followLink(target, from: session)
+        case "htmlDraft":
+            guard session.isEditing, let html = body["html"] as? String, html != session.draft else { return }
+            session.draftDidChange(html)
+        case "htmlEditFailed":
+            session.saveError = "Some edits couldn't be matched to the HTML source and weren't saved. "
+                + "Elements created by scripts can't be edited."
         case "scroll":
+            // A page that is still loading reports the top; that must not replace the saved position.
+            guard isLoaded else { return }
             if let y = body["y"] as? Double { session.scrollY = y }
+            if !session.isEditing, let anchor = body["anchor"] as? [String: Any] { session.previewAnchor = anchor }
             let active = body["active"] as? String
             if session.activeAnchor != active, !session.isEditing { session.activeAnchor = active }
         default: break
@@ -160,6 +220,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoaded = true
+        if isEditingPage { applyEditMode() }
         if isCentered { evaluateJavaScript("document.body.classList.add('reader')") }
         if let session, session.pendingLocation == nil, session.scrollY > 0 {
             session.pendingLocation = .scroll(session.scrollY)
@@ -212,8 +273,9 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     html, body { background: transparent; margin: 0; }
     body { font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
            color: var(--fg); -webkit-font-smoothing: antialiased; }
-    .markdown-body { padding: 28px 32px 48px; }
-    body.reader .markdown-body { max-width: 1144px; margin: 0 auto; padding-top: 56px; }
+    /* Page margins match the Markdown editor (editor/src/host.css). */
+    .markdown-body { box-sizing: border-box; max-width: 1208px; margin: 0 auto; padding: 28px 48px 48px; }
+    body.reader .markdown-body { padding-top: 56px; }
     h1, h2, h3, h4, h5, h6 { font-weight: 700; line-height: 1.25; margin: 1.4em 0 .5em; scroll-margin-top: 16px; }
     h1 { font-size: 2em; margin-top: .3em; letter-spacing: -.01em; }
     h2 { font-size: 1.55em; } h3 { font-size: 1.25em; } h4 { font-size: 1.05em; }
@@ -235,6 +297,152 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     li + li { margin-top: .2em; }
     """
 
+    /// Click-to-edit for HTML pages. Clicking text makes that element editable (plain text only);
+    /// edits are written back by splicing the element's original markup in the source, or, when
+    /// that markup isn't unique, by locating the element in a script-free parse of the source.
+    static let editScript = """
+    (function(){
+      if (window.__foEdit) return;
+      var post = function(m){ try { window.webkit.messageHandlers.fileone.postMessage(m); } catch(e){} };
+      var on = false, source = '', records = [], nextId = 1, timer = null, style = null, hoverEl = null;
+      function hasText(el){
+        for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
+        return false;
+      }
+      function pick(t){
+        for (var el = t && t.nodeType === 1 ? t : t && t.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+          if (/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|svg)$/i.test(el.tagName)) return null;
+          if (hasText(el)) return el;
+        }
+        return null;
+      }
+      function path(el){
+        var p = [];
+        for (; el && el !== document.documentElement; el = el.parentElement) {
+          var i = 0; for (var s = el.previousElementSibling; s; s = s.previousElementSibling) i++;
+          p.unshift(i);
+        }
+        return p;
+      }
+      function clean(node){
+        node.removeAttribute('contenteditable'); node.removeAttribute('data-fo-id');
+        node.removeAttribute('data-fo-hover'); node.removeAttribute('spellcheck');
+      }
+      // Markup of an element as the source had it: nested edited elements get their old content back.
+      function originalHTML(el){
+        var c = el.cloneNode(true);
+        c.querySelectorAll('[data-fo-id]').forEach(function(n){
+          var r = records.find(function(r){ return String(r.id) === n.getAttribute('data-fo-id'); });
+          if (r) n.innerHTML = r.oldHTML;
+        });
+        c.querySelectorAll('[contenteditable],[data-fo-id],[data-fo-hover]').forEach(clean);
+        return c.innerHTML;
+      }
+      function currentHTML(el){
+        var c = el.cloneNode(true);
+        c.querySelectorAll('[contenteditable],[data-fo-id],[data-fo-hover]').forEach(clean);
+        return c.innerHTML;
+      }
+      function activate(el, x, y){
+        if (!el.hasAttribute('data-fo-id')) {
+          var inner = records.filter(function(r){ return el.contains(r.el); });
+          var rec = { id: nextId++, el: el, path: path(el), oldHTML: originalHTML(el) };
+          rec.oldText = (function(){ var d = document.createElement('div'); d.innerHTML = rec.oldHTML; return d.textContent; })();
+          inner.forEach(function(r){ clean(r.el); });
+          records = records.filter(function(r){ return inner.indexOf(r) < 0; });
+          records.push(rec);
+          el.setAttribute('data-fo-id', rec.id);
+        }
+        records.forEach(function(r){ if (r.el !== el) r.el.removeAttribute('contenteditable'); });
+        el.setAttribute('contenteditable', 'plaintext-only');
+        el.setAttribute('spellcheck', 'false');
+        el.focus();
+        var range = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+        if (range && el.contains(range.startContainer)) {
+          var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        }
+      }
+      function collect(){
+        var out = source, failed = false, rest = [];
+        records.forEach(function(r){
+          var now = currentHTML(r.el);
+          if (now === r.oldHTML) return;
+          var first = out.indexOf(r.oldHTML);
+          if (r.oldHTML && first >= 0 && out.indexOf(r.oldHTML, first + 1) < 0) {
+            out = out.slice(0, first) + now + out.slice(first + r.oldHTML.length);
+          } else {
+            rest.push({ r: r, html: now });
+          }
+        });
+        if (rest.length) {
+          var doc = new DOMParser().parseFromString(out, 'text/html');
+          rest.forEach(function(e){
+            var node = doc.documentElement;
+            for (var i = 0; node && i < e.r.path.length; i++) node = node.children[e.r.path[i]];
+            if (node && node.textContent.trim() === e.r.oldText.trim()) node.innerHTML = e.html; else failed = true;
+          });
+          var m = out.match(/^[\\s\\S]*?(?=<html[\\s>])/i);
+          out = (m ? m[0] : '<!DOCTYPE html>\\n') + doc.documentElement.outerHTML + '\\n';
+        }
+        if (failed) post({ type: 'htmlEditFailed' });
+        return out === source ? null : out;
+      }
+      function schedule(){
+        clearTimeout(timer);
+        timer = setTimeout(function(){ var html = collect(); post({ type: 'htmlDraft', html: html === null ? source : html }); }, 400);
+      }
+      function down(e){
+        if (!on || e.button !== 0) return;
+        var editing = e.target.closest && e.target.closest('[contenteditable]');
+        if (editing) return;
+        var el = pick(e.target);
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (el) activate(el, e.clientX, e.clientY);
+      }
+      function block(e){
+        if (!on) return;
+        // Links and page scripts stay inert while editing.
+        if (!(e.target.closest && e.target.closest('[contenteditable]')) || e.target.closest('a[href]')) e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      function move(e){
+        if (!on) return;
+        var el = pick(e.target);
+        if (el === hoverEl) return;
+        if (hoverEl) hoverEl.removeAttribute('data-fo-hover');
+        hoverEl = el;
+        if (el && !el.hasAttribute('contenteditable')) el.setAttribute('data-fo-hover', '');
+      }
+      window.addEventListener('mousedown', down, true);
+      window.addEventListener('click', block, true);
+      window.addEventListener('dblclick', block, true);
+      window.addEventListener('submit', block, true);
+      window.addEventListener('mousemove', move, true);
+      window.addEventListener('input', function(){ if (on) schedule(); }, true);
+      window.__foEdit = {
+        start: function(src){
+          source = src; on = true; records = [];
+          if (!style) {
+            style = document.createElement('style');
+            style.textContent = '[data-fo-hover]{outline:1px dashed rgba(10,100,216,.55)!important;outline-offset:2px;cursor:text!important}' +
+              '[contenteditable]{outline:2px solid rgba(10,100,216,.75)!important;outline-offset:2px;cursor:text!important}' +
+              'html.fo-editing a{cursor:text!important}';
+          }
+          document.head.appendChild(style);
+          document.documentElement.classList.add('fo-editing');
+        },
+        stop: function(){
+          on = false; clearTimeout(timer);
+          document.querySelectorAll('[contenteditable],[data-fo-id],[data-fo-hover]').forEach(clean);
+          records = []; hoverEl = null;
+          if (style && style.parentNode) style.parentNode.removeChild(style);
+          document.documentElement.classList.remove('fo-editing');
+        },
+        collect: collect
+      };
+    })();
+    """
+
     static let bridgeScript = """
     (function(){
       if (window.__foInstalled) return; window.__foInstalled = true;
@@ -248,27 +456,84 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
         e.preventDefault();
         post({type: 'link', href: a.href});
       }, true);
-      var headings = function(){ return Array.prototype.slice.call(document.querySelectorAll('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]')); };
-      var ticking = false;
+      // Scrolling must stay cheap: heading offsets are measured once (again after resizes and image
+      // loads), Swift hears about the active heading only when it changes, and about the scroll
+      // position once scrolling pauses.
+      var heads = null, offsets = null, lastActive, idle = null, ticking = false;
+      function measure(){
+        heads = Array.prototype.slice.call(document.querySelectorAll('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]'));
+        var y = window.scrollY;
+        offsets = heads.map(function(h){ return h.getBoundingClientRect().top + y; });
+      }
+      function invalidate(){ offsets = null; schedule(); }
+      function activeAt(y){
+        if (!offsets) measure();
+        var active = null;
+        for (var i = 0; i < offsets.length; i++) { if (offsets[i] - y <= 96) active = heads[i].id; else break; }
+        if (!active && heads.length) active = heads[0].id;
+        var doc = document.documentElement;
+        if (heads.length && window.innerHeight + y >= doc.scrollHeight - 2 &&
+            offsets[offsets.length - 1] - y < window.innerHeight) active = heads[heads.length - 1].id;
+        return active;
+      }
       function report(){
         ticking = false;
-        var hs = headings(), active = null;
-        for (var i = 0; i < hs.length; i++) { if (hs[i].getBoundingClientRect().top <= 96) active = hs[i].id; else break; }
-        if (!active && hs.length) active = hs[0].id;
-        if ((window.innerHeight + window.scrollY) >= document.documentElement.scrollHeight - 2 && hs.length) {
-          var last = hs[hs.length - 1]; if (last.getBoundingClientRect().top < window.innerHeight) active = last.id;
-        }
-        post({type: 'scroll', y: window.scrollY, active: active});
+        var y = window.scrollY, active = activeAt(y);
+        if (active !== lastActive) { lastActive = active; post({type: 'scroll', y: y, active: active}); }
+        clearTimeout(idle);
+        idle = setTimeout(function(){ post({type: 'scroll', y: window.scrollY, active: lastActive, anchor: anchor()}); }, 120);
       }
-      window.addEventListener('scroll', function(){ if (!ticking) { ticking = true; requestAnimationFrame(report); } }, {passive: true});
-      window.addEventListener('resize', function(){ if (!ticking) { ticking = true; requestAnimationFrame(report); } });
+      // Markdown: the first top-level block at the top of the viewport, so the editor can open at
+      // the same place. `text` is a whitespace-free fingerprint used to find the block again.
+      function anchor(){
+        var article = document.querySelector('article.markdown-body');
+        if (!article) return null;
+        var blocks = article.children;
+        for (var i = 0; i < blocks.length; i++) {
+          var r = blocks[i].getBoundingClientRect();
+          if (r.bottom > 1) {
+            return {index: i, offset: Math.max(0, -r.top), y: window.scrollY,
+                    text: (blocks[i].textContent || '').replace(/\\s+/g, '').slice(0, 32)};
+          }
+        }
+        return {index: blocks.length, offset: 0, y: window.scrollY, text: ''};
+      }
+      function schedule(){ if (!ticking) { ticking = true; requestAnimationFrame(report); } }
+      window.addEventListener('scroll', schedule, {passive: true});
+      window.addEventListener('resize', invalidate);
+      window.addEventListener('load', invalidate, true);
       window.__foScrollTo = function(id){
         var el = document.getElementById(id) || document.getElementsByName(id)[0];
         if (!el) { try { el = document.getElementById(decodeURIComponent(id)); } catch(e){} }
         if (el) el.scrollIntoView({block: 'start'});
-        report(); return !!el;
+        offsets = null; report(); return !!el;
       };
-      window.__foSetScroll = function(y){ window.scrollTo(0, y); report(); };
+      window.__foInvalidate = invalidate;
+      window.__foSetScroll = function(y){ window.scrollTo(0, y); offsets = null; report(); };
+      // Markdown: scrolls a top-level block (see anchor()) back to the top, found by index and text
+      // fingerprint; images and code blocks may settle a frame later, so it is applied twice.
+      window.__foScrollToBlock = function(a){
+        var article = document.querySelector('article.markdown-body');
+        if (!article || !a) return;
+        var fp = function(el){ return (el.textContent || '').replace(/\\s+/g, '').slice(0, 32); };
+        var apply = function(){
+          var blocks = article.children, el = null, want = (a.text || '').slice(0, 16);
+          if (want) {
+            for (var d = 0; d < 24 && !el; d++) {
+              var cands = d ? [a.index - d, a.index + d] : [a.index];
+              for (var k = 0; k < cands.length; k++) {
+                var b = blocks[cands[k]];
+                if (b && fp(b).indexOf(want) >= 0) { el = b; break; }
+              }
+            }
+          }
+          if (!el) el = blocks[Math.min(a.index, blocks.length - 1)];
+          if (!el) { window.scrollTo(0, a.y || 0); return; }
+          var top = el.getBoundingClientRect().top + window.scrollY;
+          window.scrollTo(0, top + Math.min(a.offset || 0, el.offsetHeight));
+        };
+        apply(); requestAnimationFrame(function(){ apply(); offsets = null; report(); });
+      };
       report();
     })();
     """
@@ -308,6 +573,8 @@ struct WebContentView: NSViewRepresentable {
     let pendingLocation: PendingLocation?
     /// Full-screen reading centers a comfortable text column inside the full-width view.
     var centered = false
+    /// HTML pages: click-to-edit text.
+    var editing = false
 
     func makeNSView(context: Context) -> WebHostView {
         let host = WebHostView()
@@ -320,6 +587,6 @@ struct WebContentView: NSViewRepresentable {
         host.claim()
         WebViewStore.shared.view(for: session)
             .update(source: source, isMarkdown: isMarkdown, fileURL: session.url, version: version, zoom: zoom,
-                    centered: centered)
+                    centered: centered, editing: editing)
     }
 }

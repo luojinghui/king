@@ -1,54 +1,71 @@
 import SwiftUI
 import AppKit
 
+/// Preferences window: one grouped card per topic, one control per row, text only when something needs attention.
 struct SettingsView: View {
     @Bindable var settings: AppSettings
-    @State private var status: (ok: Bool, text: String)?
+    /// Set only when the new-file folder can't be used.
+    @State private var problem: String?
 
     var body: some View {
         Form {
             Section {
-                Picker("Appearance", selection: $settings.appearance) {
-                    ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+                LabeledContent {
+                    Picker("Appearance", selection: $settings.appearance) {
+                        ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                } label: {
+                    SettingLabel("Appearance", symbol: "circle.lefthalf.filled", tint: .indigo)
                 }
-                .pickerStyle(.segmented)
             }
+
             Section {
-                LabeledContent("New files") {
-                    HStack {
-                        Text(AppSettings.displayPath(settings.newFileDirectory))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                        Button("Choose…", action: choose)
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Button(action: showInFinder) {
+                            Text(AppSettings.displayPath(settings.newFileDirectory))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Show in Finder")
+                        Button("Change…", action: choose)
                     }
+                } label: {
+                    SettingLabel("New Files", symbol: "folder.fill", tint: .blue)
                 }
-                if let status {
-                    Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(status.ok ? Color.green : Color.orange)
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
+                        .foregroundStyle(.orange)
                 }
-                HStack {
-                    Button("Reset to Default") {
-                        settings.newFileDirectory = AppSettings.defaultNewFileDirectory
-                        check()
-                    }
-                    Button("Show in Finder") {
-                        try? FileManager.default.createDirectory(at: settings.newFileDirectory, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(settings.newFileDirectory)
+                if settings.newFileDirectory.path != AppSettings.defaultNewFileDirectory.path {
+                    HStack {
+                        Spacer()
+                        Button("Restore Default") {
+                            settings.newFileDirectory = AppSettings.defaultNewFileDirectory
+                            check()
+                        }
+                        .buttonStyle(.link)
+                        .font(.callout)
                     }
                 }
-            } header: {
-                Text("Default Location")
-            } footer: {
-                Text("“New” creates files here unless you pick another folder in the dialog.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        .scrollDisabled(true)
+        .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear(perform: check)
+    }
+
+    private func showInFinder() {
+        try? FileManager.default.createDirectory(at: settings.newFileDirectory, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(settings.newFileDirectory)
     }
 
     private func choose() {
@@ -64,19 +81,41 @@ struct SettingsView: View {
     }
 
     private func check() {
-        let url = settings.newFileDirectory
+        let path = settings.newFileDirectory.path
         let fm = FileManager.default
         var isDir: ObjCBool = false
-        if fm.fileExists(atPath: url.path, isDirectory: &isDir) {
-            if !isDir.boolValue {
-                status = (false, "This location is a file, not a folder.")
-            } else if fm.isWritableFile(atPath: url.path) {
-                status = (true, "FileOne can create files in this folder.")
-            } else {
-                status = (false, "FileOne doesn't have permission to write here. Choose another folder.")
-            }
+        if !fm.fileExists(atPath: path, isDirectory: &isDir) {
+            problem = nil   // created with the first new file
+        } else if !isDir.boolValue {
+            problem = "Not a folder"
+        } else if !fm.isWritableFile(atPath: path) {
+            problem = "No write permission"
         } else {
-            status = (true, "The folder will be created with your first new file.")
+            problem = nil
+        }
+    }
+}
+
+/// Row title with a small tinted icon tile, in the style of System Settings.
+private struct SettingLabel: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+
+    init(_ title: String, symbol: String, tint: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.tint = tint
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            Text(title)
         }
     }
 }

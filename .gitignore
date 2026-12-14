@@ -5,3 +5,4 @@ build/
 dist/
 *.xcodeproj/xcuserdata/
 DerivedData/
+editor/node_modules/
