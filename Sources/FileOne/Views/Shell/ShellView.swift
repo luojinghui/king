@@ -26,6 +26,7 @@ struct ShellView: View {
     @Bindable var workspace: Workspace
     @Bindable var settings: AppSettings
     @State private var renameText = ""
+    @State private var aiInputHeight: CGFloat = 96
     var theme = ThemeService.shared
 
     var body: some View {
@@ -113,17 +114,21 @@ struct ShellView: View {
 
     private var mainArea: some View {
         GeometryReader { geo in
-            VStack(spacing: 0) {
-                routerArea
-                if ai.isOpen && workspace.activeDocumentURL != nil {
-                    AIDock(assistant: ai, availableHeight: geo.size.height)
+            // The composer floats over the main area; only the document content reserves room for the
+            // input (`aiBottomReserve`), so side columns such as the project outline keep their full height.
+            routerArea
+                .environment(\.aiBottomReserve, aiVisible ? aiInputHeight + AIComposer.bottomInset + 10 : 0)
+                .overlay(alignment: .bottom) {
+                    if aiVisible {
+                        AIComposer(assistant: ai, availableHeight: geo.size.height, inputHeight: $aiInputHeight)
+                    }
                 }
-            }
         }
         .onChange(of: workspace.activeDocumentURL) { _, url in ai.documentDidChange(url) }
     }
 
     private var ai: AIAssistant { AIAssistant.shared }
+    private var aiVisible: Bool { ai.isOpen && workspace.activeDocumentURL != nil }
 
     private var routerArea: some View {
         ZStack(alignment: .topTrailing) {

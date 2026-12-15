@@ -52,6 +52,7 @@ struct MainRouter: View {
 struct DocumentPane: View {
     let workspace: Workspace
     @Bindable var session: DocumentSession
+    @Environment(\.aiBottomReserve) private var aiReserve
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,6 +68,20 @@ struct DocumentPane: View {
                 workspace.setZoom($0, for: session)
             })
             .clipped()
+            // Keep the document's end reachable above the floating AI input.
+            .padding(.bottom, aiReserve)
         }
+    }
+}
+
+private struct AIBottomReserveKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// Height the floating AI composer's input covers at the bottom of the main area (0 when closed).
+    var aiBottomReserve: CGFloat {
+        get { self[AIBottomReserveKey.self] }
+        set { self[AIBottomReserveKey.self] = newValue }
     }
 }

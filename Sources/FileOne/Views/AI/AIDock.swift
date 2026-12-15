@@ -2,32 +2,66 @@ import SwiftUI
 import AppKit
 import KingServices
 
-/// Bottom of the main area while the assistant is open (spec/v7/13-ai.md §2, §4): the expandable output
-/// panel above the input bar.
-struct AIDock: View {
+/// The AI composer (spec/v7/13-ai.md §2, §4): one floating card at the bottom of the main area, the
+/// output on top (when expanded) and the input below, max 760 pt wide. The card floats over the content,
+/// so resizing the output never re-lays out the document; only the input's height is reserved below it.
+struct AIComposer: View {
     @Bindable var assistant: AIAssistant
-    /// Height of the main area, for the panel's 1/3 default.
+    /// Height of the whole main area, for the output's size.
     let availableHeight: CGFloat
+    /// Reports the input section's height (the space reserved under the content).
+    @Binding var inputHeight: CGFloat
     @Environment(\.kingColors) private var colors
+
+    static let maxWidth: CGFloat = 760
+    static let radius: CGFloat = 18
+    /// Space between the card and the window's bottom edge.
+    static let bottomInset: CGFloat = 14
+
+    private var showOutput: Bool { assistant.panelExpanded && !assistant.diffVisible }
 
     var body: some View {
         VStack(spacing: 0) {
-            if assistant.panelExpanded {
-                AIOutputPanel(assistant: assistant, availableHeight: availableHeight)
-                    .frame(height: max(160, min(availableHeight * 0.7, availableHeight * assistant.panelFraction)))
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            if showOutput {
+                // Revealed by growing a clip from the top, so the output never slides across the input.
+                VStack(spacing: 0) {
+                    AIOutputSection(assistant: assistant, maxHeight: maxOutputHeight, availableHeight: availableHeight)
+                    Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.horizontal, 16)
+                }
+                .transition(.modifier(active: AIRevealModifier(shown: false), identity: AIRevealModifier(shown: true)))
             }
             AIInputBar(assistant: assistant)
-                .padding(.horizontal, 24)
-                .padding(.top, 10)
-                .padding(.bottom, 14)
-                .frame(maxWidth: .infinity)
-                .background(colors.win)
-                .overlay(alignment: .top) {
-                    if !assistant.panelExpanded { Rectangle().fill(Color.chromeLine).frame(height: 1) }
-                }
+                // Top corners round too when the output is hidden, so the fill never pokes past the card's outline.
+                .background(colors.paper, in: UnevenRoundedRectangle(topLeadingRadius: showOutput ? 0 : Self.radius,
+                                                                      bottomLeadingRadius: Self.radius,
+                                                                      bottomTrailingRadius: Self.radius,
+                                                                      topTrailingRadius: showOutput ? 0 : Self.radius,
+                                                                      style: .continuous))
+                .zIndex(1)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inputHeight = $0 }
         }
-        .animation(.easeOut(duration: 0.18), value: assistant.panelExpanded)
+        .frame(maxWidth: Self.maxWidth)
+        .background(colors.paper, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .strokeBorder(assistant.inputFocused ? colors.accent.opacity(0.35) : Color.primary.opacity(0.11)))
+        .shadow(color: .black.opacity(showOutput ? 0.16 : 0.08), radius: showOutput ? 22 : 12, y: showOutput ? 4 : 3)
+        .padding(.horizontal, 24)
+        .padding(.bottom, Self.bottomInset)
+        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: showOutput)
+    }
+
+    /// The output may grow until 16 pt below the top of the main area.
+    private var maxOutputHeight: CGFloat { max(120, availableHeight - inputHeight - Self.bottomInset - 16) }
+}
+
+/// Expand / collapse of the output: the height opens from 0 (top-aligned, clipped) while fading in.
+struct AIRevealModifier: ViewModifier {
+    let shown: Bool
+    func body(content: Content) -> some View {
+        content
+            .frame(height: shown ? nil : 0, alignment: .top)
+            .clipped()
+            .opacity(shown ? 1 : 0)
     }
 }
 
@@ -42,14 +76,18 @@ struct AIInputBar: View {
     private var ready: Bool { assistant.currentStatus?.isReady == true }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             TextField(placeholder, text: $assistant.draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.ui(size: 13.5))
-                .lineLimit(1...8)
+                .font(.ui(size: 14))
+                .lineSpacing(3)
+                .lineLimit(2...8)
                 .focused($focused)
-                .disabled(!ready)
+                .disabled(!ready && !loading)
                 .onKeyPress(phases: .down, action: handleKey)
+                .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .onTapGesture { focused = true }
                 .accessibilityLabel("向 AI 提问")
             HStack(spacing: 6) {
                 if ready {
@@ -59,27 +97,22 @@ struct AIInputBar: View {
                     unavailable
                 }
                 Spacer(minLength: 8)
-                if assistant.hasOutput {
-                    ToolbarButton(symbol: assistant.panelExpanded ? "chevron.down" : "chevron.up",
-                                  help: assistant.panelExpanded ? "收起输出" : "展开输出") {
-                        assistant.panelExpanded.toggle()
-                    }
+                // Always available: an empty session still opens the panel to reach the history.
+                AIIconButton(symbol: assistant.panelExpanded ? "chevron.down" : "chevron.up",
+                             help: assistant.panelExpanded ? "收起对话" : "展开对话与历史") {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { assistant.panelExpanded.toggle() }
                 }
                 sendButton
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-        .frame(maxWidth: 920)
-        .background(colors.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(focused ? colors.accent.opacity(0.45) : Color.primary.opacity(0.12)))
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
         .overlay(alignment: .topLeading) {
             if !slashMatches.isEmpty {
                 AISlashMenu(commands: slashMatches, selected: min(slashIndex, slashMatches.count - 1)) { pick($0, run: false) }
                     .alignmentGuide(.top) { $0[.bottom] + 8 }
+                    .padding(.leading, 8)
             }
         }
         .onChange(of: assistant.focusRequest) { focused = true }
@@ -89,8 +122,14 @@ struct AIInputBar: View {
         .onAppear { focused = true }
     }
 
+    private var loading: Bool { assistant.detecting || !assistant.detectedOnce }
+
     private var placeholder: String {
+        if loading { return "正在加载本地 AI 模型…" }
         guard ready else { return "未检测到可用的 AI CLI" }
+        if assistant.warming && assistant.options.isEmpty {
+            return "正在连接 \(assistant.selectedAgent.title)，可以先输入问题…"
+        }
         return "向 \(assistant.selectedAgent.title) 提问，或输入 / 使用指令与 skills…"
     }
 
@@ -120,7 +159,7 @@ struct AIInputBar: View {
                 pick(c, run: c.hint == nil)
                 return .handled
             }
-            if assistant.phase == .idle { assistant.send() }
+            if assistant.phase == .idle && ready { assistant.send() }
             return .handled
         default:
             return .ignored
@@ -199,10 +238,10 @@ struct AIInputBar: View {
     }
 
     @ViewBuilder private var unavailable: some View {
-        if assistant.detecting || !assistant.detectedOnce {
+        if loading {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text("正在检测本机 AI CLI…").font(.ui(size: 11.5)).foregroundStyle(.secondary)
+                Text("正在查找本机的 Codex / Grok / Google CLI…").font(.ui(size: 11.5)).foregroundStyle(.secondary)
             }
         } else {
             HStack(spacing: 6) {
@@ -224,7 +263,7 @@ struct AIInputBar: View {
             Image(systemName: busy ? "stop.fill" : "arrow.up")
                 .font(.system(size: busy ? 10 : 13, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
+                .frame(width: 30, height: 30)
                 .background(Circle().fill(busy || canSend ? colors.accent : Color.primary.opacity(0.18)))
         }
         .buttonStyle(.plain)
@@ -248,7 +287,7 @@ struct AIPill: View {
         .font(.ui(size: 12))
         .foregroundStyle(accent ? colors.accent : .primary)
         .padding(.horizontal, 10)
-        .frame(height: 24)
+        .frame(height: 26)
         .background(Capsule().fill(accent ? colors.accent.opacity(0.1) : Color.primary.opacity(0.05)))
         .overlay(Capsule().strokeBorder(accent ? colors.accent.opacity(0.3) : Color.primary.opacity(0.1)))
         .contentShape(Capsule())
@@ -293,5 +332,45 @@ struct AISlashMenu: View {
             .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             .onChange(of: selected) { _, i in proxy.scrollTo(i) }
         }
+    }
+}
+
+/// The 26 pt icon look shared by the composer's buttons and menus (hover fill, accent when on).
+struct AIIconLabel: View {
+    let symbol: String
+    var isOn = false
+    var disabled = false
+    var hovering = false
+    @Environment(\.kingColors) private var colors
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(isOn ? colors.accent : (disabled ? Color.secondary.opacity(0.5) : Color.secondary))
+            .frame(width: 26, height: 26)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isOn ? colors.accent.opacity(0.12) : (hovering && !disabled ? Color.primary.opacity(0.07) : .clear)))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Uniform 26 pt icon button used in the composer (hover fill, tooltip).
+struct AIIconButton: View {
+    let symbol: String
+    let help: String
+    var isOn = false
+    var disabled = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            AIIconLabel(symbol: symbol, isOn: isOn, disabled: disabled, hovering: hovering)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .onHover { hovering = $0 }
+        .hoverTip(help)
+        .accessibilityLabel(help)
     }
 }

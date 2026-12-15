@@ -71,7 +71,7 @@ public struct ActiveDocumentContext: Sendable, Equatable {
 
     /// Prompt blocks for one turn: the user's text first (so `/commands` are recognized), then a link to
     /// the document and a short note about the workspace.
-    public func promptBlocks(userText: String, protectedNote: Bool) -> [JSONValue] {
+    public func promptBlocks(userText: String, protectedNote: Bool, earlierConversation: String? = nil) -> [JSONValue] {
         var note = "[King] 用户当前在 King 中打开的文件：\(file.path)\n"
         switch scope {
         case .library: note += "它位于 King 文库（\(root.path)）。"
@@ -82,10 +82,15 @@ public struct ActiveDocumentContext: Sendable, Equatable {
         if protectedNote {
             note += "注意：用户正在手动编辑该文件且有未保存的修改，不要修改它，把建议写在回复里。"
         }
-        return [
+        var blocks: [JSONValue] = [
             .object(["type": .string("text"), "text": .string(userText)]),
             .object(["type": .string("resource_link"), "uri": .string(file.absoluteString), "name": .string(file.lastPathComponent)]),
             .object(["type": .string("text"), "text": .string(note)]),
         ]
+        if let earlier = earlierConversation, !earlier.isEmpty {
+            blocks.append(.object(["type": .string("text"), "text": .string(
+                "[King] 关于这个文件，此前的对话记录（可能来自其他 AI 模型，按时间顺序，供参考；当前问题见本条消息开头）：\n\n" + earlier)]))
+        }
+        return blocks
     }
 }

@@ -6,6 +6,7 @@ struct FocusModeOverlay: View {
     let workspace: Workspace
     @Bindable var session: DocumentSession
     @State private var hovering = false
+    private var ai: AIAssistant { AIAssistant.shared }
 
     static let buttonSize: CGFloat = 30
 
@@ -16,7 +17,7 @@ struct FocusModeOverlay: View {
 
     /// Total width of the button groups, so the find bar can sit to their left.
     static func groupWidth(for s: DocumentSession) -> CGFloat {
-        let mainCount = 1 + (showsOutlineButton(s) ? 1 : 0)
+        let mainCount = 2 + (showsOutlineButton(s) ? 1 : 0)
         var width = pillWidth(count: mainCount)
         if showsEditButton(s) { width += pillWidth(count: 1) + groupSpacing }
         return width
@@ -50,6 +51,10 @@ struct FocusModeOverlay: View {
                 }
             }
             pill {
+                // Plain icon rather than the toolbar's gradient capsule, to stay quiet in full screen.
+                ToolbarButton(symbol: "sparkle", help: ai.isOpen ? "收起 AI ⌘J" : "AI 助手 ⌘J", isOn: ai.isOpen) {
+                    ai.toggle()
+                }
                 if Self.showsOutlineButton(session) {
                     ToolbarButton(symbol: "list.bullet.indent", help: "大纲", isOn: workspace.focusOutlineVisible) {
                         workspace.focusOutlineVisible.toggle()

@@ -3,104 +3,231 @@ import AppKit
 import FileOneCore
 import KingServices
 
-/// The output panel above the input (spec/v7/13-ai.md §4): change bar, then the conversation.
-struct AIOutputPanel: View {
+/// The output part of the composer card (spec/v7/13-ai.md §4): a header row (title, drag handle, icon
+/// actions), then the conversation.
+struct AIOutputSection: View {
     @Bindable var assistant: AIAssistant
+    /// Tallest the section may get (room left above the input).
+    let maxHeight: CGFloat
+    /// Height of the main area; fractions are relative to it.
     let availableHeight: CGFloat
-    @State private var dragStart: Double?
-    @Environment(\.kingColors) private var colors
+    @State private var dragStart: CGFloat?
+    @State private var dragHeight: CGFloat?
+    @State private var historyHover = false
+
+    static let minHeight: CGFloat = 140
+
+    private var restingHeight: CGFloat {
+        min(maxHeight, max(Self.minHeight, availableHeight * assistant.currentFraction))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(assistant.items) { item in
-                            AIItemView(item: item, root: nil).id(item.id)
-                        }
-                        if assistant.isBusy { AIWorkingIndicator(phase: assistant.phase) }
-                        Color.clear.frame(height: 1).id("bottom")
-                    }
-                    .frame(maxWidth: 920, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
-                    .frame(maxWidth: .infinity)
-                }
-                .onChange(of: assistant.items.last?.text) { proxy.scrollTo("bottom", anchor: .bottom) }
-                .onChange(of: assistant.items.count) { proxy.scrollTo("bottom", anchor: .bottom) }
-                .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
-            }
+            AITranscript(assistant: assistant)
         }
-        .background(colors.win)
-        .overlay(alignment: .top) { resizeHandle }
+        .frame(height: dragHeight ?? restingHeight)
     }
 
-    // MARK: Header (change bar)
+    // MARK: Header
 
+    static let headerHeight: CGFloat = 40
+
+    /// One row, everything centred vertically: title on the left, the drag handle in the middle, the
+    /// icon buttons on the right.
     private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkle").font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(LinearGradient(colors: Array(AIToolbarButton.gradientColors.prefix(2)), startPoint: .leading, endPoint: .trailing))
-            if let c = assistant.change {
-                Text("已修改").font(.ui(size: 12.5))
-                Text(c.fileName).font(.ui(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                if c.hasLineDiff {
-                    HStack(spacing: 5) {
-                        Text("+\(c.added)").foregroundStyle(GitStyle.added)
-                        Text("−\(c.deleted)").foregroundStyle(GitStyle.deleted)
-                    }
-                    .font(.system(size: 11.5, design: .monospaced))
-                }
-            } else {
-                Text("AI 输出").font(.ui(size: 12.5)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            if assistant.diff != nil {
-                Button(assistant.diffVisible ? "关闭差异" : "查看完整差异") { assistant.toggleDiff() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-            }
-            Button { assistant.panelExpanded = false } label: {
-                Label("收起", systemImage: "chevron.down").font(.ui(size: 12))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+        HStack(alignment: .center, spacing: 8) {
+            title.frame(maxWidth: .infinity, alignment: .leading)
+            grabber
+            actions.frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, 20)
-        .frame(height: 40)
-        .background(Color.primary.opacity(0.025))
-        .overlay(alignment: .top) { Rectangle().fill(Color.chromeLine).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.chromeLine).frame(height: 1) }
+        .padding(.leading, 16)
+        .padding(.trailing, 10)
+        .frame(height: Self.headerHeight)
     }
 
-    /// Drag the top edge to resize (20 %–70 % of the main area).
-    private var resizeHandle: some View {
-        Color.clear
-            .frame(height: 6)
+    private var actions: some View {
+        HStack(spacing: 2) {
+            if assistant.viewingHistory == nil, assistant.diff != nil {
+                AIIconButton(symbol: "plus.forwardslash.minus", help: assistant.diffVisible ? "关闭差异" : "查看完整差异",
+                             isOn: assistant.diffVisible) { assistant.toggleDiff() }
+            }
+            historyMenu
+            AIIconButton(symbol: "square.and.pencil", help: "新对话",
+                         disabled: !assistant.hasOutput && assistant.viewingHistory == nil) {
+                assistant.closeHistory()
+                assistant.newConversation()
+            }
+            AIIconButton(symbol: assistant.panelLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                         help: assistant.panelLarge ? "恢复高度" : "展开更高") { toggleLarge() }
+            AIIconButton(symbol: "chevron.down", help: "收起") {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { assistant.panelExpanded = false }
+            }
+        }
+        .fixedSize()
+    }
+
+    // MARK: Grabber
+
+    /// Drag to resize (snaps closed when dragged low, to the tall size when dragged high); double-click
+    /// toggles the tall size. Hand cursor, closed while dragging.
+    private var grabber: some View {
+        Capsule()
+            .fill(Color.primary.opacity(dragHeight == nil ? 0.2 : 0.38))
+            .frame(width: 40, height: 4)
+            .frame(width: 96, height: Self.headerHeight)
             .contentShape(Rectangle())
-            .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .pointerStyle(dragHeight == nil ? .grabIdle : .grabActive)
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { v in
-                        if dragStart == nil { dragStart = assistant.panelFraction }
-                        guard availableHeight > 0 else { return }
-                        let f = (dragStart ?? assistant.panelFraction) - Double(v.translation.height / availableHeight)
-                        assistant.panelFraction = min(max(f, 0.2), 0.7)
+                        let start = dragStart ?? restingHeight
+                        if dragStart == nil { dragStart = start }
+                        dragHeight = min(max(start - v.translation.height, 60), maxHeight)
                     }
-                    .onEnded { _ in dragStart = nil }
+                    .onEnded { v in
+                        let start = dragStart ?? restingHeight
+                        let projected = start - v.predictedEndTranslation.height
+                        let h = dragHeight ?? restingHeight
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+                            if projected < availableHeight * 0.12 || h < 90 {
+                                assistant.panelExpanded = false
+                            } else if projected > min(availableHeight * 0.86, maxHeight - 8) {
+                                assistant.panelLarge = true
+                            } else {
+                                assistant.panelLarge = false
+                                let f = Double(h / max(availableHeight, 1))
+                                assistant.panelFraction = min(max(f, AIAssistant.fractionRange.lowerBound), AIAssistant.fractionRange.upperBound)
+                            }
+                            dragHeight = nil
+                        }
+                        dragStart = nil
+                    }
             )
-            .accessibilityHidden(true)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { toggleLarge() })
+            .hoverTip("拖动调整高度，双击切换高度")
+            .accessibilityElement()
+            .accessibilityLabel("调整 AI 输出高度")
+            .accessibilityAdjustableAction { dir in
+                let step = dir == .increment ? 0.1 : -0.1
+                assistant.panelLarge = false
+                assistant.panelFraction = min(max(assistant.panelFraction + step, AIAssistant.fractionRange.lowerBound),
+                                              AIAssistant.fractionRange.upperBound)
+            }
+    }
+
+    private func toggleLarge() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { assistant.panelLarge.toggle() }
+    }
+
+    @ViewBuilder private var title: some View {
+        if let h = assistant.viewingHistory {
+            HStack(spacing: 6) {
+                Image(systemName: "clock.arrow.circlepath").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Text(h.fileName).font(.ui(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text(h.updated.formatted(.relative(presentation: .named))).font(.ui(size: 11.5)).foregroundStyle(.tertiary)
+                Button("返回当前") { assistant.closeHistory() }
+                    .buttonStyle(.link).font(.ui(size: 12))
+            }
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkle").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(LinearGradient(colors: Array(AIToolbarButton.gradientColors.prefix(2)), startPoint: .leading, endPoint: .trailing))
+                if let c = assistant.change {
+                    Text("已修改").font(.ui(size: 12.5)).foregroundStyle(.secondary)
+                    Text(c.fileName).font(.ui(size: 12.5, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    if c.hasLineDiff {
+                        HStack(spacing: 5) {
+                            Text("+\(c.added)").foregroundStyle(GitStyle.added)
+                            Text("−\(c.deleted)").foregroundStyle(GitStyle.deleted)
+                        }
+                        .font(.system(size: 11.5, design: .monospaced))
+                    }
+                } else {
+                    Text("AI").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var historyMenu: some View {
+        Menu {
+            if assistant.historyRecords.isEmpty {
+                Text("暂无历史记录")
+            } else {
+                ForEach(assistant.historyRecords) { r in
+                    Button {
+                        assistant.showHistory(r)
+                    } label: {
+                        Text("\(r.title.isEmpty ? "（无标题）" : r.title)\n\(r.fileName) · \(r.agents.joined(separator: "、")) · \(r.updated.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                }
+                Divider()
+                Button("清空历史记录", role: .destructive) { assistant.clearHistory() }
+            }
+        } label: {
+            AIIconLabel(symbol: "clock.arrow.circlepath", hovering: historyHover)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { historyHover = $0 }
+        .hoverTip("历史记录（最近 \(AIHistoryStore.limit) 条）")
+    }
+}
+
+/// The conversation. Only the item being streamed redraws (items are equatable views); the scroll view
+/// stays pinned to the bottom as content grows.
+struct AITranscript: View {
+    let assistant: AIAssistant
+
+    var body: some View {
+        let items = assistant.displayedItems
+        let live = assistant.isBusy && assistant.viewingHistory == nil
+        let lastID = items.last?.id
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(items) { item in
+                    AIItemView(item: item, live: live && item.id == lastID).equatable()
+                }
+                if live { AIWorkingIndicator(phase: assistant.phase) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .padding(.bottom, 14)
+        }
+        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .overlay {
+            if items.isEmpty && !live { AIEmptyTranscript() }
+        }
+    }
+}
+
+/// Shown when the panel is opened before anything was asked.
+struct AIEmptyTranscript: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "sparkle").font(.system(size: 18, weight: .light)).foregroundStyle(.tertiary)
+            Text("有什么可以帮你？").font(.ui(size: 13)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
     }
 }
 
 // MARK: - Items
 
-struct AIItemView: View {
+struct AIItemView: View, Equatable {
     let item: AIItem
-    let root: URL?
+    /// Still streaming: skip text selection (costly to keep in sync with changing text).
+    let live: Bool
     @State private var thoughtOpen = false
     @Environment(\.kingColors) private var colors
+
+    static func == (a: AIItemView, b: AIItemView) -> Bool { a.item == b.item && a.live == b.live }
 
     var body: some View {
         switch item.kind {
@@ -123,13 +250,13 @@ struct AIItemView: View {
                 .padding(.top, 4)
             }
         case .assistant:
-            AIMarkdownText(text: item.text)
+            AIMarkdownText(text: item.text, selectable: !live).equatable()
         case .thought:
             DisclosureGroup(isExpanded: $thoughtOpen) {
-                Text(item.text).font(.ui(size: 12)).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(item.text).font(.ui(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
-                Text("思考").font(.ui(size: 12)).foregroundStyle(.secondary)
+                Text(live ? "思考中…" : "思考").font(.ui(size: 12)).foregroundStyle(.secondary)
             }
         case .tool(let call):
             AIToolRow(call: call)
@@ -200,56 +327,6 @@ struct AIToolRow: View {
     }
 }
 
-/// Streamed Markdown: fenced code blocks as monospaced boxes, everything else as inline Markdown with
-/// line breaks kept.
-struct AIMarkdownText: View {
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(Self.blocks(text).enumerated()), id: \.offset) { _, b in
-                if b.code {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(b.text).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
-                            .padding(10)
-                    }
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                } else {
-                    Text(Self.inline(b.text))
-                        .font(.ui(size: 13.5))
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    static func blocks(_ s: String) -> [(code: Bool, text: String)] {
-        var out: [(Bool, String)] = []
-        var cur: [Substring] = [], inCode = false
-        for line in s.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                let t = cur.joined(separator: "\n")
-                if inCode || !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append((inCode, t)) }
-                cur = []
-                inCode.toggle()
-                continue
-            }
-            cur.append(line)
-        }
-        let t = cur.joined(separator: "\n")
-        if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append((inCode, t)) }
-        return out
-    }
-
-    static func inline(_ s: String) -> AttributedString {
-        // Headings and list markers stay readable as plain text; inline styles and links render.
-        let opts = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: s, options: opts)) ?? AttributedString(s)
-    }
-}
-
 struct AIWorkingIndicator: View {
     let phase: AIAssistant.Phase
     var body: some View {
@@ -267,7 +344,6 @@ struct AIWorkingIndicator: View {
 struct AIDiffView: View {
     @Bindable var assistant: AIAssistant
     let zoom: Double
-    @Environment(\.kingColors) private var colors
 
     var body: some View {
         VStack(spacing: 0) {

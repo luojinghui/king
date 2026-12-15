@@ -16,7 +16,7 @@ struct AIToolbarButton: View {
     var body: some View {
         let on = assistant.isOpen
         Button { assistant.toggle() } label: {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !(hovering || assistant.isBusy))) { tl in
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion || !(hovering || assistant.isBusy))) { tl in
                 let angle = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6) / 6 * 360
                 let gradient = AngularGradient(colors: Self.gradientColors, center: .center, angle: .degrees(angle))
                 HStack(spacing: 4) {

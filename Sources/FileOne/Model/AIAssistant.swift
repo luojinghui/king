@@ -33,8 +33,13 @@ final class AIAssistant {
     /// Input bar visible (toolbar ✦ AI / ⌘J).
     private(set) var isOpen = false
     var panelExpanded = false
-    /// Output panel height as a fraction of the main area (spec: about 1/3).
+    /// Output panel height as a fraction of the main area (spec: about 1/3; dragged sizes are kept).
     var panelFraction: Double { didSet { defaults.set(panelFraction, forKey: "ai.panelFraction") } }
+    /// The one-click tall size (4/5 of the main area).
+    var panelLarge: Bool { didSet { defaults.set(panelLarge, forKey: "ai.panelLarge") } }
+    static let largeFraction = 0.8
+    static let fractionRange = 0.18...0.92
+    var currentFraction: Double { panelLarge ? Self.largeFraction : panelFraction }
     var diffVisible = false
     /// Bumped to move keyboard focus into the input.
     private(set) var focusRequest = 0
@@ -55,7 +60,23 @@ final class AIAssistant {
     // MARK: Conversation
 
     private(set) var phase: Phase = .idle
-    private(set) var items: [AIItem] = []
+    private(set) var items: [AIItem] = [] {
+        didSet { if hasOutput == items.isEmpty { hasOutput = !items.isEmpty } }
+    }
+    /// Kept separately so views that only need "is there output" don't redraw on every streamed chunk.
+    private(set) var hasOutput = false
+    /// Starting the CLI / creating the session in the background.
+    private(set) var warming = false
+
+    // MARK: History
+
+    /// Past conversations (newest first, at most 10).
+    private(set) var historyRecords: [AIHistoryRecord] = []
+    /// A past conversation shown read-only in the panel.
+    private(set) var viewingHistory: AIHistoryRecord?
+    private(set) var historyItems: [AIItem] = []
+    /// What the panel shows.
+    var displayedItems: [AIItem] { viewingHistory == nil ? items : historyItems }
     private(set) var options: [ACPConfigOption] = []
     private(set) var commands: [ACPCommand] = []
     /// Document the conversation is about.
@@ -82,6 +103,16 @@ final class AIAssistant {
     @ObservationIgnored private var baseline: Baseline?
     @ObservationIgnored private var diffTask: Task<Void, Never>?
     @ObservationIgnored private var detectTask: Task<Void, Never>?
+    @ObservationIgnored private let history = AIHistoryStore()
+    @ObservationIgnored private var conversationID = UUID()
+    /// Turns sent in the current agent session (0 → the next prompt carries the earlier conversation).
+    @ObservationIgnored private var sessionTurns = 0
+    /// Streamed text not yet shown; flushed at most every `flushInterval` so the UI isn't redrawn per token.
+    @ObservationIgnored private var pendingText: [(kind: AIItem.Kind, text: String)] = []
+    @ObservationIgnored private var flushScheduled = false
+    /// The current turn changed (or may have changed) files: refresh trees when it ends.
+    @ObservationIgnored private var turnWrote = false
+    static let flushInterval: UInt64 = 80_000_000
     /// Increases on every reset so late callbacks from an old conversation are dropped.
     @ObservationIgnored private var generation = 0
 
@@ -94,10 +125,12 @@ final class AIAssistant {
     private init() {
         let d = UserDefaults.standard
         let f = d.double(forKey: "ai.panelFraction")
-        panelFraction = f > 0 ? min(max(f, 0.2), 0.7) : 1.0 / 3.0
+        panelFraction = f > 0 ? min(max(f, Self.fractionRange.lowerBound), Self.fractionRange.upperBound) : 1.0 / 3.0
+        panelLarge = d.bool(forKey: "ai.panelLarge")
         selectedAgent = AIAgentID(rawValue: d.string(forKey: "ai.agent") ?? "") ?? .codex
         overrides = (d.data(forKey: "ai.overrides")).flatMap { try? JSONDecoder().decode([AIAgentID: AIAgentOverride].self, from: $0) } ?? [:]
         preferences = (d.data(forKey: "ai.preferences")).flatMap { try? JSONDecoder().decode([AIAgentID: [String: String]].self, from: $0) } ?? [:]
+        historyRecords = history.records
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { AIAssistant.shared.shutdownAll() }
         }
@@ -129,7 +162,6 @@ final class AIAssistant {
     }
 
     var isBusy: Bool { phase != .idle }
-    var hasOutput: Bool { !items.isEmpty }
 
     /// esc: stop generating, else give focus back to the document. Returns whether it was handled.
     func handleEscape() -> Bool {
@@ -206,6 +238,8 @@ final class AIAssistant {
     }
 
     private func resetConversation() {
+        saveHistory()
+        flushText()
         generation += 1
         if let s = session, phase == .running || phase == .connecting { clients[s.agent]?.cancel(session: s.id) }
         turnTask?.cancel()
@@ -224,6 +258,21 @@ final class AIAssistant {
         baseline = nil
         diffVisible = false
         panelExpanded = false
+        viewingHistory = nil
+        historyItems = []
+        conversationID = UUID()
+        sessionTurns = 0
+    }
+
+    /// 新对话: keeps the document and the agent, clears the panel (the old one goes to history).
+    func newConversation() {
+        if phase != .idle { stop() }
+        let url = documentURL
+        resetConversation()
+        documentURL = url
+        panelExpanded = false
+        focusRequest += 1
+        prewarm()
     }
 
     func selectAgent(_ id: AIAgentID) {
@@ -234,7 +283,7 @@ final class AIAssistant {
         sessionTask = nil
         options = []
         commands = []
-        if !items.isEmpty { items.append(AIItem(kind: .notice(isError: false), text: "已切换到 \(id.title)，新的对话从这里开始。")) }
+        if hasOutput { appendItem(AIItem(kind: .notice(isError: false), text: "已切换到 \(id.title)，下一条消息会带上之前的对话。")) }
         prewarm()
     }
 
@@ -260,8 +309,12 @@ final class AIAssistant {
     /// Starts the agent and a session for the current document in the background, so `/` commands and
     /// the model list are ready when the user starts typing.
     func prewarm() {
-        guard isOpen, documentURL != nil, detectedOnce, currentStatus?.isReady == true else { return }
-        Task { try? await ensureSession() }
+        guard isOpen, documentURL != nil, detectedOnce, currentStatus?.isReady == true, session == nil else { return }
+        warming = true
+        Task {
+            _ = try? await ensureSession()
+            warming = false
+        }
     }
 
     private func client(for status: AIAgentStatus, cwd: URL) async throws -> any AIAgentClient {
@@ -297,6 +350,7 @@ final class AIAssistant {
             let s = try await c.newSession(cwd: ctx.root)
             guard gen == generation, selectedAgent == status.id, documentURL == url else { return }
             session = (status.id, s.id, url)
+            sessionTurns = 0
             options = s.options
             if commands.isEmpty { commands = s.commands }
             await applyPreferences(client: c, session: s.id, agent: status.id)
@@ -335,7 +389,7 @@ final class AIAssistant {
                     options = updated
                 }
             } catch {
-                items.append(AIItem(kind: .notice(isError: true), text: "无法切换「\(option.name)」：\(error.localizedDescription)"))
+                appendItem(AIItem(kind: .notice(isError: true), text: "无法切换「\(option.name)」：\(error.localizedDescription)"))
             }
         }
     }
@@ -368,8 +422,9 @@ final class AIAssistant {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, phase == .idle, let url = documentURL else { return }
+        closeHistory()
         if let blocker = sendBlocker {
-            items.append(AIItem(kind: .notice(isError: true), text: blocker))
+            appendItem(AIItem(kind: .notice(isError: true), text: blocker))
             panelExpanded = true
             return
         }
@@ -382,9 +437,11 @@ final class AIAssistant {
         var meta = selectedAgent.title
         if let m = modelOption?.currentChoice?.name { meta += " · \(m)" }
         if let t = thoughtLabel { meta += " · 思考：\(t)" }
-        items.append(AIItem(kind: .user(meta: meta), text: text))
+        let earlier = transcript()
+        appendItem(AIItem(kind: .user(meta: meta), text: text))
         panelExpanded = true
         phase = .connecting
+        turnWrote = false
         let gen = generation
         let ctx = context(for: url)
         let protectedNote = protectedPaths().contains(AIWritePolicy.canonical(url.path))
@@ -393,18 +450,22 @@ final class AIAssistant {
                 let (c, sid) = try await ensureSession()
                 guard gen == generation else { return }
                 phase = .running
-                let stop = try await c.prompt(session: sid, blocks: ctx.promptBlocks(userText: text, protectedNote: protectedNote))
+                // A fresh session (first message, or after switching CLI) gets the conversation so far.
+                let carried = sessionTurns == 0 ? earlier : nil
+                sessionTurns += 1
+                let stop = try await c.prompt(session: sid, blocks: ctx.promptBlocks(userText: text, protectedNote: protectedNote,
+                                                                                     earlierConversation: carried))
                 guard gen == generation else { return }
                 if stop == "cancelled" {
-                    items.append(AIItem(kind: .notice(isError: false), text: "已停止"))
+                    appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
                 } else if stop == "max_tokens" || stop == "max_turn_requests" {
-                    items.append(AIItem(kind: .notice(isError: true), text: "输出达到上限，已停止。"))
+                    appendItem(AIItem(kind: .notice(isError: true), text: "输出达到上限，已停止。"))
                 } else if stop == "refusal" {
-                    items.append(AIItem(kind: .notice(isError: true), text: "AI 拒绝了这个请求。"))
+                    appendItem(AIItem(kind: .notice(isError: true), text: "AI 拒绝了这个请求。"))
                 }
             } catch {
                 guard gen == generation, !(error is CancellationError) else { return }
-                items.append(AIItem(kind: .notice(isError: true), text: describe(error)))
+                appendItem(AIItem(kind: .notice(isError: true), text: describe(error)))
             }
             guard gen == generation else { return }
             finishTurn()
@@ -417,7 +478,7 @@ final class AIAssistant {
             // Still connecting: drop the turn.
             turnTask?.cancel()
             generation += 1
-            items.append(AIItem(kind: .notice(isError: false), text: "已停止"))
+            appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
             finishTurn()
             return
         }
@@ -432,19 +493,27 @@ final class AIAssistant {
             clients[s.agent] = nil
             session = nil
             generation += 1
-            items.append(AIItem(kind: .notice(isError: false), text: "已停止"))
+            appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
             finishTurn()
         }
     }
 
     private func finishTurn() {
+        flushText()
         cancelWatchdog?.cancel()
         phase = .idle
+        saveHistory()
         turnTask = nil
-        // Pick up the agent's changes: reload open documents and the trees.
+        // Pick up the agent's changes: reload open documents; rebuild trees only when files may have changed.
         workspace.checkDiskChanges()
-        workspace.libraryRoot.refresh()
-        if case .project(let id, _) = workspace.location { ProjectModels.shared.model(id, workspace: workspace).refresh() }
+        if turnWrote {
+            turnWrote = false
+            if case .project(let id, _) = workspace.location {
+                ProjectModels.shared.model(id, workspace: workspace).refresh()
+            } else {
+                workspace.libraryRoot.refresh()
+            }
+        }
         refreshChange()
     }
 
@@ -493,13 +562,16 @@ final class AIAssistant {
         case .message(let t): appendText(t, kind: .assistant)
         case .thought(let t): appendText(t, kind: .thought)
         case .toolCall(let call), .toolCallUpdate(let call):
+            flushText()
             if let i = items.lastIndex(where: { if case .tool(let c) = $0.kind { return c.id == call.id }; return false }),
                case .tool(let old) = items[i].kind {
                 let merged = old.merging(call)
+                if merged.mayWrite { turnWrote = true }
                 items[i].kind = .tool(merged)
                 if merged.isFinished && merged.mayWrite { scheduleChangeRefresh() }
             } else {
-                items.append(AIItem(kind: .tool(call), text: ""))
+                if call.mayWrite { turnWrote = true }
+                appendItem(AIItem(kind: .tool(call), text: ""))
             }
         case .commands(let list): commands = list
         case .configOptions(let list): if !list.isEmpty { options = list }
@@ -509,18 +581,109 @@ final class AIAssistant {
 
     private func appendText(_ t: String, kind: AIItem.Kind) {
         guard !t.isEmpty else { return }
-        if let last = items.indices.last, items[last].kind == kind {
-            items[last].text += t
+        if let last = pendingText.indices.last, pendingText[last].kind == kind {
+            pendingText[last].text += t
         } else {
-            items.append(AIItem(kind: kind, text: t))
+            pendingText.append((kind, t))
         }
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        Task {
+            try? await Task.sleep(nanoseconds: Self.flushInterval)
+            flushText()
+        }
+    }
+
+    /// Moves buffered chunks into `items` in one mutation.
+    private func flushText() {
+        flushScheduled = false
+        guard !pendingText.isEmpty else { return }
+        var list = items
+        for p in pendingText {
+            if let last = list.indices.last, list[last].kind == p.kind {
+                list[last].text += p.text
+            } else {
+                list.append(AIItem(kind: p.kind, text: p.text))
+            }
+        }
+        pendingText = []
+        items = list
+    }
+
+    /// Appends a non-text item after any buffered text, keeping the order.
+    private func appendItem(_ item: AIItem) {
+        flushText()
+        items.append(item)
+    }
+
+    // MARK: History
+
+    /// The conversation so far as plain text (user / AI turns), for a new session after switching CLI.
+    private func transcript(limit: Int = 8000) -> String? {
+        var parts: [String] = []
+        var agentName = selectedAgent.title
+        for item in items {
+            switch item.kind {
+            case .user(let meta):
+                agentName = meta.components(separatedBy: " · 思考").first ?? meta
+                parts.append("用户：\(item.text)")
+            case .assistant:
+                parts.append("\(agentName)：\(item.text)")
+            default: break
+            }
+        }
+        guard !parts.isEmpty else { return nil }
+        let text = parts.joined(separator: "\n\n")
+        return text.count > limit ? "…" + String(text.suffix(limit)) : text
+    }
+
+    private func saveHistory() {
+        guard let url = documentURL, items.contains(where: { if case .user = $0.kind { return true }; return false }) else { return }
+        var metas: [String] = []
+        for item in items {
+            if case .user(let meta) = item.kind {
+                let m = meta.components(separatedBy: " · 思考").first ?? meta
+                if !metas.contains(m) { metas.append(m) }
+            }
+        }
+        let firstUser = items.first { if case .user = $0.kind { return true }; return false }?.text ?? ""
+        history.save(AIHistoryRecord(id: conversationID, updated: Date(), filePath: url.path,
+                                     title: String(firstUser.prefix(80)), agents: metas,
+                                     entries: AIHistoryRecord.entries(items)))
+        historyRecords = history.records
+    }
+
+    func showHistory(_ record: AIHistoryRecord) {
+        flushText()
+        viewingHistory = record
+        historyItems = record.items
+        diffVisible = false
+        panelExpanded = true
+    }
+
+    func closeHistory() {
+        guard viewingHistory != nil else { return }
+        viewingHistory = nil
+        historyItems = []
+    }
+
+    func deleteHistory(_ id: UUID) {
+        history.remove(id)
+        historyRecords = history.records
+        if viewingHistory?.id == id { closeHistory() }
+    }
+
+    func clearHistory() {
+        history.clear()
+        historyRecords = []
+        closeHistory()
     }
 
     private func permission(_ call: ACPToolCall, options: [ACPPermissionOption], session sid: String) -> String? {
         let decision = AIWritePolicy.decide(call, protected: protectedPaths())
         if case .rejectProtected(let paths) = decision, sid == session?.id {
             let names = paths.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "、")
-            items.append(AIItem(kind: .notice(isError: true), text: "已阻止 AI 修改 \(names)：你有未保存的手动编辑，以手动编辑为准。"))
+            appendItem(AIItem(kind: .notice(isError: true), text: "已阻止 AI 修改 \(names)：你有未保存的手动编辑，以手动编辑为准。"))
         }
         return AIWritePolicy.option(for: decision, in: options)
     }
@@ -528,7 +691,7 @@ final class AIAssistant {
     private func write(path: String, content: String) async throws {
         if case .rejectProtected = AIWritePolicy.decideWrite(path: path, protected: protectedPaths()) {
             let name = URL(fileURLWithPath: path).lastPathComponent
-            items.append(AIItem(kind: .notice(isError: true), text: "已阻止 AI 修改 \(name)：你有未保存的手动编辑，以手动编辑为准。"))
+            appendItem(AIItem(kind: .notice(isError: true), text: "已阻止 AI 修改 \(name)：你有未保存的手动编辑，以手动编辑为准。"))
             throw AIError.rpc(code: -32000, message: "用户正在手动编辑 \(name)，修改被拒绝。请把建议写在回复里。")
         }
         let url = URL(fileURLWithPath: path)
@@ -536,6 +699,7 @@ final class AIAssistant {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(content.utf8).write(to: url, options: .atomic)
         }.value
+        turnWrote = true
         workspace.checkDiskChanges()
         scheduleChangeRefresh()
     }
@@ -546,7 +710,7 @@ final class AIAssistant {
         session = nil
         if phase != .idle || code != 0 {
             let tail = stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").suffix(3).joined(separator: "\n")
-            items.append(AIItem(kind: .notice(isError: true), text: tail.isEmpty ? "\(agent.title) 已退出" : "\(agent.title) 已退出：\(tail)"))
+            appendItem(AIItem(kind: .notice(isError: true), text: tail.isEmpty ? "\(agent.title) 已退出" : "\(agent.title) 已退出：\(tail)"))
             generation += 1
             finishTurn()
         }
