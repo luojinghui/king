@@ -1,0 +1,139 @@
+import SwiftUI
+import AppKit
+import KingServices
+
+/// 设置 → AI (spec/v7/13-ai.md §5, r4): local ACP CLI detection only (King MCP is out of scope).
+struct AIPane: View {
+    @Bindable var assistant = AIAssistant.shared
+    @State private var editing: AIAgentID?
+    @Environment(\.kingColors) private var colors
+
+    var body: some View {
+        PaneHeader(title: "AI 助手", subtitle: "只探测并通过 ACP 协议调用本机已有的 CLI，不内置模型与额度。")
+        HStack {
+            Text("本机 ACP CLI 检测").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            Spacer()
+            if assistant.detecting {
+                ProgressView().controlSize(.mini)
+            } else {
+                Button { assistant.detect() } label: { Label("重新检测", systemImage: "arrow.clockwise").font(.ui(size: 11.5)) }
+                    .buttonStyle(.link)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 16)
+        SettingsGroup {
+            ForEach(AIAgentID.allCases) { id in
+                row(id, status: assistant.statuses.first { $0.id == id })
+            }
+        }
+        .padding(.top, -10)
+        Text("模型与思考等级默认跟随各 CLI 自己的设置；在输入框里切换后会记住你的选择。")
+            .font(.ui(size: 11.5)).foregroundStyle(.secondary)
+            .padding(.horizontal, 4).padding(.top, 10)
+        .onAppear { if !assistant.detecting { assistant.detect() } }
+        .sheet(item: $editing) { id in AIAgentConfigSheet(id: id) }
+    }
+
+    private func row(_ id: AIAgentID, status: AIAgentStatus?) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Circle().fill(dotColor(status)).frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(id.settingsTitle).font(.ui(size: 13))
+                    badge(status)
+                }
+                Text(detail(id, status))
+                    .font(.ui(size: 11.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            Button("配置…") { editing = id }.controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 56)
+    }
+
+    private func dotColor(_ s: AIAgentStatus?) -> Color {
+        switch s?.state {
+        case .ready?: return .green
+        default: return Color.primary.opacity(0.25)
+        }
+    }
+
+    @ViewBuilder private func badge(_ s: AIAgentStatus?) -> some View {
+        let (text, tint): (String, Color) = switch s?.state {
+        case .ready?: ("已就绪" + (s?.version.map { " · v\($0)" } ?? ""), .green)
+        case .missing?: ("未检测到", .secondary)
+        case nil: (assistant.detecting ? "检测中…" : "未检测", .secondary)
+        }
+        Text(text)
+            .font(.ui(size: 11, weight: .medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+    }
+
+    private func detail(_ id: AIAgentID, _ s: AIAgentStatus?) -> String {
+        let model = assistant.preferredModelName(for: id).map { "模型：\($0)" } ?? "模型：跟随 CLI 默认"
+        switch s?.state {
+        case .ready?:
+            let cmd = ([s?.executable.map { AIToolRow.abbreviate($0.path) } ?? ""] + (s?.arguments ?? [])).joined(separator: " ")
+            return "\(cmd) · \(model)"
+        default:
+            return AIAgentSpec.spec(id).installHint
+        }
+    }
+}
+
+/// 「配置…」: executable path and ACP arguments overrides, and resetting the remembered model.
+struct AIAgentConfigSheet: View {
+    let id: AIAgentID
+    @State private var path = ""
+    @State private var args = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let spec = AIAgentSpec.spec(id)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("配置 \(id.settingsTitle)").font(.ui(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("可执行文件路径").font(.ui(size: 12, weight: .medium))
+                TextField(spec.launchers.map(\.executable).joined(separator: " / ") + "（留空则自动检测）", text: $path)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12, design: .monospaced))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("ACP 启动参数").font(.ui(size: 12, weight: .medium))
+                TextField(spec.launchers[0].arguments.joined(separator: " ").isEmpty ? "（无）" : spec.launchers[0].arguments.joined(separator: " "),
+                          text: $args)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12, design: .monospaced))
+                Text("留空使用默认参数。").font(.ui(size: 11)).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("恢复 CLI 默认模型与思考等级") { AIAssistant.shared.resetPreferences(for: id) }
+                    .disabled(AIAssistant.shared.preferences[id] == nil)
+                Spacer()
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("保存") {
+                    AIAssistant.shared.setOverride(AIAgentOverride(path: path, arguments: args), for: id)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .onAppear {
+            let o = AIAssistant.shared.override(for: id)
+            path = o.path
+            args = o.arguments
+        }
+    }
+}

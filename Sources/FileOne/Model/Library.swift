@@ -29,7 +29,7 @@ struct FileReference: Codable, Equatable {
     }
 }
 
-struct ProjectRecord: Codable, Identifiable, Equatable {
+struct LegacyProjectRecord: Codable, Identifiable, Equatable {
     var id = UUID()
     var ref: FileReference
     var name: String { ref.url.lastPathComponent }
@@ -42,12 +42,15 @@ struct RecentRecord: Codable, Identifiable, Equatable {
 }
 
 struct SessionState: Codable {
+    /// v6: open tabs. Read once to migrate; v7 writes only `location`.
     var tabs: [FileReference] = []
     var activePath: String?
+    /// v7: where the window was.
+    var location: StoredLocation?
 }
 
 private struct LibraryFile: Codable {
-    var projects: [ProjectRecord] = []
+    var projects: [LegacyProjectRecord] = []
     var recents: [RecentRecord] = []
     var selectedProjectID: UUID?
 }
@@ -57,7 +60,7 @@ private struct LibraryFile: Codable {
 final class Library {
     static let recentLimit = 30
 
-    var projects: [ProjectRecord] = []
+    var projects: [LegacyProjectRecord] = []
     var recents: [RecentRecord] = []
     var selectedProjectID: UUID?
     @ObservationIgnored private let directory: URL
@@ -94,14 +97,14 @@ final class Library {
     // MARK: Projects
 
     @discardableResult
-    func addProject(_ url: URL) -> ProjectRecord {
+    func addProject(_ url: URL) -> LegacyProjectRecord {
         let path = url.standardizedFileURL.path
         if let existing = projects.first(where: { $0.ref.path == path }) {
             selectedProjectID = existing.id
             save()
             return existing
         }
-        let record = ProjectRecord(ref: FileReference(url: url))
+        let record = LegacyProjectRecord(ref: FileReference(url: url))
         projects.append(record)
         selectedProjectID = record.id
         save()

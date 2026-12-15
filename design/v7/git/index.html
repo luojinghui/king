@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King v7 · 项目 Git：分支与变更 · 交互原型</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+  --stage:#e7e3dc;--win:#fbfaf7;--toolbar:#f5f3ef;--side:#f1eee8;--insp:#f5f3ef;
+  --card:#ffffff;--paper:#fffdf9;--codebg:#fbfaf7;
+  --line:rgba(40,30,20,.09);--line2:rgba(40,30,20,.15);
+  --text:#1f1d1a;--text2:#6c6760;--text3:#a39d94;
+  --hover:rgba(60,40,20,.05);--press:rgba(60,40,20,.09);
+  --accent:#3c6ff0;--on-accent:#fff;
+  --sel:color-mix(in srgb,var(--accent) 13%,transparent);
+  --menu:rgba(252,251,249,.97);
+  --hl-k:#7a3fb8;--hl-s:#b3541e;--hl-n:#1f7a6d;--hl-c:#9a958c;
+  /* git */
+  --add:#1f8a4c;--del:#c9372c;--mod:#b7791f;--ren:#2f6fd0;
+  --add-bg:rgba(46,160,67,.11);--add-word:rgba(46,160,67,.28);
+  --del-bg:rgba(220,60,50,.09);--del-word:rgba(220,60,50,.24);
+  --fold-bg:color-mix(in srgb,var(--accent) 6%,var(--win));
+}
+body.dark{
+  --stage:#0d0d0e;--win:#1c1c1e;--toolbar:#232325;--side:#1f1f21;--insp:#212123;
+  --card:#29292c;--paper:#29292c;--codebg:#1c1c1e;
+  --line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --text:#ecebe8;--text2:#a6a39d;--text3:#6f6c67;
+  --hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.1);
+  --menu:rgba(42,42,45,.97);
+  --hl-k:#c79bff;--hl-s:#f0a372;--hl-n:#6fd1c0;--hl-c:#6f6c67;
+  --add:#4cc477;--del:#ff6b61;--mod:#e5b450;--ren:#86a8ff;
+  --add-bg:rgba(46,160,67,.16);--add-word:rgba(46,160,67,.38);
+  --del-bg:rgba(248,81,73,.14);--del-word:rgba(248,81,73,.36);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--stage);color:var(--text);font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:default}
+input{font:inherit;color:var(--text)}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+kbd{font-family:var(--font);font-size:10.5px;color:var(--text3);border:1px solid var(--line2);border-radius:4px;padding:0 4px;line-height:15px}
+
+.scenes{height:52px;display:flex;align-items:center;gap:5px;padding:0 28px;font-size:12px;color:var(--text2);overflow:auto;white-space:nowrap}
+.scenes b{font-weight:600;color:var(--text);margin-right:8px}
+.scenes button{padding:5px 10px;border-radius:999px;background:var(--hover)}
+.scenes button:hover{background:var(--press)}
+.scenes .sp{flex:1}
+.window{position:absolute;left:28px;right:28px;top:52px;bottom:24px;background:var(--win);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 30px 80px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.08)}
+body.shot .scenes{display:none}
+body.shot *{animation:none!important}
+body.shot .window{top:20px;left:20px;right:20px;bottom:20px}
+
+/* toolbar */
+.toolbar{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 12px 0 16px;background:var(--toolbar);border-bottom:1px solid var(--line)}
+.lights{display:flex;gap:8px;margin-right:14px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.tb{height:28px;min-width:28px;padding:0 6px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--text2);white-space:nowrap}
+.tb:hover{background:var(--hover);color:var(--text)}
+.tb.on{color:var(--accent);background:var(--sel)}
+.tb[disabled]{opacity:.35;pointer-events:none}
+.tb.primary{background:var(--accent);color:var(--on-accent);padding:0 12px;font-weight:500}
+.tb.soft{background:var(--hover);color:var(--text);padding:0 10px}
+.tb.soft:hover{background:var(--press)}
+.tb.danger{color:var(--del)}
+.tb-sep{width:1px;height:18px;background:var(--line2);margin:0 6px}
+.crumbs{display:flex;align-items:center;min-width:0;margin-left:10px;flex:1;overflow:hidden;gap:1px}
+.crumb{height:26px;padding:0 7px;border-radius:6px;color:var(--text2);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.crumb.cur{color:var(--text);font-weight:600}
+.crumb .dot{width:8px;height:8px;border-radius:3px;background:#3c6ff0}
+.crumbs .sep{color:var(--text3)}
+.tag{font-size:10.5px;padding:1px 7px;border-radius:5px;font-weight:500;white-space:nowrap}
+.tag.diff{color:var(--mod);background:color-mix(in srgb,var(--mod) 14%,transparent)}
+
+/* layout */
+.body{flex:1;display:flex;min-height:0;position:relative}
+.sidebar{width:236px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.sb-scroll{flex:1;overflow:auto;padding:10px 8px}
+.sb-search{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:8px;background:var(--hover);color:var(--text3);margin:2px 2px 10px}
+.sb-search span{flex:1}
+.sb-row{height:28px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:7px;white-space:nowrap}
+.sb-row.act{background:var(--sel)}
+.sb-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.sb-row .cnt{font-size:11px;color:var(--text3)}
+.sb-row .ico{color:var(--text2);display:flex}
+.sb-sec{display:flex;align-items:center;height:28px;padding:0 6px 0 10px;margin-top:14px;font-size:11px;font-weight:600;color:var(--text3)}
+.fold-ico{width:16px;height:13px;flex:none;border-radius:2px 3px 3px 3px;background:var(--c);opacity:.85}
+.proj-ico{width:16px;height:16px;flex:none;border-radius:4px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);display:flex;align-items:center;justify-content:center}
+.proj-ico svg{width:11px;height:11px;stroke-width:2}
+.sb-foot{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:2px}
+.sb-foot .sp{flex:1}
+.main{flex:1;min-width:0;position:relative;overflow:hidden}
+
+/* project */
+.pv{position:absolute;inset:0;display:flex}
+.pv-tree{width:300px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:color-mix(in srgb,var(--side) 55%,var(--win));position:relative}
+.pv-tools{display:flex;gap:2px;padding:10px 10px 6px 10px;align-items:center}
+.pv-tools .sp{flex:1}
+.pv-tools .tb{width:26px;height:26px;min-width:26px;padding:0}
+.pv-tools .tb svg{width:15px;height:15px}
+.mode{display:flex;background:var(--hover);border-radius:8px;padding:2px;gap:1px}
+.mode button{height:24px;padding:0 10px;border-radius:6px;color:var(--text2);font-size:12px;display:flex;align-items:center;gap:5px}
+.mode button.on{background:var(--card);color:var(--text);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.mode .n{font-size:10.5px;min-width:16px;height:15px;line-height:15px;border-radius:8px;padding:0 4px;background:color-mix(in srgb,var(--mod) 18%,transparent);color:var(--mod);font-weight:600;text-align:center}
+.filter{display:flex;align-items:center;gap:6px;height:28px;margin:0 10px 8px;padding:0 8px;border-radius:7px;background:var(--hover);color:var(--text3);font-size:12.5px}
+.pv-rows{flex:1;overflow:auto;padding:0 8px 16px}
+.pr{height:28px;display:flex;align-items:center;gap:6px;border-radius:7px;padding-right:8px;white-space:nowrap}
+.pr:hover{background:var(--hover)}
+.pr.act{background:var(--sel)}
+.pr .chev{width:12px;color:var(--text3);display:flex;justify-content:center}
+.pr .chev svg{width:10px;height:10px;stroke-width:2.2}
+.pr .chev.open svg{transform:rotate(90deg)}
+.pr .chev.none{visibility:hidden}
+.pr .fi{color:var(--text3);display:flex}
+.pr .fi svg{width:14px;height:14px}
+.pr .fd{width:15px;height:12px;border-radius:2px 3px 3px 3px;background:color-mix(in srgb,var(--accent) 70%,#9cb4f0);opacity:.8;flex:none}
+.pr .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pr .dir{flex:1;font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;min-width:0;direction:rtl;text-align:left}
+.pr .sz{font-size:11px;color:var(--text3);margin-left:auto}
+.pr .num{font-family:var(--mono);font-size:10.5px;display:flex;gap:5px;margin-left:auto;flex:none}
+.pr .num .a{color:var(--add)}.pr .num .d{color:var(--del)}
+.pr.st-M .nm{color:var(--mod)}.pr.st-A .nm,.pr.st-U .nm{color:var(--add)}.pr.st-D .nm{color:var(--del);text-decoration:line-through}.pr.st-R .nm{color:var(--ren)}
+.st{width:15px;font-family:var(--mono);font-size:10.5px;font-weight:700;text-align:center;flex:none}
+.st.M{color:var(--mod)}.st.A,.st.U{color:var(--add)}.st.D{color:var(--del)}.st.R{color:var(--ren)}
+.dot-mod{width:6px;height:6px;border-radius:50%;background:var(--mod);flex:none;margin-left:auto;opacity:.85}
+.sum{display:flex;align-items:center;gap:8px;padding:2px 12px 8px;font-size:11px;color:var(--text3)}
+.sum .a{color:var(--add);font-family:var(--mono)}.sum .d{color:var(--del);font-family:var(--mono)}
+.sum .sp{flex:1}
+.grp{height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;margin-top:6px;font-size:11px;font-weight:600;color:var(--text3)}
+.grp .c{font-weight:500}
+.empty{padding:60px 24px;text-align:center;color:var(--text3);font-size:12.5px;line-height:1.7}
+.empty .big{width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--add) 12%,transparent);color:var(--add);display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+.empty .big svg{width:22px;height:22px}
+.empty b{display:block;color:var(--text2);font-weight:600;font-size:13px}
+
+/* footer + branch chip */
+.pv-foot{height:34px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 8px 0 6px;font-size:11px;color:var(--text3);white-space:nowrap}
+.branch{height:24px;max-width:190px;display:flex;align-items:center;gap:5px;padding:0 7px;border-radius:6px;color:var(--text2);font-size:11.5px}
+.branch:hover,.branch.on{background:var(--hover);color:var(--text)}
+.branch.on{background:var(--press)}
+.branch .bn{overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.branch svg{width:13px;height:13px}
+.branch .caret{width:9px;height:9px;opacity:.6}
+.sync{font-family:var(--mono);font-size:10.5px;color:var(--text3);display:flex;gap:4px}
+.pv-foot .sp{flex:1}
+.pv-foot .lock{display:flex;align-items:center;gap:3px}
+.pv-foot .lock svg{width:11px;height:11px}
+.warnpill{font-size:10.5px;color:var(--mod);background:color-mix(in srgb,var(--mod) 14%,transparent);border-radius:5px;padding:1px 6px}
+
+/* popover */
+.pop{position:absolute;left:8px;bottom:40px;width:340px;background:var(--menu);backdrop-filter:blur(20px);border-radius:12px;z-index:30;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.22),0 18px 50px rgba(0,0,0,.2);overflow:hidden;animation:pop .14s}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}}
+.pop-search{display:flex;align-items:center;gap:7px;height:38px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--text3)}
+.pop-search input{flex:1;border:0;outline:0;background:transparent;font-size:13px}
+.pop-list{max-height:430px;overflow:auto;padding:4px 6px 6px}
+.pop-sec{font-size:10.5px;font-weight:600;color:var(--text3);padding:9px 8px 4px;display:flex}
+.pop-sec span{flex:1}
+.br{height:40px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:7px}
+.br:hover,.br.kb{background:var(--sel)}
+.br .ck{width:14px;color:var(--accent);display:flex}
+.br .ck svg{width:13px;height:13px;stroke-width:2.2}
+.br .tx{flex:1;min-width:0}
+.br .n1{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br.cur .n1{font-weight:600}
+.br .n2{font-size:10.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.br .ab{font-family:var(--mono);font-size:10.5px;color:var(--text3);display:flex;gap:5px}
+.br .remote{font-size:10px;color:var(--text3);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+.br.new{height:32px;color:var(--accent)}
+.pop-foot{border-top:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:6px 8px 6px 12px;font-size:11px;color:var(--text3)}
+.pop-foot .sp{flex:1}
+.pop-foot .tb{height:24px;font-size:11.5px}
+
+/* diff */
+.prev{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.dbar{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px 0 20px;border-bottom:1px solid var(--line);white-space:nowrap}
+.dbar .path{font-size:12.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dbar .path b{color:var(--text);font-weight:600}
+.dbar .stt{font-size:10.5px;padding:1px 7px;border-radius:5px;font-weight:500}
+.stt.M{color:var(--mod);background:color-mix(in srgb,var(--mod) 14%,transparent)}
+.stt.A,.stt.U{color:var(--add);background:color-mix(in srgb,var(--add) 14%,transparent)}
+.stt.D{color:var(--del);background:color-mix(in srgb,var(--del) 14%,transparent)}
+.stt.R{color:var(--ren);background:color-mix(in srgb,var(--ren) 14%,transparent)}
+.dbar .nums{font-family:var(--mono);font-size:11px;display:flex;gap:6px}
+.dbar .nums .a{color:var(--add)}.dbar .nums .d{color:var(--del)}
+.dbar .vs{font-size:11px;color:var(--text3)}
+.dbar .sp{flex:1}
+.seg{display:flex;background:var(--hover);border-radius:7px;padding:2px}
+.seg button{height:22px;padding:0 9px;border-radius:5px;font-size:11.5px;color:var(--text2)}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.stepper{display:flex;align-items:center;gap:1px;font-size:11px;color:var(--text3)}
+.stepper .tb{width:24px;height:24px;min-width:24px;padding:0}
+.stepper .tb svg{width:13px;height:13px}
+.stepper span{min-width:34px;text-align:center;font-family:var(--mono)}
+.banner{display:flex;align-items:center;gap:8px;padding:8px 20px;font-size:12px;border-bottom:1px solid var(--line)}
+.banner.D{background:var(--del-bg);color:var(--del)}
+.banner.R{background:color-mix(in srgb,var(--ren) 9%,transparent);color:var(--ren)}
+.banner svg{width:14px;height:14px}
+.dwrap{flex:1;min-height:0;display:flex;position:relative;background:var(--codebg)}
+.dscroll{flex:1;overflow:auto;padding:10px 0 60px}
+.dl{display:flex;font-family:var(--mono);font-size:12.5px;line-height:21px;min-width:max-content}
+.dl .g{width:44px;flex:none;text-align:right;padding-right:8px;color:var(--text3);user-select:none;font-size:11.5px}
+.dl .m{width:18px;flex:none;text-align:center;user-select:none;color:var(--text3)}
+.dl .c{white-space:pre;padding-right:40px;flex:1}
+.dl.add{background:var(--add-bg)}.dl.add .m{color:var(--add)}.dl.add .g{color:color-mix(in srgb,var(--add) 70%,var(--text3))}
+.dl.del{background:var(--del-bg)}.dl.del .m{color:var(--del)}.dl.del .g{color:color-mix(in srgb,var(--del) 70%,var(--text3))}
+.dl.add .w{background:var(--add-word);border-radius:2px}
+.dl.del .w{background:var(--del-word);border-radius:2px}
+.dl.add{box-shadow:inset 3px 0 0 var(--add)}.dl.del{box-shadow:inset 3px 0 0 var(--del)}
+.dl.cur .g{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.fold{display:flex;align-items:center;gap:8px;height:28px;margin:4px 0;padding-left:20px;background:var(--fold-bg);color:var(--accent);font-size:11.5px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.fold svg{width:12px;height:12px}
+.fold .h{color:var(--text3);font-family:var(--mono);font-size:11px;margin-left:8px}
+.k{color:var(--hl-k)}.s{color:var(--hl-s)}.n{color:var(--hl-n)}.cm{color:var(--hl-c);font-style:italic}
+.ovw{width:12px;flex:none;position:relative;border-left:1px solid var(--line)}
+.ovw i{position:absolute;left:3px;right:3px;border-radius:2px;min-height:3px}
+.ovw i.a{background:var(--add)}.ovw i.d{background:var(--del)}
+.ovw .vp{position:absolute;left:0;right:0;top:0;height:38%;background:var(--hover);border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.bin{flex:1;display:flex;align-items:center;justify-content:center;gap:40px;background:var(--codebg)}
+.bin figure{margin:0;text-align:center;font-size:11.5px;color:var(--text3)}
+.bin .im{width:260px;height:180px;border-radius:10px;background:var(--card);box-shadow:0 0 0 1px var(--line2);display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+
+/* modal */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.18);z-index:40;display:flex;align-items:flex-start;justify-content:center;padding-top:120px}
+.modal{width:440px;background:var(--win);border-radius:14px;box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 24px 70px rgba(0,0,0,.3);padding:20px 20px 16px;animation:pop .16s}
+.modal h3{margin:0 0 6px;font-size:14px;display:flex;gap:8px;align-items:center}
+.modal h3 svg{color:var(--mod)}
+.modal p{margin:0 0 12px;color:var(--text2);font-size:12.5px;line-height:1.6}
+.modal .files{background:var(--hover);border-radius:8px;padding:6px 10px;font-family:var(--mono);font-size:11.5px;line-height:20px;margin-bottom:12px;color:var(--text2)}
+.opt{display:flex;gap:10px;padding:9px 10px;border-radius:9px;border:1px solid var(--line2);margin-bottom:8px;align-items:flex-start}
+.opt.on{border-color:var(--accent);background:var(--sel)}
+.opt .rd{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line2);flex:none;margin-top:2px;background:var(--card)}
+.opt.on .rd{border:4px solid var(--accent)}
+.opt b{font-weight:600;font-size:12.5px}
+.opt small{display:block;color:var(--text3);font-size:11.5px;margin-top:2px;line-height:1.5}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.modal .acts .tb{height:30px;padding:0 14px}
+.toast{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:#2a2826;color:#fff;border-radius:10px;padding:9px 14px;font-size:12.5px;display:flex;gap:10px;align-items:center;z-index:35;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.toast svg{width:14px;height:14px;color:#6fd18f}
+.toast button{color:#8fb0ff}
+
+/* notes */
+.notes{position:absolute;right:28px;top:60px;width:380px;max-height:calc(100% - 100px);overflow:auto;background:var(--menu);border-radius:12px;padding:16px 18px;z-index:60;box-shadow:0 0 0 .5px rgba(0,0,0,.2),0 20px 60px rgba(0,0,0,.25);font-size:12.5px;line-height:1.65;display:none}
+.notes.on{display:block}
+.notes h4{margin:12px 0 4px;font-size:12.5px}
+.notes ul{margin:0;padding-left:18px;color:var(--text2)}
+</style>
+</head>
+<body>
+<div class="scenes" id="scenes">
+  <b>项目 · Git</b>
+  <button data-scene="changes">变更 · 完整文件</button>
+  <button data-scene="changes-only">变更 · 仅看变更</button>
+  <button data-scene="tree">变更 · 按目录</button>
+  <button data-scene="branch">分支切换</button>
+  <button data-scene="dirty">切换 · 有未提交变更</button>
+  <button data-scene="switched">切换完成</button>
+  <button data-scene="deleted">已删除文件</button>
+  <button data-scene="image">图片变更</button>
+  <button data-scene="files">文件 · 状态标记</button>
+  <button data-scene="clean">工作区干净</button>
+  <button data-scene="nogit">非 Git 项目</button>
+  <span class="sp"></span>
+  <button id="darkBtn">深色</button>
+  <button id="notesBtn" style="background:var(--text);color:var(--win)">设计说明</button>
+</div>
+<div class="window" id="win"></div>
+<div class="notes" id="notes">
+  <b>项目 Git：分支与变更</b>
+  <h4>入口</h4>
+  <ul>
+    <li>目录大纲顶部分段：<b>文件 | 变更 N</b>，⌥⌘1 / ⌥⌘2 切换；非 Git 项目不显示分段</li>
+    <li>大纲底栏左侧为分支胶囊 <code>⎇ 分支 ↑2 ↓1</code>，点击弹出分支列表</li>
+  </ul>
+  <h4>变更列表</h4>
+  <ul>
+    <li>对比 工作区 ↔ HEAD（暂存与未暂存合并展示）</li>
+    <li>行：状态字母 M/A/D/R/U · 文件名 · 所在目录 · +/− 行数</li>
+    <li>列表 / 按目录两种排布；筛选框复用</li>
+  </ul>
+  <h4>差异视图（右侧正文）</h4>
+  <ul>
+    <li>默认「完整文件」：整篇代码，新增绿底、删除红底，行内改动词加深</li>
+    <li>「仅看变更」：未改动区域折叠为可展开条（保留 3 行上下文）</li>
+    <li>上一处 / 下一处变更：⌥↑ / ⌥↓；右侧概览条标出变更位置</li>
+    <li>✎ 编辑跳到普通编辑器，保存后差异自动刷新</li>
+  </ul>
+  <h4>切换分支</h4>
+  <ul>
+    <li>工作区干净 → 直接切换，提示条「已切换到 X」</li>
+    <li>有未提交变更 → 对话框：带着变更切换 / 储藏后切换 / 取消</li>
+    <li>King 中有未完成的编辑草稿 → 先要求完成或放弃</li>
+  </ul>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P={
+ branch:'M5 3v12M5 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 7c0 5-6 4-12 8',
+ check:'M4 10.5l4 4 8-9',chev:'M7 4l6 6-6 6',down:'M5 8l5 5 5-5',up:'M5 12l5-5 5 5',
+ search:'M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5L17 17',
+ refresh:'M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4',sidebar:'M3 4h14v12H3zM8 4v12',
+ scope:'M10 16a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM10 1v4M10 15v4M1 10h4M15 10h4',
+ collapse:'M6 4l4 4 4-4M6 16l4-4 4 4',list:'M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01',
+ treeI:'M4 4h5M7 4v11h3M7 9h3M13 9h4M13 15h4',folder:'M2.5 5.5h5l2 2h8v8h-15z',
+ lock:'M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3',file:'M5 2.5h6l4 4v11H5zM11 2.5v4h4',
+ code:'M7 6l-4 4 4 4M13 6l4 4-4 4',edit:'M13 3l4 4-9 9H4v-4z',copy:'M7 7h10v10H7zM13 7V3H3v10h4',
+ open:'M11 3h6v6M17 3l-8 8M15 12v5H3V5h5',back:'M12 4l-6 6 6 6',fwd:'M8 4l6 6-6 6',
+ x:'M5 5l10 10M15 5L5 15',warn:'M10 3l8 14H2zM10 8v4M10 14.5v.01',plus:'M10 4v12M4 10h12',
+ box:'M3 6l7-3 7 3v8l-7 3-7-3zM3 6l7 3 7-3M10 9v8',clock:'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 6v4l3 2',
+ trash:'M4 6h12M8 6V4h4v2M5 6l1 11h8l1-11',gear:'M10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',moon:'M16 12A7 7 0 0 1 8 4a7 7 0 1 0 8 8z',
+ cloud:'M6 15h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A3 3 0 0 0 6 15zM10 9v5M8 12l2 2 2-2',img:'M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4',
+ json:'M7 4c-2 0-2 1-2 3s-1 3-2 3c1 0 2 1 2 3s0 3 2 3M13 4c2 0 2 1 2 3s1 3 2 3c-1 0-2 1-2 3s0 3-2 3',
+ pin:'M10 2v4M6 6h8l-1 5H7zM10 11v7'};
+const I=(n,cls='')=>`<svg class="i ${cls}" viewBox="0 0 20 20"><path d="${P[n]}"/></svg>`;
+
+/* ---------- data ---------- */
+const CHANGES=[
+ {p:'src/components/Card.js',st:'M',a:14,d:6},
+ {p:'src/components/Button.js',st:'M',a:3,d:3},
+ {p:'src/pages/login.js',st:'U',a:42,d:0},
+ {p:'src/styles/theme.css',st:'R',a:1,d:1,from:'src/styles/base.css'},
+ {p:'docs/设计规范.md',st:'M',a:7,d:2},
+ {p:'docs/api.json',st:'M',a:2,d:1},
+ {p:'public/logo-old.svg',st:'D',a:0,d:23},
+ {p:'public/hero.png',st:'M',bin:true},
+ {p:'package.json',st:'M',a:2,d:1},
+];
+const BR={
+ local:[
+  {n:'feature/login-sso',cur:true,ahead:2,behind:1,c:'feat: SSO 登录页骨架',t:'2 小时前'},
+  {n:'main',ahead:0,behind:0,c:'Merge branch release/7.2',t:'昨天'},
+  {n:'fix/card-shadow',ahead:1,behind:6,c:'fix: 卡片阴影在深色下过重',t:'3 天前'},
+  {n:'release/7.2',c:'chore: bump 7.2.4',t:'上周'},
+  {n:'spike/canvas-perf',ahead:4,behind:31,c:'wip: 画板虚拟化试验',t:'11 月 28 日'}],
+ remote:[
+  {n:'origin/feature/share-board',c:'feat: 画板分享链接',t:'5 小时前'},
+  {n:'origin/release/7.3',c:'chore: 7.3 分支',t:'2 天前'},
+  {n:'origin/hotfix/7.2.5',c:'fix: 登录态续期',t:'4 天前'}]
+};
+const TREE=[
+ ['xy-web',0,'F',1],['docs',1,'F',1],['api.json',2,'json',0,'M'],['会议流程.md',2,'file'],['设计规范.md',2,'file',0,'M'],
+ ['public',1,'F',1],['hero.png',2,'img',0,'M'],['favicon.ico',2,'img'],
+ ['src',1,'F',1],['components',2,'F',1],['Button.js',3,'code',0,'M'],['Card.js',3,'code',0,'M'],
+ ['pages',2,'F',1],['index.html',3,'code'],['login.js',3,'code',0,'U'],['styles',2,'F',0],
+ ['CHANGELOG.txt',1,'file'],['package.json',1,'json',0,'M'],['README.md',1,'file']];
+
+/* Card.js unified, whole file: [' '|'+'|'-', text] */
+const CARD=[
+[' ',"import { h } from 'preact';"],
+[' ',"import { useMemo } from 'preact/hooks';"],
+['-',"import { shadow } from '../styles/base.css';"],
+['+',"import { shadow, radius } from '../styles/theme.css';"],
+['+',"import { useTheme } from '../hooks/useTheme';"],
+[' ',""],
+[' ',"/**"],
+[' '," * 卡片：文件或文件夹的可视化单元。"],
+[' '," * 同一个文件在画廊、搜索结果、快速预览和画板里看起来一致。"],
+[' '," */"],
+[' ',"export function Card({ item, selected, onOpen }) {"],
+['-',"  const style = { boxShadow: shadow(1), borderRadius: 12 };"],
+['+',"  const theme = useTheme();"],
+['+',"  const style = useMemo(() => ({"],
+['+',"    boxShadow: shadow(theme.dark ? 2 : 1),"],
+['+',"    borderRadius: radius.card,"],
+['+',"  }), [theme.dark]);"],
+[' ',"  const label = item.title || item.name;"],
+[' ',""],
+[' ',"  return ("],
+[' ',"    <div"],
+[' ',"      class={selected ? 'card selected' : 'card'}"],
+[' ',"      style={style}"],
+[' ',"      onDblClick={() => onOpen(item)}"],
+[' ',"    >"],
+[' ',"      <Thumb item={item} />"],
+[' ',"      <div class=\"card-title\">{label}</div>"],
+['-',"      <div class=\"card-meta\">{item.size}</div>"],
+['+',"      <div class=\"card-meta\">{formatSize(item.size)} · {item.kind}</div>"],
+[' ',"    </div>"],
+[' ',"  );"],
+[' ',"}"],
+[' ',""],
+[' ',"function Thumb({ item }) {"],
+[' ',"  if (item.kind === 'image') {"],
+[' ',"    return <img class=\"thumb\" src={item.url} loading=\"lazy\" />;"],
+[' ',"  }"],
+[' ',"  if (item.kind === 'folder') {"],
+[' ',"    return <FolderStack count={item.count} />;"],
+[' ',"  }"],
+[' ',"  return <DocThumb text={item.excerpt} />;"],
+[' ',"}"],
+[' ',""],
+[' ',"function FolderStack({ count }) {"],
+[' ',"  const layers = Math.min(count, 3);"],
+[' ',"  return ("],
+[' ',"    <div class=\"stack\">"],
+[' ',"      {Array.from({ length: layers }, (_, i) => ("],
+[' ',"        <span key={i} style={{ '--i': i }} />"],
+[' ',"      ))}"],
+[' ',"    </div>"],
+[' ',"  );"],
+[' ',"}"],
+[' ',""],
+['-',"function DocThumb({ text }) {"],
+['-',"  return <p class=\"excerpt\">{text}</p>;"],
+['+',"function DocThumb({ text = '' }) {"],
+['+',"  const lines = text.split('\\n').slice(0, 6);"],
+['+',"  return <p class=\"excerpt\">{lines.join('\\n')}</p>;"],
+[' ',"}"],
+[' ',""],
+['+',"function formatSize(bytes) {"],
+['+',"  if (bytes < 1024) return `${bytes} B`;"],
+['+',"  return `${(bytes / 1024).toFixed(1)} KB`;"],
+['+',"}"],
+];
+const SVG_DEL=[
+"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">",
+"  <defs>","    <linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">",
+"      <stop offset=\"0\" stop-color=\"#3c6ff0\" />","      <stop offset=\"1\" stop-color=\"#7a3fb8\" />",
+"    </linearGradient>","  </defs>","  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"url(#g)\" />",
+"  <path d=\"M18 44V20h6l8 12 8-12h6v24h-6V30l-8 11-8-11v14z\"","        fill=\"#fff\" />",
+"  <!-- 旧版字标，v7 起改用 King -->","  <text x=\"32\" y=\"58\" font-size=\"6\"","        text-anchor=\"middle\" fill=\"#fff\">",
+"    FileOne","  </text>","</svg>"].map(s=>['-',s]);
+
+/* ---------- state ---------- */
+const S={scene:'changes',mode:'changes',view:'full',layout:'list',sel:'src/components/Card.js',pop:false,modal:null,toast:null,git:true,clean:false,branch:'feature/login-sso',dark:false,hunk:1};
+
+/* ---------- render ---------- */
+function hl(code){
+  let s=esc(code);
+  if(/^\s*(\/\*\*|\*|\/\/)/.test(code)||/^\s*&lt;!--/.test(s))return `<span class="cm">${s}</span>`;
+  s=s.replace(/(&#39;|'|`)[^'`]*?\1|&quot;[^&]*?&quot;|'[^']*'|`[^`]*`/g,m=>`<span class="s">${m}</span>`);
+  s=s.replace(/\b(import|from|export|function|const|return|if|let|true|false)\b(?![^<]*<\/span>)/g,'<span class="k">$1</span>');
+  s=s.replace(/\b(\d+(?:\.\d+)?)\b(?![^<]*<\/span>)/g,'<span class="n">$1</span>');
+  return s;
+}
+function wordDiff(a,b){ // highlight differing middle
+  let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;
+  let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;
+  return [[a.slice(0,i),a.slice(i,a.length-j),a.slice(a.length-j)],[b.slice(0,i),b.slice(i,b.length-j),b.slice(b.length-j)]];
+}
+function lineHTML(parts){return parts?esc(parts[0])+(parts[1]?`<span class="w">${esc(parts[1])}</span>`:'')+esc(parts[2]):null}
+function renderDiff(lines){
+  // number + pair adjacent single -/+ for word highlight
+  let o=0,n=0;const rows=lines.map(([t,s])=>{if(t!=='+')o++;if(t!=='-')n++;return{t,s,o:t==='+'?'':o,n:t==='-'?'':n}});
+  for(let i=0;i<rows.length-1;i++){if(rows[i].t==='-'&&rows[i+1].t==='+'&&(i===0||rows[i-1].t!=='-')&&(rows[i+2]||{}).t!=='+'){const[w1,w2]=wordDiff(rows[i].s,rows[i+1].s);if(w1[0].length>4||w1[2].length>4){rows[i].w=w1;rows[i+1].w=w2}}}
+  // hunks
+  const ch=rows.map(r=>r.t!==' ');let hunkStarts=[];rows.forEach((r,i)=>{if(ch[i]&&(i===0||!ch[i-1]))hunkStarts.push(i)});
+  const keep=rows.map((r,i)=>{if(S.view==='full')return true;for(let k=-3;k<=3;k++)if(ch[i+k])return true;return false});
+  let out='',i=0;
+  while(i<rows.length){
+    if(!keep[i]){let j=i;while(j<rows.length&&!keep[j])j++;out+=`<div class="fold">${I('collapse')}展开 ${j-i} 行未变更<span class="h">@@ ${rows[i].n}–${rows[j-1].n} @@</span></div>`;i=j;continue}
+    const r=rows[i];const hi=hunkStarts.indexOf(i);
+    const cur=S.hunk>0&&hunkStarts[S.hunk-1]!==undefined&&i>=hunkStarts[S.hunk-1]&&ch[i]&&rows.slice(hunkStarts[S.hunk-1],i+1).every(x=>x.t!==' ');
+    out+=`<div class="dl ${r.t==='+'?'add':r.t==='-'?'del':''}${cur?' cur':''}"><span class="g">${r.o}</span><span class="g">${r.n}</span><span class="m">${r.t===' '?'':r.t==='+'?'+':'−'}</span><span class="c">${r.w?lineHTML(r.w):hl(r.s)}</span></div>`;
+    i++;
+  }
+  const marks=rows.map((r,i)=>r.t===' '?'':`<i class="${r.t==='+'?'a':'d'}" style="top:${i/rows.length*100}%;height:${100/rows.length}%"></i>`).join('');
+  return {html:out,marks,hunks:hunkStarts.length};
+}
+function fileIco(p){return /\.(js|css|html)$/.test(p)?'code':/\.json$/.test(p)?'json':/\.(png|svg|ico)$/.test(p)?'img':'file'}
+function chRow(c,depth){
+  const name=c.p.split('/').pop(),dir=c.p.split('/').slice(0,-1).join('/');
+  const nums=c.bin?`<span class="num"><span style="color:var(--text3)">二进制</span></span>`:`<span class="num">${c.a?`<span class="a">+${c.a}</span>`:''}${c.d?`<span class="d">−${c.d}</span>`:''}</span>`;
+  return `<div class="pr st-${c.st} ${S.sel===c.p?'act':''}" data-sel="${esc(c.p)}" style="padding-left:${depth===undefined?6:6+depth*16}px" title="${c.from?esc(c.from)+' → ':''}${esc(c.p)}">
+   <span class="st ${c.st}">${c.st}</span><span class="fi">${I(fileIco(c.p))}</span><span class="nm">${esc(name)}</span>
+   ${depth===undefined?`<span class="dir">${esc(dir)}</span>`:''}${nums}</div>`;
+}
+function changesPanel(){
+  const list=S.clean?[]:CHANGES;
+  if(!list.length)return `<div class="empty"><div class="big">${I('check')}</div><b>工作区很干净</b>当前分支没有未提交的变更<br>最近提交 <span style="font-family:var(--mono)">a1c93e2</span> · 2 小时前</div>`;
+  const A=list.reduce((s,c)=>s+(c.a||0),0),D=list.reduce((s,c)=>s+(c.d||0),0);
+  let rows='';
+  if(S.layout==='list')rows=list.map(c=>chRow(c)).join('');
+  else{
+    const groups={};list.forEach(c=>{const d=c.p.includes('/')?c.p.split('/').slice(0,-1).join('/'):'';(groups[d]=groups[d]||[]).push(c)});
+    rows=Object.keys(groups).sort().map(d=>`<div class="pr" style="padding-left:6px"><span class="chev open">${I('chev')}</span><span class="fd"></span><span class="nm">${d||'xy-web'}</span><span class="sz">${groups[d].length}</span></div>`+groups[d].map(c=>chRow(c,1)).join('')).join('');
+  }
+  return `<div class="sum"><span>${list.length} 个文件变更</span><span class="a">+${A}</span><span class="d">−${D}</span><span class="sp"></span><span>对比 HEAD</span></div><div class="pv-rows">${rows}</div>`;
+}
+function filesPanel(){
+  return `<div class="pv-rows">${TREE.map(([n,d,t,open,st])=>{const isF=t==='F';const sel=n==='Card.js';
+    return `<div class="pr ${st?'st-'+st:''} ${sel?'act':''}" style="padding-left:${4+d*16}px"><span class="chev ${isF?(open?'open':''):'none'}">${I('chev')}</span>${isF?'<span class="fd"></span>':`<span class="fi">${I(t)}</span>`}<span class="nm" style="${d===0?'font-weight:600':''}">${n}</span>${st?`<span class="st ${st}" style="margin-left:auto">${st}</span>`:isF&&['docs','src','public','components','pages'].includes(n)?'<span class="dot-mod" title="包含变更"></span>':''}</div>`}).join('')}</div>`;
+}
+function branchChip(){
+  if(!S.git)return '';
+  const b=BR.local.find(x=>x.n===S.branch)||{ahead:0,behind:0};
+  return `<button class="branch ${S.pop?'on':''}" data-act="pop" title="${esc(S.branch)} · 点击切换分支">${I('branch')}<span class="bn">${esc(S.branch)}</span>${I('down','caret')}</button>
+   ${b.ahead||b.behind?`<span class="sync" title="领先远程 ${b.ahead} 个提交，落后 ${b.behind} 个">${b.ahead?`↑${b.ahead}`:''}${b.behind?` ↓${b.behind}`:''}</span>`:''}`;
+}
+function popover(){
+  const b=x=>`<div class="br ${x.cur?'cur':''} ${x.n==='main'&&S.scene==='branch'?'kb':''}" data-br="${esc(x.n)}"><span class="ck">${x.cur?I('check'):''}</span>
+    <div class="tx"><div class="n1">${esc(x.n)}</div><div class="n2">${esc(x.c)} · ${x.t}</div></div>
+    ${x.n.startsWith('origin/')?'<span class="remote">远程</span>':`<span class="ab">${x.ahead?`↑${x.ahead}`:''}${x.behind?`↓${x.behind}`:''}</span>`}</div>`;
+  return `<div class="pop"><div class="pop-search">${I('search')}<input placeholder="切换到分支…（输入以筛选）"><kbd>esc</kbd></div>
+   <div class="pop-list">
+    <div class="pop-sec"><span>本地分支</span>${BR.local.length}</div>${BR.local.map(b).join('')}
+    <div class="pop-sec"><span>远程分支</span>${BR.remote.length}</div>${BR.remote.map(b).join('')}
+   </div>
+   <div class="pop-foot">${I('clock')}<span>获取于 8 分钟前</span><span class="sp"></span><button class="tb">${I('cloud')}获取远程</button></div></div>`;
+}
+function filesCount(){return S.git?'':`<span>13 个文件</span><span>·</span><span>同步于 刚刚</span>`}
+function outline(){
+  const tools=S.mode==='files'
+   ?`<button class="tb" title="聚焦当前文件 ⌥⌘L">${I('scope')}</button><button class="tb" title="全部折叠">${I('collapse')}</button>`
+   :`<button class="tb ${S.layout==='list'?'on':''}" data-act="layout-list" title="列表">${I('list')}</button><button class="tb ${S.layout==='tree'?'on':''}" data-act="layout-tree" title="按目录">${I('treeI')}</button>`;
+  const n=S.clean?0:CHANGES.length;
+  return `<div class="pv-tree">
+   <div class="pv-tools">${S.git?`<div class="mode"><button class="${S.mode==='files'?'on':''}" data-act="m-files">文件</button><button class="${S.mode==='changes'?'on':''}" data-act="m-changes">变更${n?`<span class="n">${n}</span>`:''}</button></div>`:`<span style="font-size:11px;font-weight:600;color:var(--text3);padding-left:4px">目录大纲</span>`}
+    <span class="sp"></span>${tools}<button class="tb" title="刷新">${I('refresh')}</button><span class="tb-sep" style="margin:0 3px"></span><button class="tb" title="收起目录大纲 ⌥⌘0">${I('sidebar')}</button></div>
+   <div class="filter">${I('search')}<span>${S.mode==='changes'?'筛选变更文件':'筛选文件名'}</span></div>
+   ${S.mode==='changes'&&S.git?changesPanel():filesPanel()}
+   <div class="pv-foot">${branchChip()}${S.git?'':filesCount()}<span class="sp"></span>${S.git?`<span title="同步于 刚刚">13 个文件</span><span class="lock" title="目录只读：文件内容可编辑，目录结构只读">${I('lock')}</span>`:`<span class="lock">${I('lock')}目录只读</span>`}</div>
+   ${S.pop?popover():''}
+  </div>`;
+}
+function preview(){
+  const c=CHANGES.find(x=>x.p===S.sel);
+  if(S.mode==='files'||!S.git||S.clean||!c){
+    return `<div class="prev"><div class="dscroll" style="padding:40px 56px;white-space:pre;font-family:var(--mono);font-size:12.5px;line-height:21px;color:var(--text2);background:var(--codebg)">${CARD.filter(x=>x[0]!=='-').map(x=>hl(x[1])).join('\n')}</div></div>`;
+  }
+  const name=c.p.split('/').pop(),dir=c.p.split('/').slice(0,-1).join('/');
+  const stName={M:'已修改',A:'新增',U:'未跟踪',D:'已删除',R:'已重命名'}[c.st];
+  let body,hunks=0;
+  if(c.bin){
+    body=`<div class="bin"><figure><div class="im" style="background:linear-gradient(135deg,#e9eefc,#c9d6fb)"></div>HEAD · 1600×900 · 184 KB</figure>${I('fwd')}<figure><div class="im" style="background:linear-gradient(135deg,#fde8d6,#f6b98f)"></div>工作区 · 1600×900 · 201 KB</figure></div>`;
+  }else{
+    const lines=c.st==='D'?SVG_DEL:CARD;const r=renderDiff(lines);hunks=r.hunks;
+    body=`<div class="dwrap"><div class="dscroll">${r.html}</div><div class="ovw">${r.marks}<div class="vp"></div></div></div>`;
+  }
+  const banner=c.st==='D'?`<div class="banner D">${I('trash')}此文件已在工作区删除，以下为 HEAD 中的内容</div>`:c.st==='R'?`<div class="banner R">${I('fwd')}由 ${esc(c.from)} 重命名</div>`:'';
+  return `<div class="prev">
+   <div class="dbar"><span class="path">${dir?esc(dir)+' / ':''}<b>${esc(name)}</b></span><span class="stt ${c.st}">${stName}</span>
+    ${c.bin?'':`<span class="nums">${c.a?`<span class="a">+${c.a}</span>`:''}${c.d?`<span class="d">−${c.d}</span>`:''}</span>`}
+    <span class="vs">对比 HEAD · a1c93e2</span><span class="sp"></span>
+    ${c.bin||c.st==='D'?'':`<div class="seg"><button class="${S.view==='full'?'on':''}" data-act="v-full">完整文件</button><button class="${S.view==='only'?'on':''}" data-act="v-only">仅看变更</button></div>`}
+    ${hunks?`<div class="stepper"><button class="tb" title="上一处变更 ⌥↑">${I('up')}</button><span>${S.hunk}/${hunks}</span><button class="tb" title="下一处变更 ⌥↓">${I('down')}</button></div>`:''}
+   </div>${banner}${body}</div>`;
+}
+function toolbar(){
+  const c=CHANGES.find(x=>x.p===S.sel);
+  const diff=S.mode==='changes'&&S.git&&!S.clean&&c;
+  const name=diff?c.p.split('/').pop():'Card.js';
+  return `<div class="toolbar"><div class="lights"><i></i><i></i><i></i></div>
+   <button class="tb">${I('sidebar')}</button><button class="tb">${I('back')}</button><button class="tb" disabled>${I('fwd')}</button>
+   <div class="crumbs"><span class="crumb">项目</span><span class="sep">/</span><span class="crumb"><span class="dot"></span>xy-web</span><span class="sep">/</span>
+    ${diff?'<span class="crumb">变更</span><span class="sep">/</span>':'<span class="crumb">src</span><span class="sep">/</span><span class="crumb">components</span><span class="sep">/</span>'}
+    <span class="crumb cur">${I(fileIco(name))}${esc(name)}</span>${diff?'<span class="tag diff">差异</span>':''}</div>
+   ${diff&&c.st!=='D'?`<button class="tb" title="编辑 ⌘E">${I('edit')}</button><button class="tb soft" title="在预览中打开 ⌘↓">${I('open')}打开文件</button>`:diff?`<button class="tb soft">${I('copy')}复制 HEAD 内容</button>`:`<button class="tb" title="编辑 ⌘E">${I('edit')}</button><button class="tb soft">复制到文库</button>`}
+   <span class="tb-sep"></span><button class="tb">${I('copy')}</button></div>`;
+}
+function sidebar(){
+  return `<div class="sidebar"><div class="sb-scroll">
+   <div class="sb-search">${I('search')}<span>快速打开</span><kbd>⌘K</kbd></div>
+   <div class="sb-row"><span class="ico">${I('clock')}</span><span class="nm">最近</span></div>
+   <div class="sb-row"><span class="ico">${I('pin')}</span><span class="nm">置顶</span><span class="cnt">5</span></div>
+   <div class="sb-sec">文库</div>
+   ${[['产品设计','#4a7fe0',3],['读书笔记','#3ea567',2],['随笔','#e0637a',2],['收件箱','#7d8590',0]].map(([n,c,k])=>`<div class="sb-row"><span class="fold-ico" style="--c:${c}"></span><span class="nm">${n}</span><span class="cnt">${k}</span></div>`).join('')}
+   <div class="sb-sec">项目</div>
+   <div class="sb-row act"><span class="proj-ico" style="--c:#3c6ff0">${I('box')}</span><span class="nm">xy-web</span><span class="cnt">13</span></div>
+   <div class="sb-row"><span class="proj-ico" style="--c:#e0637a">${I('box')}</span><span class="nm">brand-assets</span><span class="cnt">5</span></div>
+  </div><div class="sb-foot"><button class="tb">${I('trash')}</button><span class="sp"></span><button class="tb">${I('moon')}</button><button class="tb">${I('gear')}</button></div></div>`;
+}
+function modal(){
+  if(S.modal!=='dirty')return '';
+  return `<div class="scrim"><div class="modal">
+   <h3>${I('warn')}切换到「main」？</h3>
+   <p>工作区有 <b>9</b> 个未提交的变更。切换分支会影响整个仓库 <span style="font-family:var(--mono)">~/work/xy-web</span>。</p>
+   <div class="files">M src/components/Card.js<br>M src/components/Button.js<br>U src/pages/login.js<br><span style="color:var(--text3)">… 以及另外 6 个文件</span></div>
+   <div class="opt on"><span class="rd"></span><div><b>带着变更切换</b><small>变更保留在工作区，随你来到新分支。若与目标分支冲突，Git 会拒绝切换，不会改动任何文件。</small></div></div>
+   <div class="opt"><span class="rd"></span><div><b>储藏变更后切换</b><small>先执行 git stash（含未跟踪文件），切换后工作区干净。之后可在原分支用「恢复储藏」取回。</small></div></div>
+   <div class="acts"><button class="tb soft">取消</button><button class="tb primary">切换</button></div>
+  </div></div>`;
+}
+function toast(){return S.toast?`<div class="toast">${I('check')}${S.toast}</div>`:''}
+function render(){
+  document.body.classList.toggle('dark',S.dark);
+  $('#win').innerHTML=toolbar()+`<div class="body">${sidebar()}<div class="main"><div class="pv">${outline()}${preview()}</div>${toast()}</div>${modal()}</div>`;
+}
+
+/* ---------- scenes ---------- */
+const SCENES={
+ changes:{},
+ 'changes-only':{view:'only',hunk:2},
+ tree:{layout:'tree'},
+ branch:{pop:true},
+ dirty:{modal:'dirty'},
+ switched:{branch:'main',toast:'已切换到 main · 带着 9 个变更',hunk:1},
+ deleted:{sel:'public/logo-old.svg',hunk:1},
+ image:{sel:'public/hero.png',hunk:0},
+ files:{mode:'files'},
+ clean:{clean:true},
+ nogit:{git:false,mode:'files'},
+};
+function scene(name){
+  Object.assign(S,{scene:name,mode:'changes',view:'full',layout:'list',sel:'src/components/Card.js',pop:false,modal:null,toast:null,git:true,clean:false,branch:'feature/login-sso',hunk:1},SCENES[name]||{});
+  render();
+}
+document.addEventListener('click',e=>{
+  const sc=e.target.closest('[data-scene]');if(sc){scene(sc.dataset.scene);return}
+  const a=e.target.closest('[data-act]');
+  if(a){const k=a.dataset.act;
+    if(k==='pop')S.pop=!S.pop;
+    if(k==='m-files')S.mode='files';if(k==='m-changes')S.mode='changes';
+    if(k==='layout-list')S.layout='list';if(k==='layout-tree')S.layout='tree';
+    if(k==='v-full')S.view='full';if(k==='v-only')S.view='only';
+    render();return}
+  const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;S.hunk=1;render();return}
+  const br=e.target.closest('[data-br]');if(br){S.pop=false;if(br.dataset.br!==S.branch)S.modal='dirty';render();return}
+  if(e.target.closest('.modal .tb')){S.modal=null;if(e.target.closest('.primary')){S.branch='main';S.toast='已切换到 main · 带着 9 个变更';setTimeout(()=>{S.toast=null;render()},2600)}render();return}
+  if(S.pop&&!e.target.closest('.pop')){S.pop=false;render()}
+});
+$('#darkBtn').onclick=()=>{S.dark=!S.dark;render()};
+$('#notesBtn').onclick=()=>$('#notes').classList.toggle('on');
+const q=new URLSearchParams(location.search);
+if(q.get('shot'))document.body.classList.add('shot');
+S.dark=q.get('dark')==='1';
+scene(q.get('shot')||'changes');
+</script>
+</body>
+</html>

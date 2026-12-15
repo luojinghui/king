@@ -17,10 +17,22 @@ let package = Package(
             path: "Sources/FileOneCore",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .target(
+            name: "KingServices",
+            dependencies: ["FileOneCore"],
+            path: "Sources/KingServices",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .executableTarget(
             name: "FileOne",
-            dependencies: ["FileOneCore"],
+            dependencies: ["FileOneCore", "KingServices"],
             path: "Sources/FileOne",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .testTarget(
+            name: "KingServicesTests",
+            dependencies: ["KingServices"],
+            path: "Tests/KingServicesTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(

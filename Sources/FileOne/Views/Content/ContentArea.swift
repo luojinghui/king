@@ -2,11 +2,11 @@ import SwiftUI
 import AppKit
 import FileOneCore
 
-/// Chooses the viewer or editor for the active tab.
+/// Chooses the viewer or editor for the active document.
 struct DocumentContentView: View {
     @Bindable var session: DocumentSession
-    /// Full-screen reading always shows the preview, using the draft snapshot when there is one.
-    var reading = false
+    /// Window focus mode: Markdown gets extra top room for the floating buttons.
+    var focus = false
 
     var body: some View {
         Group {
@@ -17,56 +17,55 @@ struct DocumentContentView: View {
                     Button("Open in Default App") { FileService.openWithDefaultApp(session.url) }
                 }
             } else if session.kind == .markdown {
-                // The preview keeps the same identity in both modes; the editor loads on top of it
-                // invisibly and fades in once rendered, so entering edit mode never shows a blank page.
-                let editorShown = session.isEditing && session.editorReady
-                ZStack {
-                    viewer
-                        .opacity(editorShown ? 0 : 1)
-                        .allowsHitTesting(!session.isEditing)
-                    if session.isEditing {
-                        MarkdownEditorView(session: session, zoom: session.zoom, centered: reading,
-                                           jumpLine: session.editorJumpLine)
-                            .opacity(editorShown ? 1 : 0)
-                    }
-                }
-                .animation(.easeOut(duration: 0.15), value: editorShown)
-            } else if session.isEditing && session.kind != .html && !reading {
-                CodeTextView(session: session, text: "", editable: true, language: session.kind.language,
-                             lineNumbers: session.kind != .text, wraps: true, zoom: session.zoom,
-                             jumpLine: session.editorJumpLine)
-                    .id("edit-\(session.id)-\(session.contentVersion)")
+                // md-editor.js reads and edits in one view (mode.set switches).
+                webEditor(.markdown)
+            } else if usesCodeEditor {
+                // code-editor.js: code/json/txt viewing + editing; HTML while editing (split preview).
+                webEditor(.code)
             } else {
                 viewer
             }
         }
     }
 
+    private var usesCodeEditor: Bool {
+        guard session.decoded != nil else { return false }
+        switch session.kind {
+        case .json, .code, .text: return true
+        case .html: return session.isEditing && session.htmlSourceMode
+        default: return false
+        }
+    }
+
+    private func webEditor(_ surface: WebSurfaceKind) -> some View {
+        KingDocumentWebView(session: session, surface: surface, zoom: session.zoom, centered: focus,
+                            editing: session.isEditing, version: session.contentVersion,
+                            pendingLocation: session.pendingLocation, jumpLine: session.editorJumpLine,
+                            readingWidth: AppSettings.shared.readingWidth)
+            .id("\(surface.rawValue)-\(session.id)")
+    }
+
     @ViewBuilder private var viewer: some View {
         switch session.kind {
         case .markdown:
-            let source = reading && session.draft != nil
-                ? MarkdownRenderer.render(session.draft!).html
-                : (session.renderedMarkdown ?? "")
-            WebContentView(session: session, source: source, isMarkdown: true, zoom: session.zoom,
-                           version: session.contentVersion, pendingLocation: session.pendingLocation,
-                           centered: reading)
+            WebContentView(session: session, source: session.renderedMarkdown ?? "", isMarkdown: true,
+                           zoom: session.zoom, version: session.contentVersion,
+                           pendingLocation: session.pendingLocation, centered: focus)
         case .html:
-            WebContentView(session: session, source: session.previewText(useDraft: reading),
+            // Visual editing renders the draft (it may carry edits made in the source editor).
+            WebContentView(session: session, source: session.isEditing ? (session.draft ?? session.text) : session.text,
                            isMarkdown: false, zoom: session.zoom, version: session.contentVersion,
                            pendingLocation: session.pendingLocation, editing: session.isEditing)
         case .json:
-            let source = reading ? session.previewText(useDraft: true) : session.text
-            let pretty = reading ? (try? JSONFormatter.format(source).get()) : session.jsonDisplay
-            CodeTextView(session: session, text: pretty ?? source, editable: false, language: .json,
+            CodeTextView(session: session, text: session.jsonDisplay ?? session.text, editable: false, language: .json,
                          lineNumbers: true, wraps: true, zoom: session.zoom, jumpLine: nil)
                 .id("view-\(session.id)")
         case .code(let lang):
-            CodeTextView(session: session, text: session.previewText(useDraft: reading), editable: false,
+            CodeTextView(session: session, text: session.text, editable: false,
                          language: lang, lineNumbers: true, wraps: true, zoom: session.zoom, jumpLine: nil)
                 .id("view-\(session.id)")
         case .text:
-            CodeTextView(session: session, text: session.previewText(useDraft: reading), editable: false,
+            CodeTextView(session: session, text: session.text, editable: false,
                          language: nil, lineNumbers: false, wraps: true, zoom: session.zoom, jumpLine: nil)
                 .id("view-\(session.id)")
         case .image:
@@ -91,7 +90,7 @@ struct MessageView<Actions: View>: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 34, weight: .light)).foregroundStyle(.secondary)
+            Image(systemName: symbol).font(.ui(size: 34, weight: .light)).foregroundStyle(.secondary)
             Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
             HStack { actions }.padding(.top, 4)
@@ -112,7 +111,12 @@ struct DocumentBanners: View {
                 Banner(symbol: "exclamationmark.triangle.fill", tint: .orange,
                        text: "“\(session.displayName)” was moved or deleted. Your open content is kept.") {
                     Button("Save As…") { workspace.saveAs(session) }
-                    Button("Close Tab") { workspace.close(session, force: !session.isDirty) }
+                    Button("关闭") {
+                        if !session.isDirty || Dialogs.confirm("放弃“\(session.displayName)”的修改并关闭？",
+                                                               info: "文件已不在磁盘上，修改将会丢失。", ok: "关闭") {
+                            workspace.leaveDocument(session)
+                        }
+                    }
                 }
             } else if session.conflict == .changedOnDisk {
                 Banner(symbol: "arrow.triangle.2.circlepath", tint: .orange,
@@ -176,7 +180,7 @@ struct ZoomPill: View {
             stepButton("minus", label: "Zoom Out", delta: -Self.step, disabled: zoom <= Self.range.lowerBound + 0.001)
             Button { setZoom(1) } label: {
                 Text("\(percent)%")
-                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .font(.ui(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(.primary)
                     .frame(minWidth: 40, minHeight: 26)
                     .contentShape(Rectangle())
@@ -211,7 +215,7 @@ private struct ZoomStepButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.ui(size: 10, weight: .semibold))
                 .foregroundStyle(disabled ? Color.secondary.opacity(0.4) : Color.primary.opacity(0.75))
                 .frame(width: 22, height: 22)
                 .background(hovering && !disabled ? Color.primary.opacity(0.08) : .clear, in: Circle())

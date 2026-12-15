@@ -1,9 +1,12 @@
 import SwiftUI
 import AppKit
 
-/// Configures the hosting NSWindow: chrome, traffic-light position, close handling, full-screen events.
+/// Configures the hosting NSWindow: chrome, traffic-light position, close handling, full-screen
+/// events. In focus mode the traffic lights hide and reappear when the pointer is in the
+/// top-left corner.
 struct WindowAccessor: NSViewRepresentable {
     let workspace: Workspace
+    let focusMode: Bool
 
     func makeNSView(context: Context) -> AccessorView {
         let v = AccessorView()
@@ -12,6 +15,7 @@ struct WindowAccessor: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: AccessorView, context: Context) {
+        nsView.focusMode = focusMode
         nsView.positionTrafficLights()
     }
 
@@ -19,6 +23,14 @@ struct WindowAccessor: NSViewRepresentable {
         weak var workspace: Workspace?
         private var observers: [NSObjectProtocol] = []
         private let closeHandler = CloseHandler()
+        private var mouseMonitor: Any?
+        private var lightsRevealed = false
+        var focusMode = false {
+            didSet { if focusMode != oldValue { lightsRevealed = false; updateTrafficLights() } }
+        }
+
+        /// Corner that reveals the window controls in focus mode.
+        private static let revealArea = NSSize(width: 110, height: 40)
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -37,7 +49,9 @@ struct WindowAccessor: NSViewRepresentable {
             window.tabbingMode = .disallowed
             window.minSize = NSSize(width: 520, height: 380)
             window.isMovableByWindowBackground = false
+            window.acceptsMouseMovedEvents = true
             WindowPlacement.restore(window)
+            installMouseMonitor()
             if let close = window.standardWindowButton(.closeButton) {
                 close.target = closeHandler
                 close.action = #selector(CloseHandler.performClose(_:))
@@ -55,20 +69,53 @@ struct WindowAccessor: NSViewRepresentable {
                     WindowPlacement.save(window)
                 })
             }
+            observers.append(center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window,
+                                                queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.workspace?.isNativeFullScreen = true }
+            })
             observers.append(center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window,
                                                 queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.workspace?.windowDidExitFullScreen() }
+                MainActor.assumeIsolated { self?.workspace?.nativeFullScreenDidExit() }
                 self?.positionTrafficLights()
+                self?.updateTrafficLights()
             })
             DispatchQueue.main.async { self.positionTrafficLights() }
         }
 
-        /// Centers the window controls vertically in the 38 pt tab row.
+        private func installMouseMonitor() {
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+                guard let self, self.focusMode, let window = self.window, event.window === window else { return event }
+                let p = event.locationInWindow
+                let inside = p.x <= Self.revealArea.width && p.y >= window.frame.height - Self.revealArea.height
+                if inside != self.lightsRevealed {
+                    self.lightsRevealed = inside
+                    self.updateTrafficLights()
+                }
+                return event
+            }
+        }
+
+        private func updateTrafficLights() {
+            guard let window else { return }
+            let hidden = focusMode && !lightsRevealed && !window.styleMask.contains(.fullScreen)
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(type) else { continue }
+                if hidden != (button.alphaValue == 0) {
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = 0.15
+                        button.animator().alphaValue = hidden ? 0 : 1
+                    }
+                }
+            }
+        }
+
+        /// Centers the window controls vertically in the 52 pt toolbar.
         func positionTrafficLights() {
             guard let window, !window.styleMask.contains(.fullScreen),
                   let close = window.standardWindowButton(.closeButton),
                   let titlebar = close.superview, let container = titlebar.superview else { return }
-            let height = LayoutMetrics.tabRowHeight
+            let height = LayoutMetrics.toolbarHeight
             let frame = NSRect(x: container.frame.minX, y: window.frame.height - height,
                                width: container.frame.width, height: height)
             if container.frame != frame { container.frame = frame }
@@ -79,7 +126,10 @@ struct WindowAccessor: NSViewRepresentable {
             }
         }
 
-        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+        deinit {
+            observers.forEach(NotificationCenter.default.removeObserver)
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        }
     }
 
     /// Remembers where the main window was (screen + top-left corner) and reopens it there at the default size.
@@ -122,10 +172,7 @@ struct WindowAccessor: NSViewRepresentable {
         weak var workspace: Workspace?
 
         @objc func performClose(_ sender: Any?) {
-            MainActor.assumeIsolated {
-                guard let workspace, let window = workspace.window else { return }
-                if workspace.confirmCloseAll() { window.close() }
-            }
+            MainActor.assumeIsolated { workspace?.closeMainWindow() }
         }
     }
 }

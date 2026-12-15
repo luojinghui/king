@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King v7 · 本地 AI 助手（r2）· 交互原型</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+  --stage:#e7e3dc;--win:#fbfaf7;--toolbar:#f5f3ef;--side:#f1eee8;--insp:#f5f3ef;
+  --card:#ffffff;--paper:#fffdf9;--codebg:#f5f3ee;
+  --line:rgba(40,30,20,.09);--line2:rgba(40,30,20,.15);
+  --text:#1f1d1a;--text2:#6c6760;--text3:#a39d94;
+  --hover:rgba(60,40,20,.05);--press:rgba(60,40,20,.09);
+  --accent:#3c6ff0;--on-accent:#fff;
+  --sel:color-mix(in srgb,var(--accent) 13%,transparent);
+  --menu:rgba(252,251,249,.98);
+  --add:#1f8a4c;--del:#c9372c;--ok:#229954;
+  --add-bg:rgba(46,160,67,.11);--add-word:rgba(46,160,67,.26);
+  --del-bg:rgba(220,60,50,.09);--del-word:rgba(220,60,50,.22);
+  --shadow-pop:0 16px 40px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06),0 0 0 .5px var(--line2);
+}
+body.dark{
+  --stage:#0d0d0e;--win:#1c1c1e;--toolbar:#232325;--side:#1f1f21;--insp:#212123;
+  --card:#262629;--paper:#222224;--codebg:#18181a;
+  --line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --text:#ecebe8;--text2:#a6a39d;--text3:#6f6c67;
+  --hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.1);
+  --menu:rgba(40,40,44,.98);
+  --add:#4cc477;--del:#ff6b61;--ok:#4cc477;
+  --add-bg:rgba(46,160,67,.16);--add-word:rgba(46,160,67,.36);
+  --del-bg:rgba(248,81,73,.14);--del-word:rgba(248,81,73,.34);
+  --shadow-pop:0 20px 48px rgba(0,0,0,.45),0 0 0 .5px var(--line2);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--stage);color:var(--text);font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:var(--text)}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+kbd{font-family:var(--mono);font-size:10.5px;color:var(--text3);border:1px solid var(--line2);border-radius:4px;padding:0 4px;line-height:16px;background:var(--hover)}
+
+/* 顶部场景条 */
+.scenes{height:52px;display:flex;align-items:center;gap:6px;padding:0 28px;font-size:12px;color:var(--text2);overflow:auto;white-space:nowrap}
+.scenes b{font-weight:600;color:var(--text);margin-right:6px}
+.scenes button{padding:5px 11px;border-radius:999px;background:var(--hover)}
+.scenes button:hover{background:var(--press);color:var(--text)}
+.scenes button.act{background:var(--accent);color:var(--on-accent);font-weight:500}
+.scenes .sp{flex:1}
+
+.window{position:absolute;left:28px;right:28px;top:52px;bottom:24px;background:var(--win);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 30px 80px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.08)}
+body.shot .scenes{display:none}
+body.shot *{animation:none!important}
+body.shot .window{top:20px;left:20px;right:20px;bottom:20px}
+
+/* 工具栏 */
+.toolbar{height:50px;flex:none;display:flex;align-items:center;gap:4px;padding:0 14px 0 16px;background:var(--toolbar);border-bottom:1px solid var(--line)}
+.lights{display:flex;gap:8px;margin-right:14px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.tb{height:28px;min-width:28px;padding:0 7px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--text2);white-space:nowrap}
+.tb:hover{background:var(--hover);color:var(--text)}
+.tb.on{color:var(--accent);background:var(--sel)}
+.tb.soft{background:var(--hover);color:var(--text);padding:0 10px;font-weight:500}
+/* 炫酷 AI 入口按钮 */
+.tb-ai{height:28px;padding:0 11px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:12px;position:relative;
+  background:linear-gradient(135deg,rgba(60,111,240,.13),rgba(138,92,246,.15),rgba(236,72,153,.11));
+  color:#4353e8;border:1px solid rgba(102,102,246,.34);
+  box-shadow:0 2px 10px rgba(79,102,245,.16),inset 0 1px 0 rgba(255,255,255,.55);transition:all .18s ease}
+.tb-ai:hover{transform:translateY(-.5px);box-shadow:0 4px 14px rgba(92,100,244,.26),inset 0 1px 0 rgba(255,255,255,.7);border-color:rgba(102,102,246,.55)}
+.tb-ai.on{background:linear-gradient(135deg,#3c6ff0,#7c5cff,#c056e8);color:#fff;border-color:transparent;
+  box-shadow:0 3px 14px rgba(96,92,245,.36),inset 0 1px 0 rgba(255,255,255,.28)}
+body.dark .tb-ai{background:linear-gradient(135deg,rgba(82,130,255,.2),rgba(148,108,255,.22),rgba(220,96,178,.15));
+  color:#a8b8ff;border-color:rgba(138,148,255,.38);box-shadow:0 2px 12px rgba(88,104,255,.22),inset 0 1px 0 rgba(255,255,255,.12)}
+body.dark .tb-ai.on{background:linear-gradient(135deg,#4b7bff,#8466ff,#c964eb);color:#fff;border-color:transparent;
+  box-shadow:0 3px 16px rgba(108,110,255,.42)}
+.tb-ai svg{width:13px;height:13px;fill:currentColor;stroke:none}
+.crumbs{display:flex;align-items:center;min-width:0;margin-left:8px;flex:1;overflow:hidden;gap:2px}
+.crumb{height:26px;padding:0 7px;border-radius:6px;color:var(--text2);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.crumb.cur{color:var(--text);font-weight:600}
+.crumbs .sep{color:var(--text3)}
+
+/* 主布局 */
+.body{flex:1;display:flex;min-height:0;position:relative}
+.sidebar{width:228px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.sb-scroll{flex:1;overflow:auto;padding:10px 8px}
+.sb-search{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:8px;background:var(--hover);color:var(--text3);margin:2px 2px 10px;font-size:12px}
+.sb-search span{flex:1}
+.sb-row{height:28px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:7px;white-space:nowrap;font-size:12.5px;color:var(--text2)}
+.sb-row.act{background:var(--sel);color:var(--text);font-weight:500}
+.sb-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.sb-row .cnt{font-size:11px;color:var(--text3)}
+.sb-sec{display:flex;align-items:center;height:26px;padding:0 8px;margin-top:12px;font-size:11px;font-weight:600;color:var(--text3)}
+.fold-ico{width:14px;height:11px;flex:none;border-radius:2px 3px 3px 3px;background:var(--c);opacity:.85}
+.sb-foot{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:4px;align-items:center}
+.sb-foot .sp{flex:1}
+
+/* 中央工作区 */
+.center{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--win)}
+.doc-pane{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.doc-scroll{flex:1;overflow:auto;padding:28px 36px 24px;display:flex;justify-content:center}
+.doc-paper{width:100%;max-width:700px;line-height:1.72;font-size:14px;color:var(--text)}
+.doc-paper h1{font-size:24px;margin:0 0 12px;letter-spacing:-.02em}
+.doc-paper h2{font-size:16.5px;margin:22px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.doc-paper p{margin:0 0 11px;color:var(--text)}
+.doc-paper ul{margin:6px 0 12px;padding-left:20px}
+.doc-paper li{margin:4px 0}
+.doc-paper code{font-family:var(--mono);font-size:12px;background:var(--hover);padding:1px 5px;border-radius:4px}
+.doc-quote{padding:9px 12px;border-left:3px solid var(--accent);background:var(--hover);border-radius:0 6px 6px 0;margin:10px 0 14px;font-size:13px;color:var(--text2)}
+
+/* 内部差异视图 */
+.diff-doc{width:100%;max-width:740px;font-family:var(--mono);font-size:12.5px;line-height:1.65;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:var(--card);height:fit-content}
+.diff-hd{height:34px;padding:0 14px;background:var(--toolbar);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;font-family:var(--font);font-size:12px;color:var(--text2)}
+.diff-hd .sp{flex:1}
+.diff-row{display:flex;align-items:stretch}
+.diff-row .ln{width:38px;flex:none;text-align:right;padding:1px 8px 1px 0;color:var(--text3);font-size:11px;user-select:none;border-right:1px solid var(--line)}
+.diff-row .mk{width:20px;flex:none;text-align:center;font-weight:700}
+.diff-row .tx{flex:1;padding:1px 12px 1px 2px;white-space:pre-wrap;word-break:break-word}
+.diff-row.del{background:var(--del-bg)}
+.diff-row.del .mk{color:var(--del)}
+.diff-row.add{background:var(--add-bg)}
+.diff-row.add .mk{color:var(--add)}
+.wd-del{background:var(--del-word);border-radius:3px;text-decoration:line-through;text-decoration-color:var(--del)}
+.wd-add{background:var(--add-word);border-radius:3px}
+
+/* 右栏大纲 */
+.inspector{width:216px;flex:none;background:var(--insp);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:4px}
+.insp-hd{font-size:11px;font-weight:600;color:var(--text3);padding:2px 6px 8px;display:flex;align-items:center;justify-content:space-between}
+.toc-item{font-size:12.5px;color:var(--text2);padding:5px 8px;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toc-item.act{background:var(--sel);color:var(--text);font-weight:500}
+.toc-item.sub{padding-left:18px;font-size:12px}
+
+/* 上方可展开输出面板（约正文 1/3 高度） */
+.ai-panel{height:300px;flex:none;border-top:1px solid var(--line2);background:var(--toolbar);display:flex;flex-direction:column;position:relative}
+.ai-resizer{height:4px;position:absolute;top:-2px;left:0;right:0;display:flex;justify-content:center;align-items:center;cursor:ns-resize}
+.ai-resizer::after{content:"";width:34px;height:3px;border-radius:2px;background:var(--line2)}
+.ai-panel-hd{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--line);font-size:12.5px}
+.ai-panel-hd .stat{font-family:var(--mono);font-size:11.5px;display:flex;gap:6px}
+.ai-panel-hd .stat .p{color:var(--add);font-weight:600}
+.ai-panel-hd .stat .m{color:var(--del);font-weight:600}
+.ai-panel-hd .sp{flex:1}
+.btn-xs{height:24px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);background:var(--card)}
+.btn-xs:hover{background:var(--hover)}
+.btn-xs.pri{background:var(--accent);color:var(--on-accent);border-color:transparent}
+
+.ai-stream{flex:1;overflow:auto;padding:14px 22px;display:flex;flex-direction:column;gap:12px;background:var(--win)}
+.msg{max-width:740px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:6px}
+.msg-user{align-self:flex-end;max-width:74%;background:var(--sel);border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);border-radius:12px;padding:8px 13px;font-size:13px}
+.msg-ai-head{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text3)}
+.dot-ok{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.tool-step{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:7px;background:var(--hover);border:1px solid var(--line);font-size:12px;color:var(--text2);width:fit-content}
+.tool-step code{font-family:var(--mono);font-size:11.5px;color:var(--text)}
+.tool-step .ok{color:var(--add);font-weight:600}
+.msg-body{font-size:13px;line-height:1.64;color:var(--text)}
+.msg-body p{margin:0 0 6px}
+
+/* 底部极简 ChatGPT 风格输入框 */
+.composer-dock{flex:none;padding:10px 20px 14px;background:var(--win);border-top:1px solid var(--line);position:relative}
+.composer-dock.no-border{border-top:0;padding-top:6px}
+.composer{max-width:740px;margin:0 auto;border:1px solid var(--line2);border-radius:16px;background:var(--card);box-shadow:0 4px 16px rgba(0,0,0,.05);padding:10px 12px 9px;display:flex;flex-direction:column;gap:8px;position:relative}
+.comp-input{font-size:13.5px;line-height:1.5;color:var(--text);min-height:24px;padding:2px 4px}
+.comp-input.ph{color:var(--text3)}
+.comp-input .caret{display:inline-block;width:1.5px;height:15px;background:var(--accent);vertical-align:text-bottom}
+.comp-foot{display:flex;align-items:center;gap:6px}
+.pill{height:26px;padding:0 10px;border-radius:999px;background:var(--hover);border:1px solid var(--line);font-size:12px;color:var(--text);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pill:hover{background:var(--press)}
+.pill.act{background:var(--sel);border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent);font-weight:500}
+.comp-foot .sp{flex:1}
+.icon-btn{width:28px;height:28px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;color:var(--text2)}
+.icon-btn:hover{background:var(--hover);color:var(--text)}
+.send-btn{width:28px;height:28px;border-radius:999px;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600}
+
+/* 向上弹出选择器 */
+.popover{position:absolute;bottom:48px;left:10px;width:330px;background:var(--menu);border-radius:12px;box-shadow:var(--shadow-pop);padding:7px;z-index:20;backdrop-filter:blur(18px)}
+.popover.slash{width:350px;bottom:86px;left:12px}
+.pop-sec{font-size:10.5px;font-weight:600;color:var(--text3);padding:5px 8px 4px;display:flex;justify-content:space-between}
+.pop-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:12.5px}
+.pop-item:hover,.pop-item.act{background:var(--sel)}
+.pop-item .sub{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.pop-item .sp{flex:1}
+.seg{display:flex;gap:4px;padding:4px 8px 6px}
+.seg button{flex:1;height:26px;border-radius:7px;border:1px solid var(--line2);background:var(--card);font-size:12px;color:var(--text2)}
+.seg button.act{background:var(--accent);color:#fff;border-color:transparent;font-weight:500}
+
+/* 设置浮层 */
+.modal-mask{position:absolute;inset:0;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;z-index:30;backdrop-filter:blur(2px)}
+.settings-win{width:860px;height:560px;background:var(--win);border-radius:12px;box-shadow:var(--shadow-pop);display:flex;overflow:hidden}
+.set-nav{width:190px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.set-nav .item{height:30px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)}
+.set-nav .item.act{background:var(--sel);color:var(--text);font-weight:500}
+.set-body{flex:1;overflow:auto;padding:24px 28px}
+.set-body h2{margin:0 0 4px;font-size:20px}
+.set-sub{color:var(--text2);font-size:12.5px;margin-bottom:18px}
+.set-group{border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:16px;overflow:hidden}
+.set-group-hd{font-size:11.5px;font-weight:600;color:var(--text3);padding:10px 14px 6px;border-bottom:1px solid var(--line);background:var(--hover);display:flex;justify-content:space-between}
+.set-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.set-row:last-child{border-bottom:0}
+.set-row .info{flex:1;min-width:0}
+.set-row .name{font-weight:500;font-size:13px;display:flex;align-items:center;gap:7px}
+.set-row .desc{font-size:11.5px;color:var(--text2);margin-top:2px;font-family:var(--mono)}
+.set-row .desc.sans{font-family:var(--font)}
+.badge-ok{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--add-bg);color:var(--add);font-weight:500}
+.toggle{width:34px;height:20px;border-radius:999px;background:var(--accent);position:relative;flex:none}
+.toggle::after{content:"";width:16px;height:16px;border-radius:50%;background:#fff;position:absolute;top:2px;right:2px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+</style>
+</head>
+<body>
+<div class="scenes" id="scenes">
+  <b>King v7 · 本地 AI 助手（r3）</b>
+  <button data-s="default">1. 默认隐藏输入框</button>
+  <button data-s="input">2. 点击 AI 展开输入框</button>
+  <button data-s="output">3. 1/3 输出面板与变动条</button>
+  <button data-s="diff">4. 查看完整差异</button>
+  <button data-s="picker">5. 模型与思考等级</button>
+  <button data-s="slash">6. /指令与 /skills</button>
+  <button data-s="settings">7. 设置 → AI</button>
+  <span class="sp"></span>
+  <button id="darkBtn">深浅色切换</button>
+</div>
+
+<div class="window">
+  <!-- 顶部工具栏 -->
+  <div class="toolbar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <button class="tb"><svg class="i" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="tb"><svg class="i" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button>
+    <div class="crumbs">
+      <span class="crumb">文库</span><span class="sep">/</span>
+      <span class="crumb">产品规格</span><span class="sep">/</span>
+      <span class="crumb cur">13-ai.md</span>
+    </div>
+    <button class="tb soft">✎ 编辑</button>
+    <button class="tb-ai" id="topAiBtn" title="本地 AI 助手 (⌘J)">
+      <svg viewBox="0 0 16 16"><path d="M8 1l1.7 4.3L14 7l-4.3 1.7L8 13l-1.7-4.3L2 7l4.3-1.7L8 1zm4.6 9.4l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7.7-1.7z"/></svg>
+      <span>AI</span>
+    </button>
+    <button class="tb" title="检查器 (⌥⌘I)">◫</button>
+  </div>
+
+  <div class="body">
+    <!-- 左栏 -->
+    <div class="sidebar">
+      <div class="sb-scroll">
+        <div class="sb-search"><span>快速打开…</span><kbd>⌘K</kbd></div>
+        <div class="sb-row"><span class="nm">全部文库</span><span class="cnt">42</span></div>
+        <div class="sb-row"><span class="nm">最近</span><span class="cnt">12</span></div>
+        <div class="sb-sec">目录</div>
+        <div class="sb-row act"><span class="fold-ico" style="--c:#3c6ff0"></span><span class="nm">产品规格</span><span class="cnt">13</span></div>
+        <div class="sb-row"><span class="fold-ico" style="--c:#2f9e66"></span><span class="nm">技术调研</span><span class="cnt">8</span></div>
+        <div class="sb-row"><span class="fold-ico" style="--c:#b7791f"></span><span class="nm">收件箱</span><span class="cnt">5</span></div>
+        <div class="sb-sec">项目</div>
+        <div class="sb-row"><span class="fold-ico" style="--c:#7a5af8"></span><span class="nm">xy-file-one</span><span class="cnt">Git</span></div>
+      </div>
+      <div class="sb-foot">
+        <button class="tb" title="回收站">🗑</button>
+        <span class="sp"></span>
+        <button class="tb" title="外观">☾</button>
+        <button class="tb" title="设置">⚙</button>
+      </div>
+    </div>
+
+    <!-- 中央正文 + 1/3 输出面板 + 底部极简输入框 -->
+    <div class="center">
+      <div class="doc-pane">
+        <div class="doc-scroll">
+          <!-- 正常正文阅读 -->
+          <div class="doc-paper" id="normalDoc">
+            <h1>13 本地 AI 助手</h1>
+            <div class="doc-quote">定位：<b>BYO Local AI</b> —— 仅通过 ACP 协议调用用户本机已安装的 <code>codex</code>、<code>grok</code>、<code>google (agy/gemini)</code> CLI，围绕当前文档进行全局聊天与编辑。</div>
+            <h2>1. 本机 ACP CLI 检测</h2>
+            <ul>
+              <li><b>Codex</b>：自动探测 <code>codex</code>，默认中档模型 <code>gpt-5.4</code>。</li>
+              <li><b>Grok</b>：自动探测 <code>grok</code>，默认中档模型 <code>grok-4</code>。</li>
+              <li><b>Google</b>：自动探测 <code>agy</code> / <code>gemini</code>，默认中档模型 <code>gemini-3-pro</code>。</li>
+            </ul>
+            <h2>2. 极简底部输入框与 1/3 输出面板</h2>
+            <p>文档底部固定类似 ChatGPT 的极简输入框，仅提供模型切换、思考等级（低/中/高）及 <code>/指令</code>、<code>/skills</code> 补全；对话时自动向 ACP 注入工作区与当前文件路径，无需手动引用。</p>
+            <h2>3. 文档变更与差异查看</h2>
+            <p>AI 修改文档后，直接在展开的输出面板顶部展示行数变动（<code>+a −d</code>）与「查看完整差异」入口，不设撤销或保留按钮，以 AI 落盘结果为准。</p>
+          </div>
+
+          <!-- 内部完整差异视图 (diff) -->
+          <div class="diff-doc" id="diffDoc" style="display:none">
+            <div class="diff-hd">
+              <span><b>13-ai.md</b> · 文档内部差异</span>
+              <span style="color:var(--add)">+14</span>
+              <span style="color:var(--del)">−5</span>
+              <span class="sp"></span>
+              <span>对比：AI 编辑前快照</span>
+            </div>
+            <div class="diff-row"><span class="ln">18</span><span class="mk"></span><span class="tx">## 2. 极简底部输入框与 1/3 输出面板</span></div>
+            <div class="diff-row del"><span class="ln">19</span><span class="mk">−</span><span class="tx">文档底部提供多标签上下文芯片与<span class="wd-del">局部选区行内改写</span>入口。</span></div>
+            <div class="diff-row add"><span class="ln">19</span><span class="mk">+</span><span class="tx">文档底部固定类似 ChatGPT 的极简输入框，仅保留<span class="wd-add">模型切换、思考等级与 /指令补全</span>。</span></div>
+            <div class="diff-row add"><span class="ln">20</span><span class="mk">+</span><span class="tx">发送时自动向 ACP 注入当前文档绝对路径，输入框上方可展开约 1/3 高度输出面板。</span></div>
+            <div class="diff-row"><span class="ln">21</span><span class="mk"></span><span class="tx"></span></div>
+            <div class="diff-row"><span class="ln">22</span><span class="mk"></span><span class="tx">## 3. 文档变更与差异查看</span></div>
+            <div class="diff-row del"><span class="ln">23</span><span class="mk">−</span><span class="tx">AI 修改后在正文顶部弹出审阅横幅，支持点击保留或撤销。</span></div>
+            <div class="diff-row add"><span class="ln">23</span><span class="mk">+</span><span class="tx">AI 修改后在展开面板顶部显示行数变动与「查看完整差异」入口，以 AI 操作为准。</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 上方可展开 AI 输出面板（约 1/3 高度） -->
+      <div class="ai-panel" id="aiPanel" style="display:none">
+        <div class="ai-resizer"></div>
+        <div class="ai-panel-hd">
+          <span>✦ 已修改 <b>13-ai.md</b></span>
+          <span class="stat"><span class="p">+14</span><span class="m">−5</span></span>
+          <span class="sp"></span>
+          <button class="btn-xs pri" id="diffToggleBtn">查看完整差异</button>
+          <button class="btn-xs">⌄ 收起</button>
+        </div>
+        <div class="ai-stream">
+          <div class="msg">
+            <div class="msg-user">按 r2 评审意见，精简第 2、3 节为极简输入框和 1/3 输出面板。</div>
+          </div>
+          <div class="msg">
+            <div class="msg-ai-head">
+              <span class="dot-ok"></span>
+              <span><b>Codex</b> · gpt-5.4 · 思考：中</span>
+            </div>
+            <div class="tool-step">
+              <span class="ok">✓</span>
+              <span>已读取当前文档</span>
+              <code>spec/v7/13-ai.md</code>
+            </div>
+            <div class="tool-step">
+              <span class="ok">✓</span>
+              <span>已直接更新文档</span>
+              <code>spec/v7/13-ai.md</code>
+              <span style="color:var(--add)">+14</span><span style="color:var(--del)">−5</span>
+            </div>
+            <div class="msg-body">
+              <p>已完成更新：去掉了上下文芯片与局部行内编辑，改为底部极简输入框 + 上方 1/3 输出面板，并将变更行数与差异入口放在展开面板顶部。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部极简 ChatGPT 风格输入框 -->
+      <div class="composer-dock" id="composerDock">
+        <div class="composer">
+          <!-- 模型与思考等级向上弹出菜单 (picker) -->
+          <div class="popover" id="pickerPopover" style="display:none">
+            <div class="pop-sec"><span>本机 ACP CLI（默认中档模型）</span><span>↻ 检测</span></div>
+            <div class="pop-item act">
+              <span class="dot-ok"></span>
+              <span><b>Codex</b> <span class="sub">gpt-5.4</span></span>
+              <span class="sp"></span><span>✓</span>
+            </div>
+            <div class="pop-item">
+              <span class="dot-ok"></span>
+              <span><b>Grok</b> <span class="sub">grok-4</span></span>
+              <span class="sp"></span><span class="sub">ACP</span>
+            </div>
+            <div class="pop-item">
+              <span class="dot-ok"></span>
+              <span><b>Google</b> <span class="sub">gemini-3-pro (agy)</span></span>
+              <span class="sp"></span><span class="sub">ACP</span>
+            </div>
+            <div class="pop-sec" style="margin-top:4px;border-top:1px solid var(--line);padding-top:8px"><span>思考等级</span><span></span></div>
+            <div class="seg">
+              <button>低</button>
+              <button class="act">中</button>
+              <button>高</button>
+            </div>
+          </div>
+
+          <!-- /指令 与 /skills 向上弹出菜单 (slash) -->
+          <div class="popover slash" id="slashPopover" style="display:none">
+            <div class="pop-sec"><span>Codex ACP · /指令 与 /skills</span><span>↑↓ · ↩</span></div>
+            <div class="pop-item act"><span><code>/skills</code></span><span class="sp"></span><span class="sub">调用已安装的技能列表</span></div>
+            <div class="pop-item"><span><code>/plan</code></span><span class="sp"></span><span class="sub">先梳理修改方案再落盘</span></div>
+            <div class="pop-item"><span><code>/review</code></span><span class="sp"></span><span class="sub">审阅当前文档结构与错漏</span></div>
+            <div class="pop-item"><span><code>/compact</code></span><span class="sp"></span><span class="sub">压缩当前输出面板上下文</span></div>
+            <div class="pop-item"><span><code>/clear</code></span><span class="sp"></span><span class="sub">清空当前文档对话</span></div>
+          </div>
+
+          <div class="comp-input ph" id="compInput">向 Codex 提问，或输入 / 使用指令与 skills…</div>
+          <div class="comp-foot">
+            <button class="pill act">Codex · gpt-5.4 ⌄</button>
+            <button class="pill">思考：中 ⌄</button>
+            <span class="sp"></span>
+            <button class="icon-btn" id="expandBtn" title="展开/收起 AI 输出面板 (⌘J)">⌃</button>
+            <button class="send-btn" title="发送 (↩)">↑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏大纲 -->
+    <div class="inspector">
+      <div class="insp-hd"><span>大纲</span><span>⌥⌘I</span></div>
+      <div class="toc-item act">13 本地 AI 助手</div>
+      <div class="toc-item sub">1. 本机 ACP CLI 检测</div>
+      <div class="toc-item sub">2. 极简底部输入框</div>
+      <div class="toc-item sub">3. 文档变更与差异查看</div>
+    </div>
+  </div>
+
+  <!-- 设置 → AI 模态浮层 (settings) -->
+  <div class="modal-mask" id="settingsModal" style="display:none">
+    <div class="settings-win">
+      <div class="set-nav">
+        <div class="item">通用</div>
+        <div class="item">外观与主题</div>
+        <div class="item">文库</div>
+        <div class="item">项目</div>
+        <div class="item">阅读与编辑</div>
+        <div class="item">画板</div>
+        <div class="item act">✦ AI</div>
+        <div class="item">快捷键</div>
+        <div class="item">关于</div>
+      </div>
+      <div class="set-body">
+        <h2>AI 助手</h2>
+        <div class="set-sub">仅探测并通过 ACP 协议调用用户本机已有的 CLI，不内置模型与额度。</div>
+
+        <div class="set-group">
+          <div class="set-group-hd"><span>本机 ACP CLI 检测</span><span style="color:var(--accent)">↻ 重新检测</span></div>
+          <div class="set-row">
+            <span class="dot-ok"></span>
+            <div class="info">
+              <div class="name">Codex <span class="badge-ok">已就绪 · v0.9.4</span></div>
+              <div class="desc">/opt/homebrew/bin/codex · 默认中档模型：gpt-5.4</div>
+            </div>
+            <button class="btn-xs">配置…</button>
+          </div>
+          <div class="set-row">
+            <span class="dot-ok"></span>
+            <div class="info">
+              <div class="name">Grok <span class="badge-ok">已就绪 · v1.2.0</span></div>
+              <div class="desc">/Users/jinghui/.local/bin/grok · 默认中档模型：grok-4</div>
+            </div>
+            <button class="btn-xs">配置…</button>
+          </div>
+          <div class="set-row">
+            <span class="dot-ok"></span>
+            <div class="info">
+              <div class="name">Google（agy / gemini） <span class="badge-ok">已就绪 · v0.18.2</span></div>
+              <div class="desc">/opt/homebrew/bin/agy · 默认中档模型：gemini-3-pro</div>
+            </div>
+            <button class="btn-xs">配置…</button>
+          </div>
+        </div>
+
+        <div class="set-group">
+          <div class="set-group-hd"><span>外部接入（King MCP）</span><span></span></div>
+          <div class="set-row">
+            <div class="info">
+              <div class="name">King 本地 MCP Server</div>
+              <div class="desc sans">允许外部 codex / grok / agy 直接读取并修改 King 当前打开的文档</div>
+            </div>
+            <button class="btn-xs">一键复制 MCP 配置</button>
+            <div class="toggle"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+let curScene = params.get('shot') || 'default';
+if (params.get('shot')) document.body.classList.add('shot');
+if (params.get('dark') === '1') document.body.classList.add('dark');
+
+function applyScene(s) {
+  curScene = s;
+  document.querySelectorAll('#scenes button[data-s]').forEach(b => b.classList.toggle('act', b.dataset.s === s));
+  const el = id => document.getElementById(id);
+
+  el('aiPanel').style.display = 'none';
+  el('composerDock').style.display = 'none';
+  el('topAiBtn').classList.remove('on');
+  el('diffDoc').style.display = 'none';
+  el('normalDoc').style.display = 'block';
+  el('pickerPopover').style.display = 'none';
+  el('slashPopover').style.display = 'none';
+  el('settingsModal').style.display = 'none';
+  el('composerDock').classList.add('no-border');
+  el('diffToggleBtn').textContent = '查看完整差异';
+  el('expandBtn').textContent = '⌃';
+  el('compInput').className = 'comp-input ph';
+  el('compInput').innerHTML = '向 Codex 提问，或输入 / 使用指令与 skills…';
+
+  if (s === 'input') {
+    el('composerDock').style.display = 'block';
+    el('topAiBtn').classList.add('on');
+  } else if (s === 'output') {
+    el('composerDock').style.display = 'block';
+    el('topAiBtn').classList.add('on');
+    el('aiPanel').style.display = 'flex';
+    el('composerDock').classList.remove('no-border');
+    el('expandBtn').textContent = '⌄';
+  } else if (s === 'diff') {
+    el('composerDock').style.display = 'block';
+    el('topAiBtn').classList.add('on');
+    el('aiPanel').style.display = 'flex';
+    el('composerDock').classList.remove('no-border');
+    el('diffDoc').style.display = 'block';
+    el('normalDoc').style.display = 'none';
+    el('diffToggleBtn').textContent = '关闭差异';
+    el('expandBtn').textContent = '⌄';
+  } else if (s === 'picker') {
+    el('composerDock').style.display = 'block';
+    el('topAiBtn').classList.add('on');
+    el('pickerPopover').style.display = 'block';
+  } else if (s === 'slash') {
+    el('composerDock').style.display = 'block';
+    el('topAiBtn').classList.add('on');
+    el('slashPopover').style.display = 'block';
+    el('compInput').className = 'comp-input';
+    el('compInput').innerHTML = '/<span class="caret"></span>';
+  } else if (s === 'settings') {
+    el('settingsModal').style.display = 'flex';
+  }
+}
+
+document.getElementById('topAiBtn').onclick = () => {
+  applyScene(curScene === 'default' ? 'input' : 'default');
+};
+
+document.querySelectorAll('#scenes button[data-s]').forEach(b => { b.onclick = () => applyScene(b.dataset.s); });
+document.getElementById('darkBtn').onclick = () => document.body.classList.toggle('dark');
+applyScene(curScene);
+</script>
+</body>
+</html>

@@ -41,6 +41,28 @@ enum FileService {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
     }
 
+    static func isPackage(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
+    }
+
+    static func createFolder(named name: String, in directory: URL) throws -> URL {
+        let url = directory.appendingPathComponent(name, isDirectory: true)
+        if FileManager.default.fileExists(atPath: url.path) { throw FileServiceError.alreadyExists(name) }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
+    }
+
+    /// `base.ext`, `base 2.ext`, … — the first name not taken in `directory`.
+    static func uniqueName(_ base: String, ext: String, in directory: URL) -> String {
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        var n = 1
+        while true {
+            let name = n == 1 ? "\(base)\(suffix)" : "\(base) \(n)\(suffix)"
+            if !FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) { return name }
+            n += 1
+        }
+    }
+
     static func load(_ url: URL) throws -> FileSnapshot {
         guard let attrs = attributes(url) else { throw FileServiceError.notFound(url) }
         var kind = FileKind.forURL(url)

@@ -1,0 +1,131 @@
+/* King Markdown surface. Reading typography per spec/v7/04-documents.md §1 (prototype `.doc`):
+   system font H1 36 / H2 23 / H3 17, body 15.5 / 1.8, reading column (setting 840 / 1000 / 1200, default 1200) centered. Sizes are em-relative to
+   .king-page so `--zoom` scales everything without CSS `zoom` (keeps ProseMirror coordinates exact). */
+:root { --reading-width: 1200px; }
+html, body { background: var(--win); }
+body.king-md { min-height: 100vh; }
+
+.king-page {
+  max-width: calc(var(--reading-width) * var(--zoom) + 80px);
+  margin: 0 auto; padding: 48px 40px 120px;
+  font-size: calc(15.5px * var(--zoom)); line-height: 1.8; color: var(--text);
+}
+/* Legacy v6 host: wide column unless the reader (centered) mode is on. */
+body.legacy .king-page { max-width: 1208px; padding: 28px 48px 120px; font-size: 15px; }
+body.legacy.reader .king-page { max-width: calc(var(--reading-width) + 96px); padding-top: 56px; }
+
+.docmeta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text3); margin-bottom: 22px; }
+.docmeta .clock { font-size: 11px; filter: grayscale(1); opacity: .7; }
+.docmeta .editing-flag { display: none; margin-left: auto; color: var(--accent); }
+body.editing .docmeta .editing-flag { display: inline; }
+.cover-hero { height: 200px; border-radius: 14px; margin-bottom: 30px; background-size: cover; background-position: center; }
+.docmeta[hidden], .cover-hero[hidden] { display: none; }
+
+/* `body .milkdown` outranks the Crepe theme files. */
+body .milkdown {
+  --crepe-color-background: transparent;
+  --crepe-color-on-background: var(--text);
+  --crepe-color-surface: var(--card);
+  --crepe-color-surface-low: var(--codebg);
+  --crepe-color-on-surface: var(--text);
+  --crepe-color-on-surface-variant: var(--text2);
+  --crepe-color-outline: var(--line2);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-secondary: var(--sel);
+  --crepe-color-on-secondary: var(--text);
+  --crepe-color-inverse: var(--text);
+  --crepe-color-on-inverse: var(--win);
+  --crepe-color-inline-code: var(--text);
+  --crepe-color-error: #d64545;
+  --crepe-color-hover: var(--hover);
+  --crepe-color-selected: var(--sel);
+  --crepe-color-inline-area: var(--codebg);
+  --crepe-font-title: var(--font);
+  --crepe-font-default: var(--font);
+  --crepe-font-code: var(--mono);
+  --crepe-base-font-size: 1em;
+  --crepe-shadow-1: 0 1px 2px rgba(0,0,0,.08), 0 4px 14px rgba(0,0,0,.08);
+  --crepe-shadow-2: 0 2px 4px rgba(0,0,0,.08), 0 14px 32px rgba(0,0,0,.14);
+  color: var(--text); font-size: 1em;
+}
+body .milkdown .ProseMirror { padding: 0; line-height: 1.8; outline: none; caret-color: var(--accent); }
+body.legacy .milkdown .ProseMirror { line-height: 1.65; }
+
+/* Compact block handle so it fits in the 40px margin. */
+body .milkdown .milkdown-block-handle .operation-item { width: 22px; height: 22px; padding: 2px; }
+body .milkdown .milkdown-block-handle .operation-item svg { width: 18px; height: 18px; }
+body:not(.editing) .milkdown .milkdown-block-handle,
+body:not(.editing) .milkdown .milkdown-slash-menu,
+body:not(.editing) .milkdown .milkdown-toolbar { display: none !important; }
+
+/* Headings. */
+body .milkdown .ProseMirror h1, body .milkdown .ProseMirror h2, body .milkdown .ProseMirror h3,
+body .milkdown .ProseMirror h4, body .milkdown .ProseMirror h5, body .milkdown .ProseMirror h6 {
+  font-family: var(--font); font-weight: 600; line-height: 1.3; padding: 0; scroll-margin-top: 16px; color: var(--text);
+}
+body .milkdown .ProseMirror h1 { font-size: 2.3226em; line-height: 1.2; letter-spacing: -.4px; margin: 0 0 18px; }
+body .milkdown .ProseMirror h2 { font-size: 1.4839em; margin: 38px 0 10px; }
+body .milkdown .ProseMirror h3 { font-size: 1.0968em; margin: 28px 0 8px; }
+body .milkdown .ProseMirror h4 { font-size: 1em; margin: 22px 0 6px; }
+body .milkdown .ProseMirror h5, body .milkdown .ProseMirror h6 { font-size: .94em; margin: 18px 0 6px; color: var(--text2); }
+body .milkdown .ProseMirror > :first-child { margin-top: 0; }
+
+body .milkdown .ProseMirror p { font-size: 1em; line-height: 1.8; padding: 0; margin: 12px 0; }
+body .milkdown .ProseMirror li p { margin: 0; }
+body .milkdown .ProseMirror ul, body .milkdown .ProseMirror ol { margin: 0 0 12px; padding: 0; }
+body .milkdown .ProseMirror li.list-item { padding-left: 4px; }
+body .milkdown .ProseMirror .milkdown-list-item-block + .milkdown-list-item-block { margin-top: .15em; }
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper,
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper .label { height: 1.8em; }
+body .milkdown .ProseMirror .milkdown-list-item-block li .label-wrapper .label { padding: 0; color: var(--text2); }
+
+body .milkdown .ProseMirror a { color: var(--accent); text-decoration: none; }
+body .milkdown .ProseMirror a:hover { text-decoration: underline; }
+body .milkdown .ProseMirror strong { font-weight: 650; }
+
+/* Inline code & code blocks. */
+body .milkdown .ProseMirror code {
+  color: inherit; background: var(--codebg); font: .88em/1.5 var(--mono); padding: 1px 5px; border-radius: 4px; display: inline;
+}
+body .milkdown .milkdown-code-block {
+  position: relative; background: var(--codebg); border-radius: 10px; margin: 0 0 14px; padding: 12px 14px;
+  box-shadow: inset 0 0 0 1px var(--line); line-height: 1.65em;
+}
+body .milkdown .milkdown-code-block .tools {
+  position: absolute; top: 6px; right: 8px; z-index: 2; height: auto; gap: 6px; opacity: 0; transition: opacity .12s;
+}
+body .milkdown .milkdown-code-block:hover .tools,
+body .milkdown .milkdown-code-block:focus-within .tools { opacity: 1; }
+body:not(.editing) .milkdown .milkdown-code-block .tools { display: none; }
+body .milkdown .milkdown-code-block .cm-editor { font-family: var(--mono); font-size: .84em; line-height: inherit; background: transparent !important; }
+body .milkdown .milkdown-code-block .cm-scroller { font: inherit; line-height: inherit; }
+body .milkdown .milkdown-code-block .cm-gutters { display: none; }
+body .milkdown .milkdown-code-block .cm-content, body .milkdown .milkdown-code-block .cm-line { padding: 0; color: var(--text); }
+body .milkdown .milkdown-code-block .cm-activeLine,
+body .milkdown .milkdown-code-block .cm-selectionMatch { background: transparent !important; }
+body .milkdown .milkdown-code-block .cm-cursor { border-left-color: var(--accent); }
+
+/* Quotes (prototype: accent bar on a tinted panel). */
+body .milkdown .ProseMirror blockquote {
+  margin: 18px 0; padding: 6px 18px; color: var(--text2); background: var(--sel);
+  border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+}
+body .milkdown .ProseMirror blockquote::before { display: none; }
+body .milkdown .ProseMirror blockquote p { margin: 4px 0; }
+body .milkdown .ProseMirror hr { background-color: var(--line2); padding: 0; height: 1px; margin: 2em 0; border: 0; }
+body .milkdown .ProseMirror img { max-width: 100%; border-radius: 8px; }
+
+/* Tables. */
+body .milkdown .milkdown-table-block { margin: 0 0 14px; }
+body .milkdown .milkdown-table-block table { width: auto; margin: 0; }
+body .milkdown .ProseMirror th, body .milkdown .ProseMirror td { border-color: var(--line2); padding: 6px 12px; line-height: 1.6; }
+body .milkdown .ProseMirror th { background: var(--codebg); font-weight: 600; }
+body .milkdown .ProseMirror th p, body .milkdown .ProseMirror td p { margin: 0; }
+
+/* Floating UI reads as a popup above the document. */
+body .milkdown .milkdown-link-preview, body .milkdown .milkdown-link-edit { z-index: 20; }
+body .milkdown .milkdown-link-preview > .link-preview,
+body .milkdown .milkdown-link-edit > .link-edit,
+body .milkdown .milkdown-slash-menu, body .milkdown .milkdown-toolbar {
+  background: var(--card); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.14);
+}

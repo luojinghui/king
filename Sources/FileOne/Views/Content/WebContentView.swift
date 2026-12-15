@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 import FileOneCore
 
-/// Keeps one WKWebView per tab so switching tabs preserves scroll and avoids reloads.
+/// Keeps one WKWebView per document session so going back preserves scroll and avoids reloads.
 @MainActor
 final class WebViewStore {
     static let shared = WebViewStore()
@@ -14,6 +14,8 @@ final class WebViewStore {
         views[session.id] = v
         return v
     }
+
+    func existing(_ id: UUID) -> PreviewWebView? { views[id] }
 
     func remove(_ id: UUID) {
         views.removeValue(forKey: id)?.removeFromSuperview()
@@ -35,6 +37,9 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     private var expectedURL: URL?
     private var isLoaded = false
     private var isCentered = false
+    /// Rendered Markdown (find highlights in the page) versus a user HTML page (WebKit find).
+    private(set) var isMarkdownPage = false
+    let nativeFindState = NativeFindState()
     /// HTML text editing: elements become editable when clicked.
     private var isEditingPage = false
     private var editBaseline = ""
@@ -67,11 +72,18 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     override func magnify(with event: NSEvent) {}
     override func smartMagnify(with event: NSEvent) {}
 
-    /// ⌘E, ⌘S and ⌘W belong to King even when the page has focus (WebKit uses ⌘E for Find).
+    /// King's shortcuts win even when a page has focus (WebKit uses ⌘E and ⌘G for its own find,
+    /// and ⌘[ / ⌘] for page history).
     static func isAppShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard flags == .command else { return false }
-        return ["e", "s", "w"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        switch flags {
+        case .command: return ["e", "s", "w", "f", "g", "k", "[", "]", "\\", "\r"].contains(key)
+        case [.command, .shift]: return key == "g"
+        case [.command, .control]: return key == "f"
+        case [.command, .option]: return key == "i"
+        default: return false
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -86,9 +98,22 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
             pageZoom = zoom
             evaluateJavaScript("window.__foInvalidate && window.__foInvalidate()")
         }
+        let key = "\(fileURL.path)|\(version)|\(source.hashValue)|\(isMarkdown)"
         if editing != isEditingPage {
             isEditingPage = editing
-            if editing { editBaseline = session?.text ?? source }
+            if editing {
+                // The page must show exactly the baseline the edits are matched against.
+                editBaseline = source
+                if key != loadedKey {
+                    loadedKey = key
+                    isLoaded = false
+                    load(source: source, isMarkdown: isMarkdown, fileURL: fileURL)   // didFinish starts editing
+                    return
+                }
+            } else {
+                // The page DOM carries the edits; reload what is on disk.
+                loadedKey = nil
+            }
             if isLoaded { applyEditMode() }
         }
         // While editing, the page is the document: autosaves must not reload it.
@@ -98,7 +123,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
             isCentered = centered
             evaluateJavaScript("document.body.classList.toggle('reader', \(centered))")
         }
-        let key = "\(fileURL.path)|\(version)|\(source.hashValue)|\(isMarkdown)"
+        isMarkdownPage = isMarkdown
         if key != loadedKey {
             loadedKey = key
             isLoaded = false
@@ -149,6 +174,16 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
         evaluateJavaScript("window.__foEdit ? window.__foEdit.collect() : null") { result, _ in
             MainActor.assumeIsolated { completion(result as? String) }
         }
+    }
+
+    /// Leaves visual editing without a SwiftUI update (switching to the source editor); the next
+    /// visual session reloads the page from the draft.
+    @MainActor
+    func endPageEditing() {
+        guard isEditingPage else { return }
+        isEditingPage = false
+        loadedKey = nil
+        if isLoaded { applyEditMode() }
     }
 
     @MainActor
@@ -539,7 +574,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
     """
 }
 
-/// Hosts the tab's cached web view. Only a container that is on screen claims the view, so the
+/// Hosts the session's cached web view. Only a container that is on screen claims the view, so the
 /// outgoing container (e.g. when switching to full-screen reading) can't keep it.
 final class WebHostView: NSView {
     var session: DocumentSession?
@@ -553,7 +588,7 @@ final class WebHostView: NSView {
     func claim() {
         guard window != nil, let session else { return }
         let web = WebViewStore.shared.view(for: session)
-        // SwiftUI reuses this host across tabs: drop any other tab's web view so pages never stack.
+        // SwiftUI reuses this host across documents: drop any other web view so pages never stack.
         for other in subviews where other !== web { other.removeFromSuperview() }
         guard web.superview !== self else { return }
         web.removeFromSuperview()

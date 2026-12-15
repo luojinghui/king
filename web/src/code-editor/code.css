@@ -1,0 +1,24 @@
+/* King code surface: CodeMirror (styled in theme.ts) + HTML split preview + JSON status bar. */
+html, body { height: 100%; background: var(--win); overflow: hidden; }
+#app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.code-main { flex: 1; min-height: 0; display: flex; position: relative; }
+.code-pane { flex: 1 1 auto; min-width: 0; height: 100%; }
+.code-main.split .code-pane { background: var(--codebg); }
+.split-divider {
+  flex: none; width: 7px; margin: 0 -3px; z-index: 3; cursor: col-resize; position: relative;
+}
+.split-divider::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--line); }
+.split-divider:hover::after, .code-main.dragging .split-divider::after { background: var(--accent); width: 2px; left: 2.5px; }
+.split-preview { flex: 1 1 0; min-width: 0; height: 100%; background: #fff; }
+.split-preview iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.code-main.dragging { cursor: col-resize; user-select: none; }
+.code-main.dragging iframe { pointer-events: none; }
+[hidden] { display: none !important; }
+
+.json-status {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 16px;
+  font: 12px var(--font); color: #c23b3b; background: color-mix(in srgb, #d64545 8%, var(--win));
+  border-top: 1px solid var(--line); cursor: pointer;
+}
+.json-status b { font-weight: 600; }
+.json-status .loc { font-family: var(--mono); color: var(--text2); }

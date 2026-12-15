@@ -41,12 +41,12 @@ struct FileOneApp: App {
 
     var body: some Scene {
         Window("King", id: "main") {
-            WorkspaceView(workspace: workspace, settings: settings)
+            ShellView(workspace: workspace, settings: settings)
                 .frame(minWidth: 520, minHeight: 380)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(WindowAccessor.WindowPlacement.defaultSize)
-        // FileOne restores tabs itself; always present the main window at launch.
+        // King restores its last location itself; always present the main window at launch.
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
         .commands { FileOneCommands(workspace: workspace, settings: settings) }
@@ -61,90 +61,105 @@ struct FileOneCommands: Commands {
     let workspace: Workspace
     @Bindable var settings: AppSettings
 
+    private var active: DocumentSession? { workspace.active }
+
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About King") { AboutPanel.show() }
         }
         CommandGroup(replacing: .newItem) {
-            Button("New File…") { workspace.showNewFile = true }
+            Button("新建文档…") { workspace.newItem(.document, in: workspace.newItemFolder) }
                 .keyboardShortcut("n")
-            Button("Open…") { workspace.showOpenPanel() }
+            Button("新建文件夹") { workspace.newItem(.folder, in: workspace.newItemFolder) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Divider()
+            Button("打开…") { workspace.showOpenPanel() }
                 .keyboardShortcut("o")
-            Button("Add Project…") { workspace.addProjectWithPanel() }
+            Button("快速打开…") { workspace.showQuickOpen = true }
+                .keyboardShortcut("k")
+            Button("添加项目…") { workspace.addProjectWithPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Close Tab") { workspace.closeActiveTabOrWindow() }
+            Button("关闭窗口") { workspace.closeWindow() }
                 .keyboardShortcut("w")
-            Button("Save") { workspace.save() }
+            Button("保存") { workspace.save() }
                 .keyboardShortcut("s")
-                .disabled(!(workspace.active?.isEditing ?? false))
-            Button("Save As…") { if let s = workspace.active { workspace.saveAs(s) } }
+                .disabled(!(active?.isEditing ?? false))
+            Button("另存为…") { if let s = active { workspace.saveAs(s) } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-                .disabled(!(workspace.active?.canEdit ?? false))
+                .disabled(!(active?.canEdit ?? false))
             Divider()
-            Button("Rename…") { workspace.renameTarget = workspace.active?.url }
-                .disabled(workspace.active == nil)
-            Button("Move to Trash") { if let url = workspace.active?.url { workspace.moveToTrash(url) } }
+            Button("重命名…") { workspace.renameTarget = workspace.commandTarget }
+                .disabled(workspace.commandTarget == nil)
+            Button("移到废纸篓") { if let url = workspace.commandTarget { workspace.moveToTrash(url) } }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(workspace.active == nil)
+                .disabled(workspace.commandTarget == nil)
             Divider()
-            Button("Copy Path") { if let url = workspace.active?.url { FileService.copyPath(url) } }
+            Button("复制路径") { if let url = workspace.commandTarget { FileService.copyPath(url) } }
                 .keyboardShortcut("c", modifiers: [.command, .option])
-                .disabled(workspace.active == nil)
-            Button("Show in Finder") { if let url = workspace.active?.url { FileService.revealInFinder(url) } }
+                .disabled(workspace.commandTarget == nil)
+            Button("在 Finder 中显示") { if let url = workspace.commandTarget { FileService.revealInFinder(url) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(workspace.active == nil)
+                .disabled(workspace.commandTarget == nil)
         }
-        CommandGroup(after: .textEditing) {
+        CommandGroup(replacing: .textEditing) {
+            Button("查找…") { workspace.openFind() }
+                .keyboardShortcut("f")
+            Button("查找下一个") { workspace.find.next() }
+                .keyboardShortcut("g")
+            Button("查找上一个") { workspace.find.previous() }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
             Divider()
-            Button(workspace.active?.isManualEditing == true
-                   ? (workspace.active?.editsInPlace == true ? "Done Editing" : "Cancel Editing") : "Edit") {
-                workspace.toggleEditing()
-            }
-            .keyboardShortcut("e")
-            .disabled(!(workspace.active?.canEdit ?? false) || workspace.active?.isLive == true)
-            Button("Format JSON") { workspace.active?.formatJSONDraft() }
-                .disabled(!(workspace.active?.kind == .json && workspace.active?.isEditing == true))
+            Button(editTitle) { workspace.toggleEditing() }
+                .keyboardShortcut("e")
+                .disabled(!(active?.canEdit ?? false) || active?.isLive == true)
+            Button("完成编辑") { workspace.completeEditing() }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!(active?.isManualEditing ?? false))
+            Button("格式化 JSON") { active?.formatJSONDraft() }
+                .keyboardShortcut("f", modifiers: [.shift, .option])
+                .disabled(!(active?.kind == .json && active?.isEditing == true))
         }
         CommandGroup(replacing: .sidebar) {
-            Button(settings.sidebarVisible ? "Hide Sidebar" : "Show Sidebar") {
-                if workspace.sidebarTemporarilyShown { workspace.sidebarTemporarilyShown = false }
-                else { settings.sidebarVisible.toggle() }
-            }
-            .keyboardShortcut("s", modifiers: [.command, .control])
-            Button(workspace.filesVisible ? "Hide Files" : "Show Files") { workspace.filesVisible.toggle() }
+            Button(settings.sidebarVisible ? "隐藏左栏" : "显示左栏") { workspace.toggleSidebar() }
+                .keyboardShortcut("\\", modifiers: .command)
+            Button(settings.inspectorVisible ? "隐藏检查器" : "显示检查器") { workspace.toggleInspector() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+            Divider()
+            Button(workspace.isFocusMode ? "退出全屏查看" : "全屏查看") { workspace.toggleFocusMode() }
                 .keyboardShortcut("f", modifiers: [.command, .control])
-            Button(settings.outlineVisible ? "Hide Outline" : "Show Outline") { settings.outlineVisible.toggle() }
-                .keyboardShortcut("o", modifiers: [.command, .control])
+                .disabled(!workspace.canEnterFocusMode && !workspace.isFocusMode)
+            Button(AIAssistant.shared.isOpen ? "收起 AI 助手" : "AI 助手") { AIAssistant.shared.toggle() }
+                .keyboardShortcut("j")
+                .disabled(workspace.activeDocumentURL == nil && !AIAssistant.shared.isOpen)
             Divider()
-            Button(workspace.isReading ? "Exit Full Screen Reading" : "Full Screen Reading") {
-                if workspace.isReading { workspace.exitReading() } else { workspace.enterReading() }
-            }
-            .keyboardShortcut("r", modifiers: [.command, .control])
-            .disabled(workspace.active == nil)
-            Divider()
-            Button("Actual Size") { workspace.setZoom(1) }
+            Button("实际大小") { workspace.setZoom(1) }
                 .keyboardShortcut("0")
-            Button("Zoom In") { workspace.stepZoom(0.1) }
+            Button("放大") { workspace.stepZoom(0.1) }
                 .keyboardShortcut("+")
-            Button("Zoom Out") { workspace.stepZoom(-0.1) }
+            Button("缩小") { workspace.stepZoom(-0.1) }
                 .keyboardShortcut("-")
             Divider()
         }
-        CommandMenu("Go") {
-            Button("Back") { workspace.goBack() }
+        CommandMenu("前往") {
+            Button("后退") { workspace.goBack() }
                 .keyboardShortcut("[")
                 .disabled(!workspace.canGoBack)
-            Button("Forward") { workspace.goForward() }
+            Button("前进") { workspace.goForward() }
                 .keyboardShortcut("]")
                 .disabled(!workspace.canGoForward)
             Divider()
-            Button("Next Tab") { workspace.selectNextTab(1) }
-                .keyboardShortcut("]", modifiers: [.command, .shift])
-            Button("Previous Tab") { workspace.selectNextTab(-1) }
-                .keyboardShortcut("[", modifiers: [.command, .shift])
+            Button("空间") { workspace.go(.folder(workspace.libraryRoot.rootURL)) }
+            ForEach(SmartView.allCases, id: \.self) { view in
+                Button(view.title) { workspace.go(.smart(view)) }
+            }
         }
+    }
+
+    private var editTitle: String {
+        guard let s = active, s.isManualEditing else { return "编辑" }
+        return s.editsInPlace ? "完成编辑" : "取消编辑"
     }
 }
 

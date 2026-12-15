@@ -1,0 +1,36 @@
+/* Shared base for King web surfaces. Colors come from tokens (applyTheme sets the variables);
+   the fallbacks below are the Paper light palette so a page renders sensibly before theme.set. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --zoom: 1;
+  --stage: #e7e3dc; --win: #fbfaf7; --toolbar: #f5f3ef; --side: #f1eee8; --insp: #f5f3ef;
+  --paper: #fffdf9; --card: #ffffff; --accent: #3c6ff0; --on-accent: #fff;
+  --text: #1f1d1a; --text2: #6c6760; --text3: #a39d94;
+  --line: rgba(40,30,20,.09); --line2: rgba(40,30,20,.15);
+  --hover: rgba(60,40,20,.05); --press: rgba(60,40,20,.09);
+  --codebg: #f7f5f1; --menu: rgba(252,251,249,.95);
+  --sel: color-mix(in srgb, var(--accent) 13%, transparent);
+  --selring: color-mix(in srgb, var(--accent) 62%, transparent);
+  --hl-k: #7a3fb8; --hl-s: #b3541e; --hl-n: #1f7a6d; --hl-b: #2f5fd0; --hl-c: #9a958c;
+  --fh: #ffe58a; --fh-cur: #ff9f1a; --fh-cur-text: #fff;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font); color: var(--text); background: var(--win);
+  -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+}
+::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+/* Find highlights (prototype mark.fh / mark.fh.cur) via the CSS Custom Highlight API. */
+::highlight(king-find) { background-color: var(--fh); color: inherit; }
+::highlight(king-find-cur) { background-color: var(--fh-cur); color: var(--fh-cur-text); }
+mark.fh { background: var(--fh); color: inherit; border-radius: 2px; padding: 0 1px; }
+mark.fh.cur { background: var(--fh-cur); color: var(--fh-cur-text); }
+
+/* Thin, theme-aware scrollbars. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }

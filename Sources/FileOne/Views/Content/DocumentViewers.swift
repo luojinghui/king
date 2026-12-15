@@ -48,6 +48,8 @@ struct PDFContentView: NSViewRepresentable {
         view.setAccessibilityLabel("PDF document \(session.displayName)")
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.pageChanged(_:)),
                                                name: .PDFViewPageChanged, object: view)
+        context.coordinator.view = view
+        session.findTarget = context.coordinator
         return view
     }
 
@@ -57,6 +59,7 @@ struct PDFContentView: NSViewRepresentable {
         if c.loadedVersion != version || c.loadedURL != session.url {
             c.loadedVersion = version
             c.loadedURL = session.url
+            c.clearFind()
             let document = PDFDocument(url: session.url)
             view.document = document
             guard document != nil else {
@@ -79,10 +82,36 @@ struct PDFContentView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, FindTarget {
         var session: DocumentSession
         var loadedVersion = -1
         var loadedURL: URL?
+        weak var view: ZoomablePDFView?
+        private var findQuery = ""
+        private var hits: [PDFSelection] = []
+
+        func find(_ q: String, index: Int) async -> (count: Int, index: Int) {
+            guard let view, let document = view.document else { return (0, 0) }
+            if q != findQuery {
+                findQuery = q
+                hits = document.findString(q, withOptions: [.caseInsensitive])
+            }
+            let n = hits.count
+            guard n > 0 else { view.highlightedSelections = nil; return (0, 0) }
+            let i = ((index % n) + n) % n
+            for (j, hit) in hits.enumerated() {
+                hit.color = j == i ? .systemOrange.withAlphaComponent(0.6) : .systemYellow.withAlphaComponent(0.4)
+            }
+            view.highlightedSelections = hits
+            view.go(to: hits[i])
+            return (n, i)
+        }
+
+        func clearFind() {
+            view?.highlightedSelections = nil
+            findQuery = ""
+            hits = []
+        }
 
         init(session: DocumentSession) { self.session = session }
 

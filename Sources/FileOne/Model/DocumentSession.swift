@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 import FileOneCore
 
 enum PendingLocation: Equatable {
@@ -15,7 +16,8 @@ enum DiskConflict: Equatable {
     case missing
 }
 
-/// Everything a tab owns: file identity, mode, draft, position and zoom.
+/// Everything an open document owns: file identity, mode, draft, position and zoom. Sessions are
+/// cached by the workspace so navigating back restores drafts and editors.
 @MainActor @Observable
 final class DocumentSession: Identifiable {
     enum Mode { case view, edit }
@@ -24,8 +26,6 @@ final class DocumentSession: Identifiable {
     var url: URL
     var kind: FileKind
     var mode: Mode = .view
-    /// Preview tabs come from single clicks and are replaced by the next preview.
-    var isPreview = false
     var decoded: DecodedText?
     var draft: String?
     var loadError: String?
@@ -57,6 +57,10 @@ final class DocumentSession: Identifiable {
     @ObservationIgnored var pdfPageIndex = 0
     @ObservationIgnored var bookmark: Data?
     @ObservationIgnored weak var editorTextView: NSTextView?
+    /// Native viewers (text, code, PDF) register themselves for ⌘F; web views are looked up by id.
+    @ObservationIgnored weak var findTarget: (any FindTarget)?
+    /// Web editors (bridge `editor.command`) take menu commands such as `format`.
+    @ObservationIgnored var editorCommand: ((String) -> Void)?
     @ObservationIgnored private var outlineTask: Task<Void, Never>?
 
     init(url: URL) {
@@ -75,20 +79,32 @@ final class DocumentSession: Identifiable {
     /// Markdown (WYSIWYG) and HTML (click-to-edit) are edited in place and saved as you go;
     /// "Done" leaves editing. JSON keeps Cancel and Save.
     var editsInPlace: Bool { kind == .markdown || kind == .html }
+    /// HTML editing surface: visual click-to-edit (default) or the source code editor.
+    var htmlSourceMode = false
+    /// HTML being edited visually on the rendered page.
+    var isVisualHTMLEditing: Bool { kind == .html && isEditing && !htmlSourceMode }
     /// Whether draft changes are written to disk automatically.
     var autosaves: Bool { isEditing && (isLive || editsInPlace) }
 
-    /// Called after typing pauses in a live tab; the workspace writes the draft to disk.
+    /// Called after typing pauses in an autosaving editor; the workspace writes the draft to disk.
     @ObservationIgnored static var autosaveHandler: ((DocumentSession) -> Void)?
     @ObservationIgnored private var autosaveTask: Task<Void, Never>?
+    /// True for ~2s after an autosave so the toolbar can flash 「已自动保存」.
+    private(set) var showsAutosaveNotice = false
+    @ObservationIgnored private var autosaveNoticeTask: Task<Void, Never>?
+
+    func flashAutosaveNotice() {
+        withAnimation(.easeOut(duration: 0.15)) { showsAutosaveNotice = true }
+        autosaveNoticeTask?.cancel()
+        autosaveNoticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { self.showsAutosaveNotice = false }
+        }
+    }
     var isDirty: Bool { draft != nil && draft != decoded?.text }
     var canEdit: Bool { kind.isText && decoded != nil }
     var hasOutline: Bool { kind == .markdown && !outline.isEmpty }
-
-    /// Text shown by previews. Full-screen reading of a draft uses the draft snapshot.
-    func previewText(useDraft: Bool) -> String {
-        useDraft ? (draft ?? text) : text
-    }
 
     func load() {
         do {
@@ -136,6 +152,7 @@ final class DocumentSession: Identifiable {
         draft = text
         saveError = nil
         editorReady = false
+        htmlSourceMode = false
         mode = .edit
         // Markdown opens at the preview's visible block instead (see MarkdownEditorWebView).
         if kind != .markdown || previewAnchor == nil {
@@ -160,7 +177,8 @@ final class DocumentSession: Identifiable {
             try? await Task.sleep(for: .milliseconds(250))
             guard let self, !Task.isCancelled, let draft = self.draft else { return }
             if self.kind == .markdown { self.outline = MarkdownRenderer.outline(draft) }
-            if self.kind == .json { self.jsonIssue = JSONFormatter.validate(draft) }
+            // Editing accepts JS object-literal syntax; saving converts it to JSON.
+            if self.kind == .json { self.jsonIssue = JSONFormatter.validate(draft, relaxed: self.isEditing) }
         }
     }
 
@@ -176,7 +194,8 @@ final class DocumentSession: Identifiable {
     /// Formats the JSON draft through the text view so the change is undoable.
     func formatJSONDraft() {
         guard kind == .json, let draft else { return }
-        switch JSONFormatter.format(draft) {
+        if isEditing, let editorCommand { editorCommand("format"); return }
+        switch JSONFormatter.format(draft, relaxed: true) {
         case .failure(let issue):
             jsonIssue = issue
         case .success(let pretty):
@@ -195,9 +214,5 @@ final class DocumentSession: Identifiable {
                 draftDidChange(pretty)
             }
         }
-    }
-
-    var currentLocation: DocumentLocation {
-        DocumentLocation(url: url, anchor: nil, scrollY: isEditing ? editorScrollY : scrollY)
     }
 }

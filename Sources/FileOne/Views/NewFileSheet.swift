@@ -1,45 +1,66 @@
 import SwiftUI
 import AppKit
 import FileOneCore
+import KingServices
 
-/// "New File" dialog: editable name with the base name pre-selected, and a location.
+/// Pending 「新建」 sheet: target folder and the preselected type.
+struct NewFileRequest: Identifiable, Equatable {
+    let id = UUID()
+    var folder: URL
+    var type: NewItemType
+}
+
+/// One naming sheet for every new file (documents, boards, JSON, …): the base name is preselected,
+/// the type tiles swap the extension, and any typed extension is kept as-is (spec 02 §5).
 struct NewFileSheet: View {
     let workspace: Workspace
-    @State var directory: URL
+    @State private var directory: URL
     @State private var name: String
+    @State private var type: NewItemType?
     @State private var error: String?
+    /// Bumped to make the field reselect the base name after a tile changes the name.
+    @State private var selectRequest = 0
     @Environment(\.dismiss) private var dismiss
 
-    init(workspace: Workspace, directory: URL) {
+    init(workspace: Workspace, request: NewFileRequest) {
         self.workspace = workspace
-        _directory = State(initialValue: directory)
-        _name = State(initialValue: FileNaming.nextDefaultName(in: directory))
+        _directory = State(initialValue: request.folder)
+        _type = State(initialValue: request.type)
+        _name = State(initialValue: FileNaming.nextDefaultName(in: request.folder, base: request.type.baseName,
+                                                               ext: request.type.fileExtension))
     }
 
-    private var isBinaryName: Bool {
-        let kind = FileKind.forExtension((name as NSString).pathExtension)
-        return !kind.isText
-    }
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var ext: String { (trimmed as NSString).pathExtension }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("New File").font(.title2.weight(.bold))
-            VStack(alignment: .leading, spacing: 6) {
-                Text("File name").font(.callout)
-                FileNameField(text: $name, onSubmit: create)
-                    .frame(height: 28)
-                    .accessibilityLabel("File name")
+        VStack(alignment: .leading, spacing: 16) {
+            Text("新建").font(.ui(size: 17, weight: .semibold))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("类型").font(.ui(size: 12)).foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(NewItemType.allCases) { t in tile(t) }
+                    customTile
+                }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Location").font(.callout)
+                Text("名称").font(.ui(size: 12)).foregroundStyle(.secondary)
+                FileNameField(text: $name, selectRequest: selectRequest, onSubmit: create)
+                    .frame(height: 28)
+                    .accessibilityLabel("文件名")
+                Text("也可以直接输入其他扩展名，如 notes.yaml")
+                    .font(.ui(size: 11)).foregroundStyle(.tertiary)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("位置").font(.ui(size: 12)).foregroundStyle(.secondary)
                 Button(action: chooseLocation) {
                     HStack {
-                        Text(AppSettings.displayPath(directory))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
                         Image(systemName: "folder").foregroundStyle(.secondary)
+                        Text(locationTitle).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Text("更改…").foregroundStyle(.secondary)
                     }
+                    .font(.ui(size: 13))
                     .padding(.horizontal, 10)
                     .frame(height: 28)
                     .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
@@ -47,16 +68,7 @@ struct NewFileSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Choose a different folder for this file")
-                .accessibilityLabel("Location, \(directory.path)")
-                .accessibilityHint("Choose a folder")
-            }
-            if isBinaryName {
-                Label("This creates an empty file. King can't edit this type; use “Open in Default App” after creating it.",
-                      systemImage: "info.circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("位置：\(locationTitle)")
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -66,18 +78,93 @@ struct NewFileSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("取消", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create", action: create)
+                Button("创建", action: create)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(trimmed.isEmpty)
             }
-            .controlSize(.large)
         }
         .padding(22)
-        .frame(width: 400)
-        .onChange(of: name) { _, _ in error = nil }
+        .frame(width: 520)
+        .onChange(of: name) { _, _ in
+            error = nil
+            type = NewItemType.forExtension(ext)
+        }
+    }
+
+    private var locationTitle: String {
+        let lib = workspace.libraryRoot
+        guard lib.contains(directory) else { return AppSettings.displayPath(directory) }
+        let rel = lib.store.relativePath(of: directory) ?? ""
+        return rel.isEmpty ? "空间" : "空间 / " + rel.replacingOccurrences(of: "/", with: " / ")
+    }
+
+    /// Type tile: icon + full name, the whole cell is the hit area.
+    private func tile(_ t: NewItemType) -> some View {
+        let on = type == t
+        return Button { pick(t) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: t.symbolName)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 18)
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                Text(t.title)
+                    .font(.ui(size: 12.5, weight: on ? .semibold : .regular))
+                    .lineLimit(1)
+                    .fixedSize()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .foregroundStyle(on ? Color.accentColor : Color.primary)
+            .background(on ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.045),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(on ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.06), lineWidth: on ? 1.2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(".\(t.fileExtension)")
+        .accessibilityLabel(t.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Lights up when the typed extension matches no preset type.
+    private var customTile: some View {
+        let on = type == nil
+        return HStack(spacing: 8) {
+            Image(systemName: "ellipsis.curlybraces")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 18)
+                .foregroundStyle(on ? Color.accentColor : Color.secondary)
+            Text(on && !ext.isEmpty ? "自定义 .\(ext)" : "自定义")
+                .font(.ui(size: 12.5, weight: on ? .semibold : .regular))
+                .lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+        .foregroundStyle(on ? Color.accentColor : Color.secondary)
+        .background(on ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(on ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.18),
+                          style: StrokeStyle(lineWidth: on ? 1.2 : 1, dash: on ? [] : [3, 2])))
+        .help("在名称中输入任意扩展名，如 notes.yaml")
+    }
+
+    /// Swaps the extension; an untouched default base name follows the type (未命名文档 ↔ 未命名画板).
+    private func pick(_ t: NewItemType) {
+        var base = (trimmed as NSString).deletingPathExtension
+        let defaults = Set(NewItemType.allCases.map(\.baseName))
+        if base.isEmpty || defaults.contains(where: { base == $0 || base.hasPrefix($0 + " ") }) {
+            base = (FileNaming.nextDefaultName(in: directory, base: t.baseName, ext: t.fileExtension) as NSString)
+                .deletingPathExtension
+        }
+        name = base + "." + t.fileExtension
+        type = t
+        selectRequest += 1
     }
 
     private func chooseLocation() {
@@ -86,13 +173,14 @@ struct NewFileSheet: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.directoryURL = directory
-        panel.prompt = "Choose"
-        if panel.runModal() == .OK, let url = panel.url { directory = url }
+        panel.prompt = "选择"
+        if panel.runModal() == .OK, let url = panel.url { directory = workspace.creatableFolder(url) }
     }
 
     private func create() {
+        guard !trimmed.isEmpty else { return }
         do {
-            try workspace.createFile(named: name, in: directory)
+            try workspace.createFile(named: trimmed, in: directory)
             dismiss()
         } catch {
             self.error = error.localizedDescription
@@ -100,9 +188,10 @@ struct NewFileSheet: View {
     }
 }
 
-/// NSTextField that selects only the base name when it first appears.
+/// NSTextField that focuses itself and selects only the base name (on appear and on each `selectRequest`).
 private struct FileNameField: NSViewRepresentable {
     @Binding var text: String
+    var selectRequest: Int
     let onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -113,22 +202,28 @@ private struct FileNameField: NSViewRepresentable {
         field.font = .systemFont(ofSize: 14)
         field.bezelStyle = .roundedBezel
         field.focusRingType = .default
-        DispatchQueue.main.async {
-            field.window?.makeFirstResponder(field)
-            if let editor = field.currentEditor() {
-                editor.selectedRange = FileNaming.baseNameRange(of: field.stringValue)
-            }
-        }
+        context.coordinator.lastSelect = selectRequest
+        DispatchQueue.main.async { Self.selectBase(field) }
         return field
     }
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
         if field.stringValue != text { field.stringValue = text }
+        if context.coordinator.lastSelect != selectRequest {
+            context.coordinator.lastSelect = selectRequest
+            DispatchQueue.main.async { Self.selectBase(field) }
+        }
+    }
+
+    static func selectBase(_ field: NSTextField) {
+        field.window?.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = FileNaming.baseNameRange(of: field.stringValue)
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: FileNameField
+        var lastSelect = 0
         init(_ parent: FileNameField) { self.parent = parent }
 
         func controlTextDidChange(_ note: Notification) {

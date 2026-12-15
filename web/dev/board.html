@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King board · dev</title>
+<!--
+  Dev harness for the board surface. Build first: `cd web && npm run build` (or `npm run dev`).
+  Without a native transport, board.js installs src/board/mock.ts (fixtures, files.list, asset.resolve).
+  URL params: board=canvas|flow|empty|stress  theme=paper|mist|moss|dusk|terra|sakura|ocean|graphite  dark=1
+              drawer=library|project  sel=<id>[,<id>]  topic=<mind topic id>  find=<query>
+              missing=<id>  trashed=<id>  fit=<maxZoom>  shot=1 (hide this panel)
+  Examples: ?board=canvas  ?board=flow&sel=m1&topic=b  ?board=canvas&drawer=project&sel=c6
+-->
+<style>
+  #dev{position:fixed;left:12px;bottom:12px;z-index:100;display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:10px;
+    background:rgba(30,30,32,.85);color:#eee;font:12px -apple-system,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  #dev select,#dev button{font:inherit;background:#3a3a3d;color:#eee;border:0;border-radius:6px;padding:3px 6px}
+  #dev label{display:flex;gap:4px;align-items:center}
+</style>
+</head>
+<body>
+<div id="board"></div>
+<div id="dev">
+  <select id="dv-board">
+    <option value="canvas">产品构思.kcanvas</option>
+    <option value="flow">路线规划.kflow</option>
+    <option value="empty">空白画板</option>
+    <option value="stress">500 节点压测</option>
+  </select>
+  <select id="dv-theme">
+    <option>paper</option><option>mist</option><option>moss</option><option>dusk</option>
+    <option>terra</option><option>sakura</option><option>ocean</option><option>graphite</option>
+  </select>
+  <label><input type="checkbox" id="dv-dark">dark</label>
+  <button id="dv-fit">fit</button>
+</div>
+<script src="../../Resources/Web/board.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const $ = (id) => document.getElementById(id);
+  if (q.get('shot') === '1') $('dev').style.display = 'none';
+  $('dv-board').value = q.get('board') || 'canvas';
+  $('dv-theme').value = q.get('theme') || 'paper';
+  $('dv-dark').checked = q.get('dark') === '1';
+  $('dv-board').onchange = (e) => window.kingDev.load(e.target.value);
+  const theme = () => window.kingDev.theme($('dv-theme').value, $('dv-dark').checked);
+  $('dv-theme').onchange = theme;
+  $('dv-dark').onchange = theme;
+  $('dv-fit').onclick = () => window.kingDev.send({ v: 1, type: 'board.command', command: 'fitAll' });
+  for (const el of $('dev').querySelectorAll('select,button,input')) el.addEventListener('keydown', (e) => e.stopPropagation());
+</script>
+</body>
+</html>

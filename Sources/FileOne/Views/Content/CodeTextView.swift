@@ -149,8 +149,8 @@ struct CodeTextView: NSViewRepresentable {
         tv.isRichText = false
         tv.importsGraphics = false
         tv.allowsUndo = true
-        tv.usesFindBar = true
-        tv.isIncrementalSearchingEnabled = true
+        // ⌘F goes to King's find bar (FindTarget below), not NSTextView's own.
+        tv.usesFindBar = false
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticTextReplacementEnabled = false
@@ -191,11 +191,12 @@ struct CodeTextView: NSViewRepresentable {
         context.coordinator.shownText = initial
         context.coordinator.applyStyle(zoom: zoom, full: true)
         if editable { session.editorTextView = tv }
+        session.findTarget = context.coordinator
 
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.boundsChanged),
                                                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        // Restore the previous position for this tab.
+        // Restore the previous position for this document.
         let y = editable ? session.editorScrollY : session.scrollY
         DispatchQueue.main.async {
             if let line = jumpLine { context.coordinator.jump(to: line) }
@@ -214,6 +215,7 @@ struct CodeTextView: NSViewRepresentable {
             let y = scroll.contentView.bounds.origin.y
             tv.string = text
             c.shownText = text
+            c.invalidateFind()
             c.applyStyle(zoom: zoom, full: true)
             tv.scroll(NSPoint(x: 0, y: y))
         }
@@ -231,7 +233,7 @@ struct CodeTextView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, FindTarget {
         var parent: CodeTextView
         weak var textView: SourceTextView?
         weak var ruler: LineNumberRuler?
@@ -287,6 +289,7 @@ struct CodeTextView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let tv = textView else { return }
+            invalidateFind()
             parent.session.draftDidChange(tv.string)
             tv.rebuildLineStarts()
             ruler?.updateThickness()
@@ -315,6 +318,67 @@ struct CodeTextView: NSViewRepresentable {
                 let active = parent.session.outline.last { $0.line <= line }?.anchor ?? parent.session.outline.first?.anchor
                 if parent.session.activeAnchor != active { parent.session.activeAnchor = active }
             }
+        }
+
+        // MARK: Find
+
+        private var findQuery = ""
+        private var findRanges: [NSRange] = []
+
+        func invalidateFind() { findQuery = "" }
+
+        func find(_ q: String, index: Int) async -> (count: Int, index: Int) {
+            guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return (0, 0) }
+            if q != findQuery {
+                findQuery = q
+                findRanges = Self.ranges(of: q, in: tv.string as NSString)
+            }
+            removeHighlights()
+            let n = findRanges.count
+            guard n > 0 else { return (0, 0) }
+            let i = ((index % n) + n) % n
+            for (j, r) in findRanges.enumerated() {
+                lm.addTemporaryAttribute(.backgroundColor, value: j == i ? Self.currentMatch : Self.match,
+                                         forCharacterRange: r)
+            }
+            // Current match a third of the way down the viewport.
+            let range = findRanges[i]
+            lm.ensureLayout(forCharacterRange: range)
+            let rect = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil),
+                                       in: tc)
+            let visible = tv.enclosingScrollView?.contentView.bounds.height ?? tv.visibleRect.height
+            tv.scroll(NSPoint(x: 0, y: max(0, rect.minY + tv.textContainerOrigin.y - visible / 3)))
+            tv.showFindIndicator(for: range)
+            return (n, i)
+        }
+
+        func clearFind() {
+            removeHighlights()
+            findQuery = ""
+            findRanges = []
+        }
+
+        private func removeHighlights() {
+            guard let tv = textView, let lm = tv.layoutManager else { return }
+            lm.removeTemporaryAttribute(.backgroundColor,
+                                        forCharacterRange: NSRange(location: 0, length: (tv.string as NSString).length))
+        }
+
+        private static let match = NSColor.systemYellow.withAlphaComponent(0.4)
+        private static let currentMatch = NSColor.systemOrange.withAlphaComponent(0.75)
+
+        static func ranges(of q: String, in text: NSString) -> [NSRange] {
+            guard !q.isEmpty else { return [] }
+            var out: [NSRange] = []
+            var search = NSRange(location: 0, length: text.length)
+            while search.length > 0 {
+                let r = text.range(of: q, options: [.caseInsensitive], range: search)
+                if r.location == NSNotFound { break }
+                out.append(r)
+                let next = NSMaxRange(r)
+                search = NSRange(location: next, length: text.length - next)
+            }
+            return out
         }
 
         func jump(to line: Int) {

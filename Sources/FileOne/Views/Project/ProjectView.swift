@@ -1,0 +1,191 @@
+import SwiftUI
+import KingServices
+
+/// Project view (spec 03 §2): header, 300 pt outline and preview. Selecting changes
+/// `Location.project.selection` without history.
+struct ProjectView: View {
+    @Bindable var workspace: Workspace
+    let project: Project
+    let selection: URL?
+
+    var body: some View {
+        @Bindable var m = ProjectModels.shared.model(project.id, workspace: workspace)
+        Group {
+            switch m.access {
+            case .available?:
+                content(m)
+            case .missing?:
+                MessageView(symbol: "exclamationmark.triangle", title: "找不到“\(project.name)”",
+                            message: "项目目录 \(ProjectStyle.abbreviated(project.path)) 已被移动或删除。") {
+                    Button("重新定位…") { ProjectActions.reauthorize(project, workspace: workspace) }
+                    Button("移除项目", role: .destructive) { workspace.removeProject(project.id) }
+                }
+            case .unauthorized?:
+                MessageView(symbol: "lock", title: "需要重新授权",
+                            message: "King 无法访问 \(ProjectStyle.abbreviated(project.path))。重新选择该文件夹以恢复访问。") {
+                    Button("重新授权") { ProjectActions.reauthorize(project, workspace: workspace) }
+                    Button("移除项目", role: .destructive) { workspace.removeProject(project.id) }
+                }
+            case nil:
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: project.id) {
+            m.load()
+            workspace.find.registeredTarget = m
+        }
+        .onDisappear {
+            if (workspace.find.registeredTarget as AnyObject?) === m { workspace.find.registeredTarget = nil }
+            m.git.deactivate()
+        }
+        .sheet(item: Bindable(m.git).pendingSwitch) { p in
+            SwitchBranchDialog(workspace: workspace, git: m.git, pending: p)
+        }
+        .sheet(item: $m.copyRequest) { req in
+            ProjectCopyDialog(workspace: workspace, model: m, project: project, items: req.items)
+        }
+        .sheet(item: $m.boardRequest) { req in
+            ProjectBoardDialog(workspace: workspace, model: m, project: project, items: req.items)
+        }
+    }
+
+    private func content(_ m: ProjectModel) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if m.outlineCollapsed {
+                    CollapsedOutlineRail(model: m)
+                } else {
+                    ProjectOutlinePanel(workspace: workspace, model: m, selection: selection)
+                        .frame(width: 300)
+                }
+                Rectangle().fill(Color.chromeLine).frame(width: 1)
+                ProjectPreviewPanel(workspace: workspace, model: m, project: project, selection: selection)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .overlay(alignment: .bottom) {
+                if !m.checked.isEmpty {
+                    ProjectMultiSelectBar(model: m, selection: selection)
+                        .padding(.bottom, 22)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .overlay(alignment: .top) {
+                if let t = m.toast { ProjectToastView(toast: t) { m.toast = nil }.padding(.top, 12) }
+            }
+            .animation(.easeOut(duration: 0.18), value: m.checked.isEmpty)
+        }
+        .background { shortcuts(m) }
+    }
+
+    /// ⌥⌘L, ⌥⌘0 and esc (clear checks) while the project is on screen.
+    private func shortcuts(_ m: ProjectModel) -> some View {
+        Group {
+            Button("聚焦当前文件") { m.focus(on: selection) }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+            Button("收起目录大纲") { m.toggleOutline() }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+            if m.git.isRepo {
+                Button("文件") { m.setOutlineMode(.files, selection: selection) }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button("变更") { m.setOutlineMode(.changes, selection: selection) }.keyboardShortcut("2", modifiers: [.command, .option])
+            }
+            if !m.checked.isEmpty {
+                Button("清除勾选") { m.checked = [] }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: Collapsed outline
+
+/// Narrow rail left when the outline is collapsed: the way back.
+private struct CollapsedOutlineRail: View {
+    let model: ProjectModel
+
+    var body: some View {
+        VStack {
+            ToolbarButton(symbol: "sidebar.left", help: "展开目录大纲 ⌥⌘0") { model.setOutlineCollapsed(false) }
+                .padding(.top, 8)
+            Spacer()
+        }
+        .frame(width: 40)
+        .frame(maxHeight: .infinity)
+        .background(Color.sidebarBackground.opacity(0.55))
+    }
+}
+
+struct ProjectBadge: View {
+    let text: String
+    var tint: Color?
+
+    var body: some View {
+        Text(text)
+            .font(.ui(size: 10.5, weight: .medium))
+            .foregroundStyle(tint ?? .secondary)
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+            .background((tint ?? .primary).opacity(tint == nil ? 0.06 : 0.12), in: RoundedRectangle(cornerRadius: 5))
+            .fixedSize()
+    }
+}
+
+// MARK: Multi-select bar and toast
+
+private struct ProjectMultiSelectBar: View {
+    let model: ProjectModel
+    let selection: URL?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("已选 \(model.checked.count) 项").font(.ui(size: 13, weight: .medium))
+            barButton("复制到空间", symbol: "square.and.arrow.down") { model.requestCopy(selection: selection) }
+            barButton("引用到画板", symbol: "rectangle.on.rectangle") { model.requestBoard(selection: selection) }
+            Button { model.checked = [] } label: {
+                Image(systemName: "xmark").font(.ui(size: 11, weight: .semibold)).frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .hoverTip("清除勾选 esc")
+            .accessibilityLabel("清除勾选")
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .frame(height: 42)
+        .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+    }
+
+    private func barButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.ui(size: 12.5))
+                .padding(.horizontal, 9)
+                .frame(height: 26)
+                .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ProjectToastView: View {
+    let toast: ProjectToast
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(toast.text).font(.ui(size: 12.5))
+            if let title = toast.actionTitle, let action = toast.action {
+                Button(title) { action(); dismiss() }
+                    .buttonStyle(.plain)
+                    .font(.ui(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
+}

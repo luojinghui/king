@@ -1,0 +1,29 @@
+{
+  "format": "king.board",
+  "version": 1,
+  "kind": "canvas",
+  "nodes": [
+    { "id": "fA", "k": "frame", "x": 360, "y": 0, "w": 820, "h": 330, "title": "分支 A · 文库与画廊", "color": "blue" },
+    { "id": "fC", "k": "frame", "x": 1240, "y": 0, "w": 470, "h": 330, "title": "分支 C · 待验证", "color": "amber" },
+    { "id": "fB", "k": "frame", "x": 360, "y": 410, "w": 1420, "h": 360, "title": "分支 B · 画板引用文件", "color": "violet" },
+    { "id": "t1", "k": "text", "x": 0, "y": 40, "w": 320, "t": "产品构思", "sub": "一个想法展开多条分支 —— 每个分组是一条思路" },
+    { "id": "i1", "k": "idea", "x": 0, "y": 330, "t": "文档即卡片", "sub": "King v7 核心想法" },
+    { "id": "c1", "k": "card", "x": 390, "y": 40, "ref": { "scope": "library", "id": "L-v7plan", "path": "产品设计/2026/v7 改造方案.md" } },
+    { "id": "c2", "k": "card", "x": 640, "y": 40, "ref": { "scope": "library", "id": "L-sucai", "path": "产品设计/2026/素材" } },
+    { "id": "s1", "k": "sticky", "x": 900, "y": 60, "t": "目录是空间，\n文档是卡片。", "color": "yellow" },
+    { "id": "s2", "k": "sticky", "x": 1265, "y": 50, "t": "画板里引用的文件被修改后，卡片是否保留历史版本？", "color": "pink" },
+    { "id": "s3", "k": "sticky", "x": 1490, "y": 110, "t": "项目文件引用：原文件更新后同步，带来源标记", "color": "green" },
+    { "id": "h1", "k": "html", "x": 390, "y": 450, "ref": { "scope": "library", "id": "L-landing", "path": "产品设计/2026/landing.html" } },
+    { "id": "c3", "k": "card", "x": 800, "y": 455, "ref": { "scope": "library", "id": "L-tokens", "path": "产品设计/2026/tokens.json" } },
+    { "id": "c4", "k": "card", "x": 1050, "y": 455, "ref": { "scope": "library", "id": "L-arch", "path": "产品设计/2026/架构说明.pdf" } },
+    { "id": "c5", "k": "card", "x": 1290, "y": 455, "ref": { "scope": "library", "id": "L-talk", "path": "产品设计/2026/调研/访谈录音整理.txt" } },
+    { "id": "c6", "k": "card", "x": 1540, "y": 455, "ref": { "scope": "project", "project": "P-xy-web", "path": "docs/设计规范.md" } }
+  ],
+  "edges": [
+    { "id": "e1", "a": "i1", "b": "fA", "l": "分支 A" },
+    { "id": "e2", "a": "i1", "b": "fB", "l": "分支 B" },
+    { "id": "e3", "a": "fA", "b": "fC", "l": "疑问", "dash": true },
+    { "id": "e4", "a": "h1", "b": "c3", "l": "依赖 tokens" },
+    { "id": "e5", "a": "c3", "b": "c4", "l": "引用", "dash": true }
+  ]
+}

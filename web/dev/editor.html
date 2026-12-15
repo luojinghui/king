@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- Dev page for the md / code editor surfaces with the in-memory mock bridge.
+     Build first (cd web && npm run build), then open this file directly (file://) or serve web/ and ../Resources.
+     Query: ?surface=md|code|json|json-bad|html|css|yaml|txt &theme=paper &dark=1 &edit=1 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King · editor dev</title>
+<style>
+  #devbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 1000; display: flex; align-items: center; gap: 8px;
+    padding: 0 12px; font: 12px -apple-system, "PingFang SC", sans-serif; color: var(--text, #222);
+    background: var(--toolbar, #f5f3ef); border-bottom: 1px solid var(--line, #ddd);
+  }
+  #devbar select, #devbar input, #devbar button {
+    font: inherit; color: inherit; background: var(--card, #fff); border: 1px solid var(--line2, #ccc); border-radius: 6px; padding: 3px 6px;
+  }
+  #devbar button { cursor: pointer; }
+  #devbar label { display: inline-flex; gap: 4px; align-items: center; }
+  #devbar .cnt { min-width: 56px; color: var(--text3, #999); }
+  #devbar .sp { flex: 1; }
+  #devlog { color: var(--text3, #999); max-width: 320px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  body { padding-top: 44px; }
+  #app { top: 44px !important; }
+</style>
+</head>
+<body>
+<div id="devbar">
+  <b>King editor</b>
+  <select id="surface">
+    <option value="md">Markdown</option><option value="code">JavaScript</option><option value="json">JSON</option>
+    <option value="json-bad">JSON (invalid)</option><option value="html">HTML split</option><option value="css">CSS</option>
+    <option value="yaml">YAML</option><option value="txt">TXT</option>
+  </select>
+  <select id="theme">
+    <option>paper</option><option>mist</option><option>moss</option><option>dusk</option>
+    <option>terra</option><option>sakura</option><option>ocean</option><option>graphite</option>
+  </select>
+  <label><input type="checkbox" id="dark">深色</label>
+  <label><input type="checkbox" id="edit">编辑</label>
+  <label>缩放 <input type="range" id="zoom" min="0.8" max="1.5" step="0.05" value="1" style="width:70px"></label>
+  <input id="find" placeholder="在当前文档中查找" style="width:140px">
+  <span class="cnt" id="cnt"></span>
+  <button id="prev" title="上一个">⌃</button><button id="next" title="下一个">⌄</button>
+  <button id="fmt" title="格式化 ⇧⌥F">格式化</button>
+  <label><input type="checkbox" id="wrap">换行</label>
+  <span class="sp"></span>
+  <span id="devlog"></span>
+</div>
+<script>
+(() => {
+  const SAMPLES = {
+    md: { lang: 'md', name: '路线规划.md', text: `# 路线规划 2026
+
+King 是一个**原生**的 macOS 文档工作台。这里有一段 \`inline code\` 和一个[链接](./设计规范.md)。
+
+## 阶段目标
+
+- 文库：身份服务、元数据与卡片
+- 项目：目录大纲与源码编辑
+- 画板：思维导图、流程图、时序图
+
+> 写得慢一点，想得清楚一点。
+
+### 时间表
+
+| 阶段 | 时间 |
+| --- | --- |
+| P1 | 一月 |
+| P2 | 三月 |
+
+\`\`\`js
+const king = { version: 7 };
+\`\`\`
+
+## 风险
+
+查找测试：路线、路线、路线。
+` },
+    code: { lang: 'js', name: 'main.js', text: `// King demo\nimport { applyTheme } from './tokens';\n\nexport function boot(theme = 'paper', dark = false) {\n  const n = 42, s = "hello";\n  if (dark) {\n    applyTheme(theme, true);\n  }\n  return [n, s].map((x) => String(x));\n}\n` },
+    json: { lang: 'json', name: 'package.json', text: '{"name":"xy-web","version":"1.0.0","private":true,"scripts":{"dev":"vite","build":"vite build"},"big":12345678901234567890,"tags":[],"nested":{"2":"two","1":"one"}}\n' },
+    'json-bad': { lang: 'json', name: 'broken.json', text: '{\n  "name": "xy-web",\n  "version": 1.0.0,\n  "ok": true\n}\n' },
+    html: { lang: 'html', name: 'index.html', text: `<!doctype html><html><body style="margin:0;font-family:-apple-system,PingFang SC,sans-serif">
+<div style="height:150px;padding:28px 26px;color:#fff;background:linear-gradient(135deg,#3b4a8a,#8a5a9a 60%,#e9a27a)">
+<div style="font:600 26px Georgia,serif">Write slower.</div><div style="opacity:.85">A quiet place for your documents.</div>
+<button onclick="this.textContent='已点击 ✓'" style="margin-top:14px;border:0;border-radius:6px;padding:7px 14px;font-weight:600">开始使用</button></div>
+<div style="display:flex;gap:10px;padding:14px 26px"><a href="./about.html">关于</a> · <a href="https://example.com">外部链接</a></div>
+</body></html>
+` },
+    css: { lang: 'css', name: 'main.css', text: `:root {\n  --accent: #3c6ff0; /* theme */\n}\n.card { border-radius: 14px; padding: 12px 16px; }\n` },
+    yaml: { lang: 'yaml', name: 'config.yml', text: `# deploy\nname: king\nversion: 7\nfeatures:\n  - library\n  - boards\nenabled: true\n` },
+    txt: { lang: 'txt', name: 'CHANGELOG.txt', text: 'v7.0\r\n- 新的文库与画板\r\n- 查找与快速打开\r\n' },
+  };
+  const q = new URLSearchParams(location.search);
+  const surface = SAMPLES[q.get('surface')] ? q.get('surface') : 'md';
+  const sample = SAMPLES[surface];
+  const isMd = surface === 'md';
+  const bundle = isMd ? 'md-editor' : 'code-editor';
+  const $ = (id) => document.getElementById(id);
+  $('surface').value = surface;
+  $('theme').value = q.get('theme') || 'paper';
+  $('dark').checked = q.get('dark') === '1';
+  $('edit').checked = q.get('edit') !== '0';
+  $('fmt').hidden = !surface.startsWith('json');
+  $('wrap').hidden = isMd;
+  const base = q.get('assets') || '../../Resources/Web/';
+
+  const css = document.createElement('link');
+  css.rel = 'stylesheet'; css.href = base + bundle + '.css';
+  document.head.appendChild(css);
+  const s = document.createElement('script');
+  s.src = base + bundle + '.js';
+  s.onload = start;
+  s.onerror = () => { $('devlog').textContent = '找不到 ' + s.src + '，先运行 npm run build'; };
+  document.body.appendChild(s);
+
+  let findIndex = 0;
+  const send = (m) => window.kingMock.send({ v: 1, ...m });
+  const log = (t) => { $('devlog').textContent = t; };
+
+  function start() {
+    const mock = window.kingMock;
+    mock.quiet = q.get('quiet') === '1';
+    mock.on('*', (m) => { if (m.type !== 'ui.state' && m.type !== 'scroll') log(m.type + (m.dirty !== undefined ? ' dirty=' + m.dirty : '')); });
+    mock.on('ui.state', (m) => { if (m.jsonError) log('JSON error ' + m.jsonError.line + ':' + m.jsonError.col); });
+    send({
+      type: 'doc.load', id: 'dev-' + surface, kind: isMd ? 'markdown' : 'code', text: sample.text, readOnly: false,
+      editing: $('edit').checked, language: sample.lang, fileName: sample.name, theme: $('theme').value, dark: $('dark').checked,
+      zoom: 1, rev: '1', header: isMd ? { meta: '编辑于 25 分钟前 · 产品设计 / 2026' } : undefined,
+      formatOnView: surface === 'json',
+    }).then(() => { if (q.get('find')) { $('find').value = q.get('find'); runFind(0); } });
+  }
+  function runFind(i) {
+    const query = $('find').value;
+    if (!query) { send({ type: 'find.clear' }); $('cnt').textContent = ''; return; }
+    send({ type: 'find.run', query, index: i }).then((r) => {
+      findIndex = r.index;
+      $('cnt').textContent = r.count ? (r.index + 1) + ' / ' + r.count : '无结果';
+    });
+  }
+  const theme = () => send({ type: 'theme.set', theme: $('theme').value, dark: $('dark').checked });
+  $('surface').onchange = () => { q.set('surface', $('surface').value); location.search = q.toString(); };
+  $('theme').onchange = theme;
+  $('dark').onchange = theme;
+  $('edit').onchange = () => send({ type: 'mode.set', editing: $('edit').checked });
+  $('zoom').oninput = () => send({ type: 'zoom.set', zoom: Number($('zoom').value) });
+  $('find').oninput = () => runFind(0);
+  $('find').onkeydown = (e) => { if (e.key === 'Enter') runFind(findIndex + (e.shiftKey ? -1 : 1)); if (e.key === 'Escape') { $('find').value = ''; runFind(0); } };
+  $('prev').onclick = () => runFind(findIndex - 1);
+  $('next').onclick = () => runFind(findIndex + 1);
+  $('fmt').onclick = () => send({ type: 'editor.command', command: 'format' });
+  $('wrap').onchange = () => send({ type: 'editor.options', softWrap: $('wrap').checked });
+})();
+</script>
+</body>
+</html>
