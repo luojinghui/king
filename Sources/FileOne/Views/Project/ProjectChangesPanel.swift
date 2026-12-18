@@ -393,8 +393,11 @@ private struct BranchPopover: View {
     let git: ProjectGit
     let dismiss: () -> Void
     @State private var query = ""
-    /// Keyboard highlight (index into the filtered list).
+    /// Single highlight shared by keyboard and mouse (index into the filtered list).
     @State private var highlighted = 0
+    @State private var scrollTarget: String?
+    /// Row under the mouse; mapped onto `highlighted` so hover and ↑↓ never show two highlights.
+    @State private var hoveredID: String?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -413,6 +416,7 @@ private struct BranchPopover: View {
                     .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                         guard !list.isEmpty else { return .handled }
                         highlighted = (highlighted + (press.key == .downArrow ? 1 : -1) + list.count) % list.count
+                        scrollTarget = list[highlighted].id
                         return .handled
                     }
                     .onChange(of: query) { highlighted = 0 }
@@ -432,17 +436,23 @@ private struct BranchPopover: View {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, row in
                             if i == 0, localCount > 0 { section("本地分支", localCount) }
                             if i == localCount { section("远程分支", list.count - localCount) }
-                            BranchRow(row: row, highlighted: i == highlighted) { switchTo(row.branch) }
+                            BranchRow(row: row, highlighted: i == highlighted,
+                                      onHover: { hoveredID = $0 ? row.id : (hoveredID == row.id ? nil : hoveredID) },
+                                      action: { switchTo(row.branch) })
                                 .equatable()
                                 .id(row.id)
                         }
                     }
                     .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
+                    .padding(.top, 2)
+                    .padding(.bottom, 6)
                 }
-                .onChange(of: highlighted) { if list.indices.contains(highlighted) { proxy.scrollTo(list[highlighted].id) } }
+                .onChange(of: scrollTarget) { if let id = scrollTarget { proxy.scrollTo(id) } }
             }
-            .frame(height: min(420, CGFloat(max(1, list.count)) * 40 + 60))
+            .onChange(of: hoveredID) {
+                if let id = hoveredID, let i = list.firstIndex(where: { $0.id == id }) { highlighted = i }
+            }
+            .frame(height: min(420, CGFloat(max(1, list.count)) * 44 + 60))
             Divider()
             HStack(spacing: 6) {
                 Image(systemName: "clock").font(.ui(size: 11))
@@ -456,6 +466,10 @@ private struct BranchPopover: View {
             .frame(height: 30)
         }
         .frame(width: 340)
+        // The anchor chip lives in a `.tertiary` footer; reset inherited styling so rows aren't greyed out.
+        .foregroundStyle(.primary)
+        .font(.ui(size: 13))
+        .lineLimit(nil)
         .onAppear { searchFocused = true }
     }
 
@@ -467,7 +481,7 @@ private struct BranchPopover: View {
         }
         .font(.ui(size: 10.5, weight: .semibold))
         .foregroundStyle(.tertiary)
-        .padding(EdgeInsets(top: 9, leading: 8, bottom: 4, trailing: 8))
+        .padding(EdgeInsets(top: 10, leading: 10, bottom: 5, trailing: 10))
     }
 
     private func switchTo(_ b: GitBranch) {
@@ -481,8 +495,8 @@ private struct BranchPopover: View {
 private struct BranchRow: View, Equatable {
     let row: BranchRowData
     let highlighted: Bool
+    let onHover: (Bool) -> Void
     let action: () -> Void
-    @State private var hovering = false
 
     static func == (a: BranchRow, b: BranchRow) -> Bool { a.row == b.row && a.highlighted == b.highlighted }
 
@@ -494,12 +508,15 @@ private struct BranchRow: View, Equatable {
                 .foregroundStyle(Color.accentColor)
                 .opacity(b.isCurrent ? 1 : 0)
                 .frame(width: 14)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(b.name)
                     .font(.ui(size: 12.5, weight: b.isCurrent ? .semibold : .regular))
+                    .foregroundStyle(.primary)
                     .lineLimit(1).truncationMode(.middle)
-                Text(row.subtitle)
-                    .font(.ui(size: 10.5)).foregroundStyle(.tertiary).lineLimit(1)
+                if !row.subtitle.isEmpty {
+                    Text(row.subtitle)
+                        .font(.ui(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
             }
             Spacer(minLength: 4)
             if b.isRemote {
@@ -508,14 +525,16 @@ private struct BranchRow: View, Equatable {
                     .padding(.horizontal, 4)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.15)))
             } else if !row.badge.isEmpty {
-                Text(row.badge).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.tertiary)
+                Text(row.badge).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(height: 40)
-        .background(highlighted || hovering ? Color.selectionFill : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .background(highlighted ? Color.selectionFill : .clear,
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .padding(.vertical, 2)
+        .onHover(perform: onHover)
         .onTapGesture(perform: action)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
