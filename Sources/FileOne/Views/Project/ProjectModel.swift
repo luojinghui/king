@@ -84,13 +84,15 @@ struct ProjectItem: Identifiable, Hashable {
     var size: Int64
     var childCount: Int?
     var modified: Date?
+    /// `.gitignore`d: shown dimmed, left out of search.
+    var ignored = false
     var id: String { rel }
     var isFolder: Bool { type == .folder }
     var isEditableText: Bool { type.isTextEditable && size <= 5 * 1024 * 1024 }
 
     init(_ n: ProjectNode) {
         rel = n.relativePath; url = n.url; name = n.name; type = n.type
-        size = n.size; childCount = n.childCount; modified = n.modified
+        size = n.size; childCount = n.childCount; modified = n.modified; ignored = n.ignored
     }
 
     init(rel: String, url: URL, name: String, isFolder: Bool) {
@@ -147,6 +149,9 @@ final class ProjectModels {
     }
 
     func drop(_ id: UUID) { models.removeValue(forKey: id) }
+
+    /// The model if the project was opened in this run (no side effects).
+    func existingModel(_ id: UUID) -> ProjectModel? { models[id] }
 }
 
 @MainActor @Observable
@@ -161,7 +166,11 @@ final class ProjectModel: FindTarget {
     /// Listed folders by relative path.
     private(set) var children: [String: [ProjectItem]] = [:]
     var expanded: Set<String> { didSet { persistExpanded() } }
-    var filter = ""
+    var filter = "" { didSet { if filter != oldValue { scheduleContentSearch() } } }
+    /// Files whose contents match the filter (rel → first matching line), for the current `contentQuery`.
+    private(set) var contentHits: [String: ContentSearchHit] = [:]
+    private(set) var contentQuery = ""
+    private(set) var contentSearching = false
     /// Full tree (for filter / expand all), built in the background.
     private(set) var index: [String: [ProjectItem]]?
     private(set) var indexing = false
@@ -176,6 +185,8 @@ final class ProjectModel: FindTarget {
     var toast: ProjectToast?
     /// Git state (spec/v7/12-git.md); `.none` for non-repositories.
     let git = ProjectGit()
+    /// Current Git branch (nil when not a repository, detached or not yet read).
+    var branchName: String? { git.branch?.head }
     /// 文件 | 变更, remembered per project.
     var outlineMode: OutlineMode {
         didSet { UserDefaults.standard.set(outlineMode.rawValue, forKey: "king.project.\(id.uuidString).outlineMode") }
@@ -185,6 +196,11 @@ final class ProjectModel: FindTarget {
     @ObservationIgnored private var rules = IgnoreRules()
     @ObservationIgnored private var indexTask: Task<Void, Never>?
     @ObservationIgnored private var countTask: Task<Void, Never>?
+    @ObservationIgnored private var contentTask: Task<Void, Never>?
+    /// When `index` was last built; content searches rescan once it is older than `indexMaxAge`
+    /// so files added, edited or removed on disk since then are searched correctly.
+    @ObservationIgnored private var indexBuiltAt: Date?
+    static let indexMaxAge: TimeInterval = 3
 
     init(id: UUID, workspace: Workspace) {
         self.id = id
@@ -231,8 +247,10 @@ final class ProjectModel: FindTarget {
     /// 打开文件: back to the 文件 page with the file selected and revealed.
     func openChangeInFiles(_ rel: String) {
         guard let url = url(for: rel), FileManager.default.fileExists(atPath: url.path) else { return }
+        // A navigation, not a selection change: ← comes back to this diff (the current entry's
+        // snapshot records 变更 + the change when it is left).
+        workspace.goWithinProject(selection: url, snapshot: LocationSnapshot(projectOutlineMode: OutlineMode.files.rawValue))
         outlineMode = .files
-        workspace.selectInProject(url)
         focus(on: url)
     }
 
@@ -268,16 +286,18 @@ final class ProjectModel: FindTarget {
             root = url
             let s = workspace.settings
             let extra = Set(s.projectIgnoredNames.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
-            rules = IgnoreRules.forProject(root: url, respectGitignore: s.projectFollowGitignore, extraNames: extra)
+            rules = IgnoreRules.forProject(root: url, respectGitignore: s.projectFollowGitignore, names: extra)
             children = [:]
             index = nil
             indexTask?.cancel()
             indexing = false
+            contentQuery = ""
+            contentHits = [:]
         }
         git.activate(root: url)
         ensureChildren("")
         for rel in expanded { ensureChildren(rel) }
-        if !filter.isEmpty { buildIndex() }
+        if !filter.isEmpty { buildIndex(); scheduleContentSearch(delay: 0) }
         if fileCount == nil || force { recount() }
     }
 
@@ -291,7 +311,7 @@ final class ProjectModel: FindTarget {
         guard let root, children[rel] == nil else { return }
         let dir = rel.isEmpty ? root : root.appendingPathComponent(rel)
         guard FileService.isDirectory(dir) else { return }
-        children[rel] = ProjectTree.children(of: dir, root: root, rules: rules).map(ProjectItem.init)
+        children[rel] = ProjectTree.children(of: dir, root: root, rules: rules, includeGitIgnored: true).map(ProjectItem.init)
     }
 
     private func recount() {
@@ -306,11 +326,14 @@ final class ProjectModel: FindTarget {
         }
     }
 
-    /// Builds the full tree off the main actor (capped at `indexLimit` items).
+    /// Builds the full tree off the main actor (capped at `indexLimit` items). With `maxAge`, an
+    /// existing index older than that is rebuilt (the old one stays visible until replaced).
     @discardableResult
-    func buildIndex() -> Task<Void, Never>? {
-        if index != nil { return nil }
+    func buildIndex(maxAge: TimeInterval? = nil) -> Task<Void, Never>? {
         if let indexTask, indexing { return indexTask }
+        if index != nil {
+            guard let maxAge, let built = indexBuiltAt, Date().timeIntervalSince(built) > maxAge else { return nil }
+        }
         guard let root else { return nil }
         let rules = self.rules
         indexing = true
@@ -322,6 +345,7 @@ final class ProjectModel: FindTarget {
             var out: [String: [ProjectItem]] = [:]
             for (k, v) in nodes { out[k] = v.map(ProjectItem.init) }
             self.index = out
+            self.indexBuiltAt = Date()
             for (k, v) in out where self.children[k] == nil { self.children[k] = v }
             self.indexing = false
         }
@@ -335,11 +359,12 @@ final class ProjectModel: FindTarget {
         var n = 0
         while let next = queue.popLast() {
             let (dir, rel) = next
-            let kids = ProjectTree.children(of: dir, root: root, rules: rules)
+            // Ignored entries are listed (dimmed) but never descended into or searched.
+            let kids = ProjectTree.children(of: dir, root: root, rules: rules, includeGitIgnored: true)
             out[rel] = kids
             n += kids.count
             if n > indexLimit { break }
-            for k in kids where k.isFolder { queue.append((k.url, k.relativePath)) }
+            for k in kids where k.isFolder && !k.ignored { queue.append((k.url, k.relativePath)) }
         }
         return out
     }
@@ -373,7 +398,55 @@ final class ProjectModel: FindTarget {
     var matches: [ProjectItem] {
         let q = trimmedFilter
         guard !q.isEmpty, let index else { return [] }
-        return index.values.joined().filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return index.values.joined().filter { !$0.ignored && $0.name.localizedCaseInsensitiveContains(q) }
+    }
+
+    /// Content hit for a file, when the current filter's content search found one.
+    func contentHit(_ rel: String) -> ContentSearchHit? {
+        contentQuery == trimmedFilter ? contentHits[rel] : nil
+    }
+
+    /// Files matching by content but not by name (only once the search for this filter is done).
+    var contentOnlyMatchCount: Int {
+        guard contentQuery == trimmedFilter else { return 0 }
+        let names = Set(matches.map(\.rel))
+        return contentHits.keys.filter { !names.contains($0) }.count
+    }
+
+    // MARK: Content search
+
+    /// Debounced search of file contents for the filter (files in the index, text only, ≤ 1 MB).
+    @discardableResult
+    func scheduleContentSearch(delay: Double = 0.25) -> Task<Void, Never>? {
+        contentTask?.cancel()
+        let q = trimmedFilter
+        guard !q.isEmpty, !showsChanges else {
+            contentTask = nil
+            contentSearching = false
+            return nil
+        }
+        contentSearching = true
+        let task = Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled, let self else { return }
+            await self.buildIndex(maxAge: Self.indexMaxAge)?.value
+            guard !Task.isCancelled, let index = self.index else { return }
+            // Sizes in the index can be stale; ContentSearch checks the bytes it reads.
+            let files = index.values.joined()
+                .filter { !$0.isFolder && !$0.ignored }
+                .sorted { $0.rel < $1.rel }
+                .map { ContentSearch.File(key: $0.rel, url: $0.url, size: $0.size) }
+            let work = Task.detached(priority: .userInitiated) {
+                ContentSearch.search(files, query: q, isCancelled: { Task.isCancelled })
+            }
+            let hits = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            self.contentHits = hits
+            self.contentQuery = q
+            self.contentSearching = false
+        }
+        contentTask = task
+        return task
     }
 
     var rows: [ProjectOutlineRow] {
@@ -393,9 +466,11 @@ final class ProjectModel: FindTarget {
         } else {
             guard let index else { return out }
             var keep = Set<String>()
-            for m in matches {
-                keep.insert(m.rel)
-                for a in ProjectItem.ancestors(of: m.rel) { keep.insert(a) }
+            var hits = matches.map(\.rel)
+            if contentQuery == trimmedFilter { hits += contentHits.keys }
+            for rel in hits {
+                keep.insert(rel)
+                for a in ProjectItem.ancestors(of: rel) { keep.insert(a) }
             }
             func walk(_ rel: String, _ depth: Int) {
                 for c in index[rel] ?? [] where keep.contains(c.rel) {
@@ -506,7 +581,8 @@ final class ProjectModel: FindTarget {
             return (n, n == 0 ? 0 : ((wanted % n) + n) % n)
         }
         await buildIndex()?.value
-        let n = matches.count
+        await scheduleContentSearch(delay: 0)?.value
+        let n = matches.count + contentOnlyMatchCount
         return (n, n == 0 ? 0 : ((wanted % n) + n) % n)
     }
 

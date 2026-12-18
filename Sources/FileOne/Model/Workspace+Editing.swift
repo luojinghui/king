@@ -106,6 +106,7 @@ extension Workspace {
             s.conflict = nil
             s.bookmark = try? s.url.bookmarkData()
             BoardController.filesDidChange([s.url])
+            autoNameAfterSave(s, text: decoded.text)
             if s.autosaves {
                 // Stay in the editor; the draft now matches disk. Keep the editor (and its
                 // cursor and undo stack) by not bumping contentVersion.
@@ -258,9 +259,15 @@ extension Workspace {
             guard let date = attrs.date, let known = s.diskModificationDate,
                   abs(date.timeIntervalSince(known)) > 0.0005 else { continue }
             if s.isDirty || s.isManualEditing {
-                if s.conflict != .changedOnDisk { s.conflict = .changedOnDisk }
+                // AI 优先 (spec 14 §3): while an agent works, its writes replace the editor's content.
+                if AIAssistant.shared.isBusy {
+                    reloadAfterAgentWrite(s)
+                } else if s.conflict != .changedOnDisk {
+                    s.conflict = .changedOnDisk
+                }
             } else {
                 s.load()
+                autoNameAfterReload(s)
             }
         }
     }
@@ -270,6 +277,7 @@ extension Workspace {
         s.url = url
         s.kind = FileKind.forURL(url)
         s.conflict = nil
+        AIAssistant.shared.documentDidMove(from: old, to: url)
         navigator.replaceURL(old, with: url)
         library.replaceURL(old, with: url)
         libraryRoot.refresh()

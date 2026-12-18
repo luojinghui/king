@@ -51,3 +51,88 @@ public enum FileNaming {
         return NSRange(location: 0, length: dot.location)
     }
 }
+
+// MARK: Auto-naming new Markdown documents
+
+extension FileNaming {
+    /// Characters kept from the title / first text when a new document names itself.
+    public static let autoNameLength = 10
+
+    /// `未命名文档` / `未命名文档 2`: the base names a new Markdown document gets before it names itself.
+    public static func isDefaultDocumentBase(_ base: String, defaultBase: String = "未命名文档") -> Bool {
+        guard base.hasPrefix(defaultBase) else { return false }
+        let rest = base.dropFirst(defaultBase.count)
+        if rest.isEmpty { return true }
+        guard rest.first == " " else { return false }
+        let digits = rest.dropFirst()
+        return !digits.isEmpty && digits.allSatisfy(\.isASCIIDigit)
+    }
+
+    /// Base name suggested by a Markdown body: the first level-1 heading if there is one, otherwise
+    /// the first text of the document; at most `autoNameLength` characters. Nil when there is no text.
+    public static func suggestedBaseName(fromMarkdown text: String, length: Int = autoNameLength) -> String? {
+        var lines: [Substring] = []
+        var inFence = false
+        var inFrontMatter = false
+        for (i, raw) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if i == 0, line == "---" { inFrontMatter = true; continue }
+            if inFrontMatter { if line == "---" || line == "..." { inFrontMatter = false }; continue }
+            if line.hasPrefix("```") || line.hasPrefix("~~~") { inFence.toggle(); continue }
+            if inFence { continue }
+            lines.append(Substring(line))
+        }
+        if let h1 = lines.first(where: { $0.hasPrefix("# ") || $0 == "#" }),
+           let name = clean(String(h1.dropFirst()), length: length) {
+            return name
+        }
+        var collected = ""
+        for line in lines {
+            guard let piece = clean(stripBlockMarkers(String(line)), length: length) else { continue }
+            collected += collected.isEmpty ? piece : " " + piece
+            if collected.count >= length { break }
+        }
+        return clean(collected, length: length)
+    }
+
+    /// Drops heading / list / quote / table markers at the start of a line.
+    private static func stripBlockMarkers(_ line: String) -> String {
+        var s = Substring(line)
+        while true {
+            let before = s
+            s = s.drop { $0 == " " }
+            if s.first == "#" { s = s.drop { $0 == "#" } }
+            else if s.first == ">" { s = s.dropFirst() }
+            else if let f = s.first, "-*+".contains(f), s.dropFirst().first == " " { s = s.dropFirst(2) }
+            else if s.hasPrefix("[ ] ") || s.hasPrefix("[x] ") || s.hasPrefix("[X] ") { s = s.dropFirst(4) }
+            else if let dot = s.firstIndex(where: { $0 == "." || $0 == ")" }), dot != s.startIndex,
+                    s[s.startIndex..<dot].allSatisfy(\.isASCIIDigit), s[s.index(after: dot)...].first == " " {
+                s = s[s.index(after: dot)...]
+            }
+            if s == before { break }
+        }
+        // Horizontal rules and table separators carry no text.
+        if s.allSatisfy({ "-*_=|: ".contains($0) }) { return "" }
+        return String(s)
+    }
+
+    /// Strips inline Markdown and characters that can't be in a file name; nil when nothing is left.
+    private static func clean(_ text: String, length: Int) -> String? {
+        var s = text
+        // Images / links: keep the label.
+        s = s.replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"[*_`~|\\]"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"[/:\x00-\x1F]"#, with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        s = String(s.prefix(length)).trimmingCharacters(in: .whitespaces)
+        while s.hasPrefix(".") { s.removeFirst() }   // no hidden files
+        s = s.trimmingCharacters(in: .whitespaces)
+        return s.isEmpty ? nil : s
+    }
+}
+
+private extension Character {
+    var isASCIIDigit: Bool { isASCII && isNumber }
+}

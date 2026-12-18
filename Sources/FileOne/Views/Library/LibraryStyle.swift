@@ -51,8 +51,8 @@ enum LibraryStyle {
 
     static func metrics(_ size: CardSize) -> (minColumn: CGFloat, height: CGFloat) {
         switch size {
-        case .small: return (148, 180)
-        case .large: return (172, 212)
+        case .small: return (132, 160)
+        case .large: return (152, 188)
         }
     }
     static let radius: CGFloat = 14

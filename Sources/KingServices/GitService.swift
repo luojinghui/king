@@ -156,14 +156,14 @@ public enum GitService {
             }
         }
         var changes = result.changes.filter { repo.projectRel($0.path) != nil }
-        // Untracked files aren't in `git diff HEAD`: count their lines here.
+        changes.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        let truncated = max(0, changes.count - changeLimit)
+        if truncated > 0 { changes = Array(changes.prefix(changeLimit)) }
+        // Untracked files aren't in `git diff HEAD`: count their lines here (only for the listed ones).
         for i in changes.indices where changes[i].kind == .untracked && changes[i].added == nil {
             let url = repo.root.appendingPathComponent(changes[i].path)
             if let n = lineCount(url) { changes[i].added = n; changes[i].deleted = 0 } else { changes[i].isBinary = true }
         }
-        changes.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        let truncated = max(0, changes.count - changeLimit)
-        if truncated > 0 { changes = Array(changes.prefix(changeLimit)) }
         let markers = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"]
         let present = Set(markers.filter { FileManager.default.fileExists(atPath: repo.gitDir.appendingPathComponent($0).path) })
         return GitSnapshot(branch: result.branch, changes: changes, operation: GitParsing.operation(existing: present),

@@ -37,7 +37,7 @@ Spec: `spec/v7/10-architecture.md` §4, §6.
 | `find.clear` | ✓ | ✓ | `true` |
 | `outline.goto {index}` | ✓ smooth-scrolls to `outline[index]` | — | `true` |
 | `doc.requestText` | ✓ | ✓ | `{ text }` (flushes the pending `doc.changed`) |
-| `editor.options {softWrap?, readingWidth?, centered?, formatOnView?}` *(ext)* | `readingWidth`, `centered` | `softWrap`, `formatOnView` | `true` |
+| `editor.options {softWrap?, readingWidth?, centered?, formatOnView?, bottomInset?}` *(ext)* | `readingWidth`, `centered`, `bottomInset` | `softWrap`, `formatOnView` | `true` |
 | `editor.command {command}` *(ext)* — `format · undo · redo · find · replace · selectAll · save · focus` | undo/redo/selectAll/save/focus | all (`format`: JSON only, editing only; replies `true` or the `JsonError`) | see left |
 
 Optional `doc.load` fields (additive, all surfaces ignore unknown ones):
@@ -47,6 +47,7 @@ Optional `doc.load` fields (additive, all surfaces ignore unknown ones):
 | `editing` | both | Initial mode; default `!readOnly`. `readOnly: true` forces viewing (no edit even after `mode.set`). |
 | `anchor` | md | Scroll anchor string previously reported in `scroll.anchor`; restores the reading position. |
 | `readingWidth` | md | Column width in px (default 700, spec 08 settings). |
+| `bottomInset` | md | Extra scroll room in px below the text for native UI floating over the page (AI input). |
 | `header {meta, cover?, editingLabel?}` | md | Meta line (`编辑于 25 分钟前 · 产品设计 / 2026`), cover (URL or CSS color/gradient, 200 px, radius 14); `editingLabel` defaults to `编辑中 · 自动保存草稿` and shows while editing. |
 | `softWrap` | code | Default: on for md/txt, off for code. |
 | `formatOnView` | code (json) | Pretty-print valid JSON while viewing (display only; `doc.requestText` still returns the original). |

@@ -163,6 +163,12 @@ final class AppSettings {
     var appearance: AppearanceMode {
         didSet { defaults.set(appearance.rawValue, forKey: "appearance"); applyAppearance() }
     }
+    var appIcon: KingIcon {
+        didSet {
+            defaults.set(appIcon.rawValue, forKey: "appIcon")
+            NSApp.applicationIconImage = appIcon.image()
+        }
+    }
     var theme: ThemeKey {
         didSet { defaults.set(theme.rawValue, forKey: "theme"); ThemeService.shared.publish() }
     }
@@ -170,6 +176,8 @@ final class AppSettings {
     var cardStyle: CardStyle { didSet { put(cardStyle, "cardStyle") } }
     var folderThumbnails: Bool { didSet { defaults.set(folderThumbnails, forKey: "folderThumbnails") } }
     var interfaceFontSize: InterfaceFontSize { didSet { put(interfaceFontSize, "interfaceFontSize") } }
+    /// The little mascot next to 「King」 in the sidebar header (spec 15).
+    var brandMascot: Bool { didSet { defaults.set(brandMascot, forKey: "brandMascot") } }
 
     // MARK: 文库
 
@@ -235,11 +243,13 @@ final class AppSettings {
         externalDrop = get("externalDrop", .copy)
 
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
+        appIcon = KingIcon(rawValue: d.string(forKey: "appIcon") ?? "") ?? .ink
         theme = ThemeKey(rawValue: d.string(forKey: "theme") ?? "") ?? .paper
         cardSize = get("cardSize", .small)
         cardStyle = get("cardStyle", .paper)
         folderThumbnails = bool("folderThumbnails", true)
         interfaceFontSize = get("interfaceFontSize", .standard)
+        brandMascot = bool("brandMascot", true)
 
         libraryPath = d.string(forKey: "libraryPath") ?? KingDirectories.defaultLibraryRoot.path
         showHiddenFiles = bool("showHiddenFiles", false)

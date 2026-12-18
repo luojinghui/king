@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King v7 · 左上角小团子 r3 · 交互原型</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  --stage:#e7e3dc;--win:#fbfaf7;--side:#f1eee8;--card:#fff;
+  --line:rgba(40,30,20,.08);--line2:rgba(40,30,20,.14);
+  --text:#1f1d1a;--text2:#6c6760;--text3:#a39d94;
+  --hover:rgba(60,40,20,.05);--sel:color-mix(in srgb,var(--accent) 12%,transparent);
+  --accent:#3c6ff0;
+  /* 小团子：固定色，不随主题变化 */
+  --blob-hi:#fff1b8;--blob:#ffd66b;--blob-lo:#f5bd3f;--foot:#eaa92f;
+  --cheek:#ff94a6;--ink:#3a2c1c;--leaf:#5cc98a;--leaf-lo:#3fa86c;
+  --shadow:rgba(60,40,10,.16);
+}
+body.dark{
+  --stage:#0d0d0e;--win:#1c1c1e;--side:#1f1f21;--card:#262629;
+  --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);
+  --text:#ecebe8;--text2:#a6a39d;--text3:#6f6c67;
+  --hover:rgba(255,255,255,.06);
+  --blob-hi:#ffe9a0;--blob:#ffcf5a;--blob-lo:#e8ab32;--foot:#d6982a;
+  --shadow:rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--font);background:var(--stage);color:var(--text);font-size:13px;-webkit-font-smoothing:antialiased;padding:0 28px 40px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+
+/* 控制条 */
+.bar{min-height:56px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);flex-wrap:wrap}
+.bar b{color:var(--text);font-weight:600;margin-right:8px;font-size:13px}
+.grp{display:flex;gap:4px;align-items:center;margin-right:10px}
+.grp>span{margin-right:2px}
+.pill{padding:5px 11px;border-radius:999px;background:var(--hover)}
+.pill.act{background:var(--accent);color:#fff;font-weight:500}
+.dot{width:14px;height:14px;border-radius:50%;display:inline-block;box-shadow:0 0 0 1px var(--line2)}
+.dot.act{box-shadow:0 0 0 2px var(--stage),0 0 0 4px var(--accent)}
+body.shot .bar{display:none}
+body.shot{padding-top:24px}
+
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.panel{background:var(--win);border-radius:12px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.2),0 16px 40px rgba(0,0,0,.08)}
+.panel-h{display:flex;align-items:baseline;gap:8px;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.panel-h b{font-size:13px}.panel-h small{color:var(--text3);font-size:11.5px}
+
+/* 模拟窗口 */
+.mini{display:flex;height:300px}
+.side{width:248px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:10px 8px;display:flex;flex-direction:column}
+.lights{display:flex;gap:8px;padding:2px 6px 14px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.rows{margin-top:6px}
+.row{height:28px;border-radius:7px;display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--text2);font-size:12.5px}
+.row.act{background:var(--sel);color:var(--text);font-weight:500}
+.row i{width:14px;height:10px;border-radius:3px;background:var(--line2)}
+.gh{font-size:11px;color:var(--text3);font-weight:600;padding:12px 8px 4px}
+.main{flex:1;padding:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start;min-width:0}
+.main div{height:64px;border-radius:8px;background:var(--card);box-shadow:0 0 0 .5px var(--line2)}
+
+/* 放大视图 */
+.zoom{height:300px;background:var(--side);position:relative;overflow:hidden}
+.zoom .inner{position:absolute;left:24px;top:70px;width:232px;transform:scale(2.4);transform-origin:0 0}
+.zoom .ruler{position:absolute;left:24px;right:24px;bottom:16px;font-size:11px;color:var(--text3);display:flex;justify-content:space-between}
+
+/* ============ 头部 ============ */
+.hdr{height:34px;display:flex;align-items:center;gap:4px;padding:0 2px 0 8px;position:relative}
+.word{font-size:20px;font-weight:600;letter-spacing:-.2px;user-select:none;cursor:default;position:relative;z-index:1}
+.hdr .sp{flex:1}
+.search{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;color:var(--text2);position:relative;z-index:1}
+.search svg{width:12px;height:12px}
+/* 活动区：King 右侧到搜索按钮左侧，向上可以溢出 12pt 给跳跃用 */
+.yard{position:absolute;top:0;bottom:0;pointer-events:none}
+.yard.debug{background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--accent) 10%,transparent) 0 4px,transparent 4px 8px);outline:1px dashed color-mix(in srgb,var(--accent) 50%,transparent);top:-12px}
+
+/* ============ 小团子 26 × 28 pt ============ */
+.m{position:absolute;bottom:4px;left:0;width:26px;height:28px;pointer-events:auto;cursor:pointer;will-change:transform}
+.m .shadow{position:absolute;left:4px;right:4px;bottom:-1px;height:3px;border-radius:50%;background:var(--shadow);transition:transform .12s,opacity .12s}
+.m .jump{position:absolute;inset:0;transform-origin:50% 100%}
+.m .face-dir{position:absolute;inset:0;transition:transform .25s}
+.m .squash{position:absolute;inset:0;transform-origin:50% 100%;animation:breathe 3.2s ease-in-out infinite}
+/* 脚 */
+.m .foot{position:absolute;bottom:0;width:7px;height:4px;border-radius:50% 50% 45% 45%;background:var(--foot)}
+.m .foot.l{left:5px}.m .foot.r{right:5px}
+/* 身体 */
+.m .bd{position:absolute;left:1px;right:1px;bottom:2px;height:20px;
+  border-radius:54% 54% 44% 44% / 66% 66% 34% 34%;
+  background:radial-gradient(circle at 34% 26%,var(--blob-hi) 0 18%,var(--blob) 46%,var(--blob-lo) 100%);
+  box-shadow:inset 0 -1.5px 0 rgba(180,110,10,.18)}
+/* 头顶小芽 */
+.m .sprout{position:absolute;left:12px;bottom:21px;width:2px;height:5px;border-radius:1px;background:var(--leaf-lo);transform-origin:50% 100%;animation:sway 2.6s ease-in-out infinite}
+.m .sprout::before,.m .sprout::after{content:"";position:absolute;top:-3px;width:6px;height:4px;background:var(--leaf);border-radius:100% 0 100% 0}
+.m .sprout::before{right:1px;transform:rotate(-12deg)}
+.m .sprout::after{left:1px;transform:scaleX(-1) rotate(-12deg);background:color-mix(in srgb,var(--leaf) 85%,#fff)}
+/* 五官 */
+.m .face{position:absolute;left:1px;right:1px;bottom:2px;height:20px;transition:transform .18s ease-out}
+.m .eye{position:absolute;top:7px;width:3px;height:4.5px;background:var(--ink);border-radius:2px;animation:blink 5.2s infinite}
+.m .eye::after{content:"";position:absolute;left:.6px;top:.7px;width:1.1px;height:1.1px;border-radius:50%;background:#fff;opacity:.9}
+.m .eye.l{left:6px}.m .eye.r{right:6px}
+.m .eye.r{animation-delay:.03s}
+.m .ck{position:absolute;top:11.5px;width:4.5px;height:2.6px;border-radius:50%;background:var(--cheek);opacity:.75}
+.m .ck.l{left:2.5px}.m .ck.r{right:2.5px}
+.m .mouth{position:absolute;left:50%;top:11px;width:4px;height:2.2px;margin-left:-2px;border:1.1px solid var(--ink);border-top:0;border-radius:0 0 4px 4px}
+/* 特效层 */
+.m .fx{position:absolute;left:0;right:0;bottom:24px;height:0;overflow:visible}
+.m .spark{position:absolute;left:8px;bottom:-1px;width:10px;height:10px;opacity:0;transform:scale(.3);transition:opacity .2s,transform .2s}
+.m .spark svg{width:100%;height:100%;fill:var(--accent);animation:spin 1.1s linear infinite}
+.pop{position:absolute;left:9px;bottom:0;font-size:9px;line-height:1;pointer-events:none;animation:popup 1.1s ease-out forwards;font-weight:700}
+.pop.heart{color:#ff6f91}
+.pop.z{color:var(--text3);font-size:8px;animation:zz 2.2s ease-out forwards}
+.pop.star{color:var(--accent)}
+
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.045,.955)}}
+@keyframes sway{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.12)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes popup{0%{opacity:0;transform:translateY(2px) scale(.5)}20%{opacity:1;transform:translateY(-4px) scale(1.1)}100%{opacity:0;transform:translate(var(--dx,3px),-16px) scale(.9)}}
+@keyframes zz{0%{opacity:0;transform:translate(6px,2px) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translate(14px,-12px) scale(1.15)}}
+
+/* 走路：身体上下颠，两脚交替 */
+.m.walk .squash{animation:bob .34s ease-in-out infinite}
+.m.walk .foot.l{animation:stepL .34s ease-in-out infinite}
+.m.walk .foot.r{animation:stepL .34s ease-in-out .17s infinite}
+.m.walk .sprout{animation:sway .34s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-1.5px) scale(.98,1.02)}}
+@keyframes stepL{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}
+
+/* 跳 */
+.m.hop .jump{animation:hop .62s cubic-bezier(.3,.7,.4,1)}
+.m.hop .shadow{animation:shadowHop .62s cubic-bezier(.3,.7,.4,1)}
+@keyframes hop{0%{transform:translateY(0) scale(1,1)}18%{transform:translateY(0) scale(1.16,.8)}48%{transform:translateY(-11px) scale(.9,1.1)}78%{transform:translateY(0) scale(1.12,.88)}90%{transform:translateY(-1px) scale(.97,1.03)}100%{transform:translateY(0) scale(1,1)}}
+@keyframes shadowHop{0%,100%{transform:scaleX(1);opacity:1}48%{transform:scaleX(.55);opacity:.4}}
+
+/* 开心（悬停 King）：眯眼笑 */
+.m.happy .eye{height:2.4px;top:8px;border-radius:3px 3px 0 0;background:transparent;border:1.2px solid var(--ink);border-bottom:0;width:4px;animation:none}
+.m.happy .eye::after{display:none}
+.m.happy .eye.l{left:5.5px}.m.happy .eye.r{right:5.5px}
+.m.happy .mouth{width:5px;height:3px;margin-left:-2.5px;background:#e8677f;border-color:var(--ink)}
+
+/* AI 执行中：小芽变成旋转的 ✦，专注眼，原地小步颠 */
+.m.busy .sprout{opacity:0}
+.m.busy .spark{opacity:1;transform:scale(1)}
+.m.busy .squash{animation:busy .44s ease-in-out infinite}
+.m.busy .eye{height:2px;top:8.5px;animation:none}
+.m.busy .eye::after{display:none}
+.m.busy .mouth{width:3px;margin-left:-1.5px;height:1.2px;border-radius:0 0 2px 2px}
+@keyframes busy{0%,100%{transform:rotate(-5deg) translateY(0)}25%{transform:rotate(0) translateY(-1.5px)}50%{transform:rotate(5deg) translateY(0)}75%{transform:rotate(0) translateY(-1.5px)}}
+
+/* 睡觉：趴扁，闭眼，小芽耷拉 */
+.m.sleep .squash{animation:sleepy 4.6s ease-in-out infinite}
+.m.sleep .eye{height:1.3px;top:10px;width:3.5px;animation:none;border-radius:1px}
+.m.sleep .eye::after{display:none}
+.m.sleep .mouth{width:2.4px;height:2.4px;margin-left:-1.2px;border-radius:50%;border:1px solid var(--ink);top:12.5px}
+.m.sleep .sprout{animation:none;transform:rotate(55deg)}
+.m.sleep .ck{opacity:.45}
+@keyframes sleepy{0%,100%{transform:scale(1.08,.86)}50%{transform:scale(1.11,.83)}}
+
+/* 找 King 玩：字母由 JS 弹簧驱动 */
+.word .lt{display:inline-block;transform-origin:50% 88%;will-change:transform}
+.m .jump{transition:transform .16s cubic-bezier(.3,.7,.4,1)}
+.m.windup .jump{transform:translateX(2.5px) scale(1.12,.86)}
+.m.lunge .jump{transform:translateX(-4px) scale(.92,1.08);transition-duration:.08s}
+.m.tumble .jump{transform:translateX(3px) rotate(12deg) scale(1.06,.92);transition-duration:.12s}
+.m.push .squash{animation:none;transform:rotate(-12deg) translateY(.5px)}
+.m.push .foot.l{animation:stepL .2s ease-in-out infinite}
+.m.push .foot.r{animation:stepL .2s ease-in-out .1s infinite}
+.m.push .sprout{animation:sway .2s ease-in-out infinite}
+.m.strain .eye{height:1.4px;top:8.5px;width:3.6px;animation:none;transform:rotate(14deg)}
+.m.strain .eye.r{transform:rotate(-14deg)}
+.m.strain .eye::after{display:none}
+.m.strain .mouth{width:4px;height:1.6px;margin-left:-2px;border-radius:0;border-width:0 0 1.2px}
+.m.strain .ck{opacity:1}
+.pop.sweat{color:#5aa9ff;font-size:7px}
+.pop.dust{color:var(--text3);font-size:8px;animation:dust .5s ease-out forwards}
+@keyframes dust{0%{opacity:.8;transform:translate(-2px,16px) scale(.6)}100%{opacity:0;transform:translate(-9px,12px) scale(1.2)}}
+
+/* 减少动态效果 */
+body.reduce .m *{animation:none!important;transition:none!important}
+body.reduce .pop{display:none}
+
+/* 状态说明表 */
+.notes{margin-top:20px;background:var(--win);border-radius:12px;padding:16px 20px;line-height:1.75;color:var(--text2);font-size:12.5px;box-shadow:0 0 0 .5px rgba(0,0,0,.2)}
+.notes b{color:var(--text)}
+.notes table{border-collapse:collapse;width:100%;margin-top:6px}
+.notes td{padding:5px 10px 5px 0;border-top:1px solid var(--line);vertical-align:top}
+.notes td:first-child{white-space:nowrap;color:var(--text);font-weight:500;width:120px}
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <b>King · 小团子 r3</b>
+  <div class="grp"><span>状态</span>
+    <button class="pill" data-st="idle">平时</button>
+    <button class="pill" data-st="busy">AI 执行中</button>
+    <button class="pill" data-st="done">AI 完成</button>
+    <button class="pill" data-st="sleep">睡觉</button>
+  </div>
+  <div class="grp"><span>找 King 玩</span>
+    <button class="pill" data-play="bump">顶一下</button>
+    <button class="pill" data-play="push">推一推</button>
+    <button class="pill" data-play="flip">顶飞 g</button>
+  </div>
+  <div class="grp"><span>主题</span><span id="themes" style="display:flex;gap:6px"></span></div>
+  <div class="grp">
+    <button class="pill" id="dark">深色</button>
+    <button class="pill" id="reduce">减少动态效果</button>
+    <button class="pill" id="debug">显示活动区</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="panel">
+    <div class="panel-h"><b>实际尺寸</b><small>左栏 248 pt · 头部 34 pt</small></div>
+    <div class="mini">
+      <div class="side">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <div class="hdr" data-mascot></div>
+        <div class="rows"><div class="row act"><i></i>最近</div><div class="row"><i></i>置顶</div></div>
+        <div class="gh">空间</div>
+        <div class="rows"><div class="row"><i></i>产品设计</div><div class="row"><i></i>周报</div></div>
+      </div>
+      <div class="main"><div></div><div></div><div></div><div></div><div></div><div></div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-h"><b>放大 2.4×</b><small>看清造型细节，交互与左边相同</small></div>
+    <div class="zoom">
+      <div class="inner"><div class="hdr" data-mascot></div></div>
+      <div class="ruler"><span>小团子 26 × 28 pt（身体 24 × 20）</span><span>活动区：King 右侧 → 搜索按钮左侧，向上可溢出 12 pt</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <b>怎么玩：</b>把鼠标移进左栏，它会看着你；悬停在「King」上，它会跑过来和 King 玩一下（三种随机）；点它会冒出爱心。
+  <table>
+    <tr><td>平时</td><td>在「King」和搜索按钮之间慢慢散步（22 pt/s），走走停停：停下时呼吸、眨眼、左右张望，偶尔原地跳一下。头顶小芽随步伐摆动。</td></tr>
+    <tr><td>找 King 玩</td><td>跑到「King」旁边，转身面向它，随机做一件事：<br>
+      <b>顶一下</b>：后缩蓄力、向前一顶，g → n → i → K 像多米诺一样依次被撞得歪一下再弹回；<br>
+      <b>推一推</b>：身体前倾、小脚倒腾、咬牙使劲，字母被慢慢挤歪，松手时整排弹回、自己往后一仰，冒出一滴汗；<br>
+      <b>顶飞 g</b>：起跳用头顶 g，g 转着飞起再弹回原位，其他字母跟着轻轻一颤。<br>
+      结束后眯眼笑着跳一下。平时每次停留后约有 15% 的机率自己去玩。</td></tr>
+    <tr><td>AI 执行中</td><td>小跑回到「King」旁边，小芽变成旋转的强调色 ✦，眼睛眯成专注的样子，原地小步颠。</td></tr>
+    <tr><td>AI 完成</td><td>连跳两下，冒出一颗 ✦，随后回到平时。</td></tr>
+    <tr><td>睡觉</td><td>5 分钟无操作：趴扁、闭眼、小芽耷拉，飘出 z；动一下鼠标就醒，并跳一下。</td></tr>
+    <tr><td>减少动态效果</td><td>静止地蹲在「King」旁边，睁眼。</td></tr>
+  </table>
+</div>
+
+<script>
+const THEMES={
+  paper:{light:'#3c6ff0',dark:'#6b93ff'},mist:{light:'#2f7cf6',dark:'#5c9dff'},moss:{light:'#3d8b5c',dark:'#6cc28d'},
+  dusk:{light:'#7356ea',dark:'#a08cff'},terra:{light:'#c8592c',dark:'#f08a5d'},sakura:{light:'#d6467a',dark:'#ff7aa2'},
+  ocean:{light:'#0e8a96',dark:'#3cc7d3'},graphite:{light:'#2c2c2e',dark:'#e5e5ea'}
+};
+const q=new URLSearchParams(location.search);
+const SHOT=q.has('shot');
+const S={st:q.get('st')||'idle',theme:q.get('theme')||'paper',dark:q.get('dark')==='1',reduce:false,debug:false};
+if(SHOT)document.body.classList.add('shot');
+
+const SEARCH='<span class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/></svg></span>';
+const SPARK='<svg viewBox="0 0 20 20"><path d="M10 0 C11 6 14 9 20 10 C14 11 11 14 10 20 C9 14 6 11 0 10 C6 9 9 6 10 0Z"/></svg>';
+const W=26, rand=(a,b)=>a+Math.random()*(b-a);
+
+class Mascot{
+  constructor(hdr){
+    hdr.innerHTML=`<span class="word">${[...'King'].map(c=>`<span class="lt">${c}</span>`).join('')}</span><span class="sp"></span>${SEARCH}<div class="yard"><div class="m">
+      <div class="shadow"></div>
+      <div class="jump"><div class="face-dir"><div class="squash">
+        <div class="foot l"></div><div class="foot r"></div>
+        <div class="sprout"></div>
+        <div class="bd"></div>
+        <div class="face"><span class="eye l"></span><span class="eye r"></span><span class="ck l"></span><span class="ck r"></span><span class="mouth"></span></div>
+        <div class="fx"><span class="spark">${SPARK}</span></div>
+      </div></div></div></div></div>`;
+    this.hdr=hdr;this.word=hdr.querySelector('.word');this.yard=hdr.querySelector('.yard');
+    this.m=hdr.querySelector('.m');this.face=hdr.querySelector('.face');this.fx=hdr.querySelector('.fx');
+    this.x=0;this.target=0;this.speed=22;this.facing=1;this.action='rest';this.until=performance.now()+1200;
+    this.look=0;this.mouse=null;this.mode='idle';this.playId=0;this.onArrive=null;this.cool=0;
+    this.letters=[...hdr.querySelectorAll('.lt')].map(el=>({el,x:0,vx:0,y:0,vy:0,r:0,vr:0,tx:0,ty:0,tr:0}));
+    this.layout();
+    this.m.addEventListener('click',e=>{e.stopPropagation();this.hop();this.pop('heart','♥')});
+    this.word.addEventListener('mouseenter',()=>{if(performance.now()>this.cool)this.play()});
+    const side=hdr.closest('.side,.zoom');
+    side.addEventListener('mousemove',e=>{this.mouse={x:e.clientX,y:e.clientY};this.lastInput=performance.now();if(this.mode==='sleep'&&!SHOT)this.wake()});
+    side.addEventListener('mouseleave',()=>this.mouse=null);
+  }
+  layout(){ // 活动区：King 右侧 6pt 到搜索按钮左侧 4pt
+    const wl=this.word.offsetLeft+this.word.offsetWidth+6;
+    const sr=this.hdr.querySelector('.search').offsetLeft-4;
+    this.yard.style.left=wl+'px';this.yard.style.width=(sr-wl)+'px';this.maxX=Math.max(0,sr-wl-W);
+  }
+  setMode(m){
+    this.mode=m;const c=this.m.classList;
+    this.stopPlay();
+    c.remove('busy','sleep','happy','walk');
+    if(m==='busy'){this.goto(0,60)}
+    if(m==='sleep'){this.action='rest';this.until=Infinity;c.add('sleep');this.zt=0}
+    if(m==='done'){this.goto(this.x,0);this.hop();setTimeout(()=>{this.hop();this.pop('star','✦')},650);
+      setTimeout(()=>{if(this.mode==='done'){S.st='idle';syncBar();this.setMode('idle')}},2200)}
+    if(m==='idle'){this.action='rest';this.until=performance.now()+800}
+    if(S.reduce){this.x=0;this.apply()}
+  }
+  /* ---------- 找 King 玩 ---------- */
+  stopPlay(){this.playId++;this.onArrive=null;this.m.classList.remove('windup','lunge','tumble','push','strain','happy');
+    this.letters.forEach(l=>{l.tx=l.ty=l.tr=0});if(this.action==='play')this.action='rest'}
+  play(kind){
+    if(this.mode!=='idle'||S.reduce||this.action==='play')return;
+    kind=kind||['bump','push','flip'][Math.floor(Math.random()*3)];
+    const id=++this.playId;this.cool=performance.now()+4000;
+    const at=(ms,fn)=>setTimeout(()=>{if(this.playId===id)fn()},ms);
+    const c=this.m.classList;
+    this.target=kind==='push'?-1:0;this.speed=48;this.action='walk';this.facing=-1;
+    this.onArrive=()=>{
+      this.action='play';this.facing=-1;
+      const L=this.letters; // K i n g
+      if(kind==='bump'){
+        c.add('windup');
+        at(200,()=>{c.remove('windup');c.add('lunge')});
+        at(270,()=>{this.pop('dust','·');
+          [[3,-75,-460],[2,-48,-280],[1,-30,-180],[0,-18,-110]].forEach(([i,vx,vr],k)=>at(k*55,()=>{L[i].vx+=vx;L[i].vr+=vr;L[i].vy-=k===0?40:15}))});
+        at(360,()=>c.remove('lunge'));
+        at(700,()=>this.cheer(id));
+      }else if(kind==='push'){
+        c.add('push','strain');const T0=performance.now(),D=1300;
+        const ramp=()=>{if(this.playId!==id||!c.contains('push'))return;const p=Math.min(1,(performance.now()-T0)/D),e=p*p*(3-2*p);
+          [[3,-3.6,-7],[2,-2.5,-4],[1,-1.5,-2.5],[0,-.7,-1]].forEach(([i,tx,tr])=>{L[i].tx=tx*e;L[i].tr=tr*e});
+          this.x=-1-2.5*e;if(p<1)requestAnimationFrame(ramp)};
+        ramp();
+        at(D+250,()=>{c.remove('push','strain');c.add('tumble');L.forEach(l=>{l.tx=0;l.tr=0;l.vx+=12});this.x=0;this.pop('sweat','💧')});
+        at(D+560,()=>c.remove('tumble'));
+        at(D+800,()=>this.cheer(id));
+      }else{ // flip：顶飞 g
+        this.hop();
+        at(250,()=>{L[3].vy-=230;L[3].vr+=720;L[3].vx-=10;this.pop('dust','·');
+          [2,1,0].forEach((i,k)=>at(60+k*50,()=>{L[i].vy-=40-k*10;L[i].vr+=k%2?-40:50}))});
+        at(900,()=>this.cheer(id));
+      }
+    };
+  }
+  cheer(id){const c=this.m.classList;c.add('happy');this.hop();
+    setTimeout(()=>{if(this.playId!==id)return;c.remove('happy');this.action='rest';this.until=performance.now()+rand(1500,3000)},1100)}
+  stepLetters(dt){
+    const K=320,C=12,h=dt/3;
+    for(let n=0;n<3;n++)for(const l of this.letters){
+      l.vx+=(K*(l.tx-l.x)-C*l.vx)*h;l.x+=l.vx*h;
+      l.vy+=(K*(l.ty-l.y)-C*l.vy)*h;l.y+=l.vy*h;
+      l.vr+=(K*(l.tr-l.r)-C*l.vr)*h;l.r+=l.vr*h;
+    }
+    for(const l of this.letters){
+      const still=Math.abs(l.x)+Math.abs(l.y)+Math.abs(l.r)+Math.abs(l.vx)+Math.abs(l.vy)+Math.abs(l.vr)<.02&&!l.tx&&!l.tr;
+      l.el.style.transform=still?'':`translate(${l.x.toFixed(2)}px,${l.y.toFixed(2)}px) rotate(${l.r.toFixed(2)}deg)`;
+    }
+  }
+  wake(){S.st='idle';syncBar();this.setMode('idle');this.hop()}
+  goto(x,speed){this.target=Math.max(0,Math.min(this.maxX,x));this.speed=speed||22;this.action='walk';
+    if(Math.abs(this.target-this.x)>.5)this.facing=this.target>this.x?1:-1}
+  hop(){if(S.reduce)return;const c=this.m.classList;c.remove('hop');void this.m.offsetWidth;c.add('hop')}
+  pop(cls,ch){if(S.reduce)return;const s=document.createElement('span');s.className='pop '+cls;s.textContent=ch;
+    s.style.setProperty('--dx',(this.facing*rand(2,6)).toFixed(1)+'px');this.fx.appendChild(s);
+    s.addEventListener('animationend',()=>s.remove())}
+  tick(now,dt){
+    if(S.reduce){this.letters.forEach(l=>{l.x=l.y=l.r=l.vx=l.vy=l.vr=0;l.el.style.transform=''});return}
+    const c=this.m.classList;
+    if(this.action==='walk'){
+      const d=this.target-this.x,step=this.speed*dt;
+      if(Math.abs(d)<=step){this.x=this.target;this.action='rest';
+        this.until=now+(this.mode==='idle'?rand(1800,4500):Infinity);
+        if(this.mode==='busy')c.add('busy');
+        if(this.onArrive){const f=this.onArrive;this.onArrive=null;f()}}
+      else this.x+=Math.sign(d)*step;
+    }else if(this.mode==='idle'&&now>this.until){
+      const r=Math.random();
+      if(r<.15&&now>this.cool)this.play();
+      else if(r<.6){let t=rand(0,this.maxX);if(Math.abs(t-this.x)<20)t=this.x>this.maxX/2?rand(0,this.x-20):rand(this.x+20,this.maxX);this.goto(t,22)}
+      else if(r<.75){this.hop();this.until=now+rand(1500,3000)}
+      else{this.look=-1;setTimeout(()=>this.look=1,700);setTimeout(()=>this.look=0,1400);this.until=now+2200}
+    }
+    c.toggle('walk',this.action==='walk');
+    this.stepLetters(dt);
+    if(this.mode==='sleep'){this.zt-=dt;if(this.zt<=0){this.pop('z','z');this.zt=1.4}}
+    this.apply();
+  }
+  apply(){
+    this.m.style.transform=`translateX(${this.x.toFixed(2)}px)`;
+    this.m.querySelector('.face-dir').style.transform=`translateX(${this.action==='walk'?this.facing*.6:0}px)`;
+    let ex=0,ey=0;
+    if(this.mode==='sleep'||this.mode==='busy'){}
+    else if(this.mouse&&this.action!=='walk'){
+      const r=this.face.getBoundingClientRect(),dx=this.mouse.x-(r.left+r.width/2),dy=this.mouse.y-(r.top+r.height/2),d=Math.hypot(dx,dy)||1;
+      const k=Math.min(1,d/40);ex=dx/d*1.6*k;ey=dy/d*1.1*k;
+    }else if(this.action==='walk'||this.action==='play')ex=this.facing*1.4;
+    else ex=this.look*1.5;
+    this.face.style.transform=`translate(${ex.toFixed(2)}px,${ey.toFixed(2)}px)`;
+  }
+}
+
+const mascots=[...document.querySelectorAll('[data-mascot]')].map(h=>new Mascot(h));
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!document.hidden)mascots.forEach(m=>m.tick(now,dt));requestAnimationFrame(loop)}
+
+function syncBar(){
+  document.querySelectorAll('[data-st]').forEach(e=>e.classList.toggle('act',e.dataset.st===S.st));
+  document.getElementById('dark').classList.toggle('act',S.dark);
+  document.getElementById('reduce').classList.toggle('act',S.reduce);
+  document.getElementById('debug').classList.toggle('act',S.debug);
+}
+function render(){
+  const b=document.body;
+  b.classList.toggle('dark',S.dark);b.classList.toggle('reduce',S.reduce);
+  b.style.setProperty('--accent',THEMES[S.theme][S.dark?'dark':'light']);
+  document.getElementById('themes').innerHTML=Object.entries(THEMES).map(([k,t])=>`<button class="dot ${k===S.theme?'act':''}" data-th="${k}" title="${k}" style="background:${t[S.dark?'dark':'light']}"></button>`).join('');
+  document.querySelectorAll('.yard').forEach(y=>y.classList.toggle('debug',S.debug));
+  syncBar();
+}
+document.getElementById('bar').addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.play){if(S.st!=='idle'){S.st='idle';mascots.forEach(m=>m.setMode('idle'))}mascots.forEach(m=>{m.stopPlay();m.play(t.dataset.play)})}
+  else if(t.dataset.st){S.st=t.dataset.st;mascots.forEach(m=>m.setMode(S.st))}
+  else if(t.dataset.th)S.theme=t.dataset.th;
+  else if(t.id==='dark')S.dark=!S.dark;
+  else if(t.id==='reduce'){S.reduce=!S.reduce;mascots.forEach(m=>m.setMode(S.st))}
+  else if(t.id==='debug')S.debug=!S.debug;
+  render();
+});
+render();
+if(SHOT){ // 截图：固定位置，状态直接生效
+  mascots.forEach(m=>{m.x=S.st==='idle'?Math.min(40,m.maxX):0;m.setMode(S.st);if(S.st==='busy'){m.action='rest';m.m.classList.add('busy')}m.apply()});
+  if(S.st==='idle')mascots.forEach(m=>{m.mouse={x:0,y:0};m.until=Infinity;m.m.classList.add('happy')});
+}
+mascots.forEach(m=>m.setMode(S.st));
+if(SHOT&&S.st==='idle')mascots.forEach(m=>{m.x=Math.min(40,m.maxX);m.until=Infinity;m.apply()});
+const PLAY=q.get('play');
+if(SHOT&&PLAY){mascots.forEach(m=>{m.x=PLAY==='push'?-3.5:0;m.until=Infinity;m.action='play';m.facing=-1;const c=m.m.classList,L=m.letters;
+  const set=(i,x,y,r)=>L[i].el.style.transform=`translate(${x}px,${y}px) rotate(${r}deg)`;
+  if(PLAY==='push'){c.add('push','strain');[[3,-3.6,0,-7],[2,-2.5,0,-4],[1,-1.5,0,-2.5],[0,-.7,0,-1]].forEach(a=>set(...a))}
+  if(PLAY==='bump'){c.add('lunge');[[3,-3,-1,-12],[2,-2,0,-7],[1,-1,0,-3]].forEach(a=>set(...a))}
+  if(PLAY==='flip'){c.add('hop');set(3,-1,-9,40);set(2,0,-1.5,3)}
+  m.apply()})}
+else requestAnimationFrame(loop);
+if(q.get('auto'))setTimeout(()=>mascots.forEach(m=>m.play(q.get('auto'))),100); // 调试：?auto=bump|push|flip
+window.onerror=(m)=>document.title='ERR '+m;
+</script>
+</body>
+</html>

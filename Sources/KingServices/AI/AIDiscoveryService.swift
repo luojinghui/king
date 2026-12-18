@@ -6,16 +6,36 @@ import Foundation
 public enum AIDiscoveryService {
     static let shellMarker = "__KING_PATH__"
 
-    /// Folders checked even when the login shell doesn't list them.
+    /// Folders checked even when the login shell doesn't list them (or is too slow to answer).
     public static var fallbackFolders: [String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.npm-global/bin",
-                "\(home)/.bun/bin", "\(home)/.volta/bin", "/usr/bin", "/bin"]
+                "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.asdf/shims", "\(home)/.local/share/mise/shims",
+                "\(home)/.cargo/bin"]
+            + nodeVersionFolders(home: home) + ["/usr/bin", "/bin"]
+    }
+
+    /// `bin` folders of Node versions installed by nvm / fnm, newest first. Node CLIs (codex, gemini, …) live
+    /// there, and their `#!/usr/bin/env node` needs that folder on PATH too.
+    static func nodeVersionFolders(home: String) -> [String] {
+        let fm = FileManager.default
+        let roots: [(String, String)] = [
+            ("\(home)/.nvm/versions/node", "bin"),
+            ("\(home)/.fnm/node-versions", "installation/bin"),
+            ("\(home)/Library/Application Support/fnm/node-versions", "installation/bin"),
+        ]
+        var out: [String] = []
+        for (root, sub) in roots {
+            let versions = (try? fm.contentsOfDirectory(atPath: root)) ?? []
+            let sorted = versions.filter { !$0.hasPrefix(".") }.sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            out += sorted.map { "\(root)/\($0)/\(sub)" }.filter { fm.fileExists(atPath: $0) }
+        }
+        return out
     }
 
     /// PATH of an interactive login shell (`$SHELL -ilc`), merged with the fallback folders. Never throws;
-    /// a shell that hangs is killed after `timeout`.
-    public static func searchPath(timeout: TimeInterval = 4) -> [String] {
+    /// a shell that hangs is killed after `timeout` (a heavy `.zshrc` with nvm / oh-my-zsh takes seconds).
+    public static func searchPath(timeout: TimeInterval = 10) -> [String] {
         let shell = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
         var dirs: [String] = []
         if let out = run(URL(fileURLWithPath: shell), ["-ilc", "printf '\(shellMarker)%s' \"$PATH\""], timeout: timeout) {
@@ -72,10 +92,15 @@ public enum AIDiscoveryService {
         return AIAgentStatus(id: id, state: .missing)
     }
 
-    public static func detectAll(overrides: [AIAgentID: AIAgentOverride] = [:]) -> (path: [String], agents: [AIAgentStatus]) {
-        let path = searchPath()
-        let agents = AIAgentID.allCases.map { detect($0, path: path, override: overrides[$0]) }
-        return (path, agents)
+    /// Detects every agent. `path` skips the (slow) login-shell lookup, e.g. a PATH cached from an earlier run.
+    public static func detectAll(path: [String]? = nil, overrides: [AIAgentID: AIAgentOverride] = [:]) -> (path: [String], agents: [AIAgentStatus]) {
+        let path = path.map { merge($0, fallbackFolders) } ?? searchPath()
+        let agents = Locked([AIAgentStatus?](repeating: nil, count: AIAgentID.allCases.count))
+        DispatchQueue.concurrentPerform(iterations: AIAgentID.allCases.count) { i in
+            let s = detect(AIAgentID.allCases[i], path: path, override: overrides[AIAgentID.allCases[i]])
+            agents.withLock { $0[i] = s }
+        }
+        return (path, agents.current.compactMap { $0 })
     }
 
     /// `x.y.z` from `--version`, nil when it can't be read in 4 s.
@@ -90,9 +115,11 @@ public enum AIDiscoveryService {
     }
 
     /// Environment for agents and probes: the user's environment with the discovered PATH.
-    public static func environment(path: [String]) -> [String: String] {
+    /// `executable`'s own folder goes first, so a script's `#!/usr/bin/env node` finds the Node it was installed with.
+    public static func environment(path: [String], executable: URL? = nil) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
-        env["PATH"] = path.joined(separator: ":")
+        let own = executable.map { [$0.deletingLastPathComponent().path] } ?? []
+        env["PATH"] = merge(own, path).joined(separator: ":")
         env["NO_COLOR"] = "1"
         env["TERM"] = "dumb"
         return env
@@ -103,7 +130,7 @@ public enum AIDiscoveryService {
         let p = Process()
         p.executableURL = exe
         p.arguments = args
-        if let path { p.environment = environment(path: path) }
+        if let path { p.environment = environment(path: path, executable: exe) }
         let out = Pipe()
         p.standardOutput = out
         p.standardError = out

@@ -9,6 +9,11 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
     public private(set) var agentName: String?
     /// Commands announced in `initialize` (some agents list them there before any session exists).
     public private(set) var initialCommands: [ACPCommand] = []
+    /// `agentCapabilities.loadSession`: sessions can be reloaded with `session/load`.
+    public private(set) var canLoadSessions = false
+    public private(set) var supportsImages = false
+    /// Sessions being reloaded: their replayed history is not forwarded (the app keeps its own record).
+    private let loading = Locked<Set<String>>([])
     private let process: AgentProcess?
     private let rpc: JSONRPCConnection
 
@@ -48,8 +53,9 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
     public func receive(_ line: Data) { rpc.receive(line) }
 
     private func wire(_ h: Handlers) {
-        rpc.onNotification = { method, params in
+        rpc.onNotification = { [weak self] method, params in
             guard method == "session/update", let sid = params["sessionId"]?.stringValue, let u = params["update"] else { return }
+            if self?.loading.current.contains(sid) == true { return }
             h.update(sid, ACPUpdate(u))
         }
         rpc.onRequest = { method, params in
@@ -101,12 +107,23 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
         let r = try await withTimeout(Self.startTimeout, "连接 AI ") { try await self.rpc.request("initialize", params) }
         agentName = r["agentInfo"]?["name"]?.stringValue
         initialCommands = ACPCommand.list(r["_meta"]?["availableCommands"])
+        canLoadSessions = r["agentCapabilities"]?["loadSession"]?.boolValue == true
+        supportsImages = r["agentCapabilities"]?["promptCapabilities"]?["image"]?.boolValue == true
     }
 
     public func newSession(cwd: URL) async throws -> Session {
         let params: JSONValue = .object(["cwd": .string(cwd.path), "mcpServers": .array([])])
         let r = try await withTimeout(Self.startTimeout, "创建会话") { try await self.rpc.request("session/new", params) }
         guard let id = r["sessionId"]?.stringValue else { throw AIError.rpc(code: 0, message: "AI 没有返回会话") }
+        return Session(id: id, options: ACPConfigOption.fromSession(r), commands: initialCommands)
+    }
+
+    public func resumeSession(id: String, cwd: URL) async throws -> Session? {
+        guard canLoadSessions else { return nil }
+        loading.withLock { _ = $0.insert(id) }
+        defer { loading.withLock { _ = $0.remove(id) } }
+        let params: JSONValue = .object(["sessionId": .string(id), "cwd": .string(cwd.path), "mcpServers": .array([])])
+        let r = try await withTimeout(Self.startTimeout, "恢复会话") { try await self.rpc.request("session/load", params) }
         return Session(id: id, options: ACPConfigOption.fromSession(r), commands: initialCommands)
     }
 

@@ -6,6 +6,24 @@ import UniformTypeIdentifiers
 @testable import KingServices
 
 @Suite struct ThumbnailTests {
+    @Test func boardSketchUsesDefaultSizesFramesFirstAndEdges() throws {
+        let json = #"""
+        {"format":"king.board","version":1,"kind":"canvas","nodes":[
+          {"id":"c","k":"card","x":10,"y":20,"ref":{"scope":"library","id":"x","path":"a.md"}},
+          {"id":"s","k":"sticky","x":300,"y":0,"t":"hi","color":"pink"},
+          {"id":"f","k":"frame","x":0,"y":0,"w":600,"h":400,"title":"F","color":"amber"},
+          {"id":"z","k":"weird"}],
+         "edges":[{"id":"e","a":"c","b":"s","dash":true},{"id":"e2","a":"c","b":"missing"}]}
+        """#
+        let raw = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+        let sketch = BoardSketch(raw)
+        #expect(sketch.shapes.map(\.kind) == ["frame", "card", "sticky"])
+        #expect(sketch.shapes[1].w == 220 && sketch.shapes[1].h == 256)
+        #expect(sketch.shapes[2].color == "pink")
+        #expect(sketch.links.count == 1)
+        #expect(sketch.links[0].x1 == 120 && sketch.links[0].y2 == 75 && sketch.links[0].dash == true)
+    }
+
     @Test func markdownSummaryTakesH1AndExcerpt() {
         let md = """
         # v7 改造方案

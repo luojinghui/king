@@ -113,9 +113,23 @@ public final class QuickOpenIndex: @unchecked Sendable {
     public let cacheURL: URL?
     private let state = Locked<[QuickOpenScope: [Prepared]]>([:])
 
-    public init(cacheURL: URL? = KingDirectories.standard.caches.appendingPathComponent("quickopen.json")) {
+    private let cacheLoaded = Locked(false)
+
+    /// `loadCacheNow: false` defers reading the cache to `loadCacheIfNeeded()` (call it off the main thread:
+    /// a large index takes a noticeable moment to decode).
+    public init(cacheURL: URL? = KingDirectories.standard.caches.appendingPathComponent("quickopen.json"),
+                loadCacheNow: Bool = true) {
         self.cacheURL = cacheURL
-        loadCache()
+        if loadCacheNow { loadCacheIfNeeded() }
+    }
+
+    /// Reads the cache once; scopes already rebuilt in memory are kept.
+    public func loadCacheIfNeeded() {
+        let first = cacheLoaded.withLock { done -> Bool in
+            defer { done = true }
+            return !done
+        }
+        if first { loadCache() }
     }
 
     public var count: Int { state.current.values.reduce(0) { $0 + $1.count } }
@@ -127,12 +141,13 @@ public final class QuickOpenIndex: @unchecked Sendable {
 
     /// Rescans `root` for `scope`, reusing headings of unchanged Markdown files, then persists the cache.
     /// `isIgnored(name, relativePath, isDirectory)` filters items (hidden files, `.king`, gitignore…).
-    public func rebuild(scope: QuickOpenScope, root: URL,
+    /// `persist: false` skips writing the cache (callers rebuilding several scopes save once at the end).
+    public func rebuild(scope: QuickOpenScope, root: URL, persist: Bool = true,
                        isIgnored: (String, String, Bool) -> Bool = { name, _, _ in name.hasPrefix(".") }) {
         let previous = Dictionary((state.current[scope] ?? []).map { ($0.entry.path, $0.entry) }, uniquingKeysWith: { a, _ in a })
         let entries = Self.scan(scope: scope, root: root, previous: previous, isIgnored: isIgnored)
         replace(scope: scope, with: entries)
-        saveCache()
+        if persist { saveCache() }
     }
 
     /// Replaces a scope's entries (tests and incremental updates).
@@ -294,7 +309,8 @@ public final class QuickOpenIndex: @unchecked Sendable {
         guard let cacheURL, let file = FileIO.readJSON(CacheFile.self, from: cacheURL), file.version == 1 else { return }
         var map: [QuickOpenScope: [Prepared]] = [:]
         for e in file.entries { map[e.scope, default: []].append(Self.prepare(e)) }
-        state.withLock { $0 = map }
+        // Scopes rebuilt or replaced before the cache was read are newer than the cache.
+        state.withLock { current in current = map.merging(current) { _, new in new } }
     }
 
     public func saveCache() {
@@ -306,6 +322,7 @@ public final class QuickOpenIndex: @unchecked Sendable {
 
     /// Deletes the cache file and the in-memory index (Settings → 清除缓存).
     public func clear() {
+        cacheLoaded.withLock { $0 = true }
         state.withLock { $0 = [:] }
         if let cacheURL { try? FileManager.default.removeItem(at: cacheURL) }
     }

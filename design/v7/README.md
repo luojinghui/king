@@ -32,6 +32,8 @@
 
 默认隐藏输入框、右上角炫酷 `✦ AI` 入口、底部极简输入框、1/3 展开输出面板与内部差异查看的设计稿见 [ai/](ai/README.md)，需求见 [spec/v7/13-ai.md](../../spec/v7/13-ai.md)。
 
+随处可用的 AI、后台任务与左栏 Agents 的设计稿见 [agents/](agents/README.md)，需求见 [spec/v7/14-agents.md](../../spec/v7/14-agents.md)。
+
 ## 截图
 
 | 稿 | 内容 |

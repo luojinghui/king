@@ -139,9 +139,21 @@ extension Workspace {
     func rename(_ url: URL, to newName: String) {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         if let issue = FileNaming.validate(name) { errorMessage = issue.localizedDescription; return }
+        // A name the user chose is kept: the document no longer names itself after its content.
+        if name != url.lastPathComponent { stopAutoNaming(url) }
+        performRename(url, to: name, automatic: false)
+    }
+
+    /// Renames on disk and moves every reference along. `automatic` (self-naming documents) keeps
+    /// the open editor as is: same kind, no reload, so cursor and undo survive.
+    @discardableResult
+    func performRename(_ url: URL, to name: String, automatic: Bool) -> URL? {
         do {
             let dest = try FileService.rename(url, to: name).standardizedFileURL
-            if let s = session(for: url) {
+            if let s = session(for: url), automatic {
+                s.url = dest
+                s.bookmark = try? dest.bookmarkData()
+            } else if let s = session(for: url) {
                 let oldKind = s.kind
                 s.url = dest
                 s.bookmark = try? dest.bookmarkData()
@@ -156,6 +168,7 @@ extension Workspace {
                     s.contentVersion += 1
                 }
             }
+            AIAssistant.shared.documentDidMove(from: url, to: dest)
             navigator.replaceURL(url, with: dest)
             library.replaceURL(url, with: dest)
             if let sel = selection, sel.path == url.standardizedFileURL.path { selection = dest }
@@ -166,8 +179,10 @@ extension Workspace {
             if case .project(let id, _) = location { ProjectModels.shared.model(id, workspace: self).refresh() }
             BoardController.filesDidChange([url, dest], moved: [(url, dest)])
             saveSession()
+            return dest
         } catch {
-            errorMessage = "无法重命名“\(url.lastPathComponent)”：\(error.localizedDescription)"
+            if !automatic { errorMessage = "无法重命名“\(url.lastPathComponent)”：\(error.localizedDescription)" }
+            return nil
         }
     }
 
@@ -207,6 +222,7 @@ extension Workspace {
         case .folder(let url): return selection ?? url
         case .project(let id, let sel): return sel ?? project(id)?.ref.url
         case .smart: return selection
+        case .browse, .agent, .agents: return nil
         }
     }
 }

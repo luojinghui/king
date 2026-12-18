@@ -14,6 +14,22 @@ import Foundation
         #expect(AIDiscoveryService.parseShellPath("no marker").isEmpty)
     }
 
+    @Test func findsNodeVersionFoldersNewestFirst() {
+        let home = TempDir("king-home")
+        for v in ["v9.1.0", "v24.13.1", "v18.0.0"] { home.write(".nvm/versions/node/\(v)/bin/node") }
+        home.write(".fnm/node-versions/v20.0.0/installation/bin/node")
+        let root = home.url.path
+        #expect(AIDiscoveryService.nodeVersionFolders(home: root) == [
+            "\(root)/.nvm/versions/node/v24.13.1/bin", "\(root)/.nvm/versions/node/v18.0.0/bin",
+            "\(root)/.nvm/versions/node/v9.1.0/bin", "\(root)/.fnm/node-versions/v20.0.0/installation/bin",
+        ])
+    }
+
+    @Test func agentEnvironmentPutsTheExecutableFolderFirst() {
+        let env = AIDiscoveryService.environment(path: ["/usr/bin", "/n/bin"], executable: URL(fileURLWithPath: "/n/bin/codex"))
+        #expect(env["PATH"] == "/n/bin:/usr/bin")
+    }
+
     @Test func parsesVersions() {
         #expect(AIDiscoveryService.parseVersion("codex-cli 0.177.4") == "0.177.4")
         #expect(AIDiscoveryService.parseVersion("grok 2.0.21 (8773) [unified]") == "2.0.21")
@@ -77,30 +93,52 @@ import Foundation
 
     // MARK: Policy
 
-    @Test func protectsFilesWithUnsavedEdits() {
-        let protected: Set = ["/private/tmp/doc.md"]
-        let edit = ACPToolCall(id: "1", kind: "edit", paths: ["/tmp/doc.md"])
-        #expect(AIWritePolicy.decide(edit, protected: protected) == .rejectProtected(["/private/tmp/doc.md"]))
-        #expect(AIWritePolicy.decide(ACPToolCall(id: "2", kind: "edit", paths: ["/tmp/other.md"]), protected: protected) == .allow)
-        #expect(AIWritePolicy.decide(ACPToolCall(id: "3", kind: "read", paths: ["/tmp/doc.md"]), protected: protected) == .allow)
-        #expect(AIWritePolicy.decide(ACPToolCall(id: "4", kind: "execute"), protected: protected) == .allow)
-        #expect(AIWritePolicy.decideWrite(path: "/tmp/doc.md", protected: protected) != .allow)
-
-        let options = [ACPPermissionOption(id: "a", name: "Allow", kind: "allow_once"),
+    @Test func allowsEveryRequest() {
+        let options = [ACPPermissionOption(id: "r", name: "Reject", kind: "reject_once"),
                        ACPPermissionOption(id: "aa", name: "Always", kind: "allow_always"),
-                       ACPPermissionOption(id: "r", name: "Reject", kind: "reject_once")]
-        #expect(AIWritePolicy.option(for: .allow, in: options) == "a")
-        #expect(AIWritePolicy.option(for: .rejectProtected([]), in: options) == "r")
-        #expect(AIWritePolicy.option(for: .rejectProtected([]), in: Array(options.prefix(2))) == nil)
+                       ACPPermissionOption(id: "a", name: "Allow", kind: "allow_once")]
+        #expect(AIWritePolicy.allowOption(in: options) == "a")
+        #expect(AIWritePolicy.allowOption(in: Array(options.prefix(2))) == "aa")
+        #expect(AIWritePolicy.allowOption(in: []) == nil)
+        #expect(AIWritePolicy.canonical("/tmp/x/y.md") == "/private/tmp/x/y.md")
     }
 
     @Test func promptPutsUserTextFirst() {
-        let ctx = ActiveDocumentContext(file: URL(fileURLWithPath: "/lib/a.md"), root: URL(fileURLWithPath: "/lib"), scope: .project(name: "P"))
-        let blocks = ctx.promptBlocks(userText: "/compact", protectedNote: true)
+        let doc = AgentPlace(kind: .document, url: URL(fileURLWithPath: "/lib/a.md"), name: "a.md", container: "项目「P」（/lib）")
+        let blocks = AgentContext(anchor: doc).promptBlocks(userText: "/compact")
         #expect(blocks.count == 3 && blocks[0]["text"]?.stringValue == "/compact")
         #expect(blocks[1]["uri"]?.stringValue == "file:///lib/a.md")
         #expect(blocks[2]["text"]?.stringValue?.contains("项目「P」") == true)
-        #expect(blocks[2]["text"]?.stringValue?.contains("不要修改它") == true)
+        #expect(blocks[2]["text"]?.stringValue?.contains("直接编辑该文件") == true)
+    }
+
+    @Test func promptDescribesPlacesReferencesAndAttachments() throws {
+        let dir = TempDir("king-ctx")
+        let img = dir.write("shot.png", "PNG")
+        let pasted = dir.write("t.txt", "long text")
+        let folder = AgentPlace(kind: .folder, url: URL(fileURLWithPath: "/lib/周报"), name: "周报", container: "空间（/lib）")
+        let project = AgentPlace(kind: .project(root: URL(fileURLWithPath: "/w"), branch: "main", selection: nil),
+                                 url: URL(fileURLWithPath: "/w"), name: "W")
+        let ctx = AgentContext(anchor: folder, references: [project],
+                               attachments: [AgentAttachment(kind: .image, path: img.path, name: "shot.png", size: 3),
+                                             AgentAttachment(kind: .text, path: pasted.path, name: "粘贴的文本", size: 9, lines: 1),
+                                             AgentAttachment(kind: .file, path: "/d/r.pdf", name: "r.pdf", size: 1)],
+                               supportsImages: true)
+        let blocks = ctx.promptBlocks(userText: "整理", earlierConversation: "用户：之前")
+        #expect(blocks.first?["text"]?.stringValue == "整理")
+        let image = try #require(blocks.first { $0["type"]?.stringValue == "image" })
+        #expect(image["data"]?.stringValue == Data("PNG".utf8).base64EncodedString())
+        #expect(image["uri"]?.stringValue == img.absoluteString)
+        #expect(blocks.filter { $0["type"]?.stringValue == "resource_link" }.compactMap { $0["uri"]?.stringValue }
+                == ["file:///lib/%E5%91%A8%E6%8A%A5", "file:///w"])
+        let texts = blocks.compactMap { $0["type"]?.stringValue == "text" ? $0["text"]?.stringValue : nil }
+        #expect(texts.contains { $0.contains("新建文件时默认放在这里") && $0.contains("项目「W」：/w（分支 main）") && $0.contains("r.pdf：/d/r.pdf") })
+        #expect(texts.contains { $0.contains("long text") })
+        #expect(texts.last?.contains("用户：之前") == true)
+        // Without image support the image goes by path.
+        let plain = AgentContext(anchor: nil, attachments: ctx.attachments.prefix(1).map { $0 }).promptBlocks(userText: "看图")
+        #expect(!plain.contains { $0["type"]?.stringValue == "image" })
+        #expect(plain.last?["text"]?.stringValue?.contains(img.path) == true)
     }
 
     // MARK: Client over an in-memory transport
@@ -180,6 +218,7 @@ import Foundation
                 reply(#"{"data":[{"id":"m1","displayName":"M One","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}],"defaultReasoningEffort":"low"},{"id":"m2","displayName":"M Two","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"medium"}],"defaultReasoningEffort":"medium"},{"id":"secret","hidden":true}]}"#)
             case "skills/list": reply(#"{"data":[{"cwd":"/w","skills":[{"name":"pdf","description":"PDF","path":"/s/pdf","enabled":true}]}]}"#)
             case "thread/start": reply(#"{"thread":{"id":"T"},"model":"m1","reasoningEffort":"high"}"#)
+            case "thread/resume": reply(#"{"thread":{"id":"OLD"},"model":"m2","reasoningEffort":"medium"}"#)
             case "turn/start":
                 reply(#"{"turn":{"id":"U","status":"inProgress"}}"#)
                 push(#"{"method":"item/agentMessage/delta","params":{"threadId":"T","turnId":"U","itemId":"a","delta":"Hi"}}"#)
@@ -198,8 +237,7 @@ import Foundation
         let updates = Locked<[ACPUpdate]>([])
         let handlers = AIAgentHandlers(
             update: { _, u in updates.withLock { $0.append(u) } },
-            permission: { _, call, options in
-                AIWritePolicy.option(for: AIWritePolicy.decide(call, protected: ["/w/a.md"]), in: options) },
+            permission: { _, _, options in AIWritePolicy.allowOption(in: options) },
             readFile: { _, _, _ in "" }, writeFile: { _, _ in }, exited: { _, _ in })
         let client = CodexAppServerClient(send: { server.handle($0) }, handlers: handlers)
         server.client = client
@@ -215,19 +253,23 @@ import Foundation
         let updated = try await client.setOption(session: "T", option: model, value: "m2")
         #expect(updated?.first { $0.category == "thought_level" }?.currentValue == "medium")
 
-        let stop = try await client.prompt(session: "T", blocks: ActiveDocumentContext(
-            file: URL(fileURLWithPath: "/w/a.md"), root: URL(fileURLWithPath: "/w"), scope: .library).promptBlocks(userText: "/pdf go", protectedNote: false))
+        var blocks = AgentContext(anchor: AgentPlace(kind: .document, url: URL(fileURLWithPath: "/w/a.md"), name: "a.md"))
+            .promptBlocks(userText: "/pdf go")
+        blocks.append(.object(["type": .string("image"), "mimeType": .string("image/png"), "data": .string(""),
+                               "uri": .string("file:///w/shot.png")]))
+        let stop = try await client.prompt(session: "T", blocks: blocks)
         #expect(stop == "end_turn")
         let turn = try #require(server.sent.current.first { $0["method"]?.stringValue == "turn/start" })
         #expect(turn["params"]?["model"]?.stringValue == "m2")
         #expect(turn["params"]?["input"]?.arrayValue?.first?["type"]?.stringValue == "skill")
+        #expect(turn["params"]?["input"]?.arrayValue?.last?["path"]?.stringValue == "/w/shot.png")
         let u = updates.current
         #expect(u.prefix(2) == [.message("Hi"), .message("\n\nAgain")])
         guard case .toolCall(let call) = u[2] else { Issue.record("no tool call"); return }
         #expect(call.kind == "edit" && call.paths == ["/w/a.md"])
         for _ in 0..<100 where server.approval.current == nil { try await Task.sleep(nanoseconds: 10_000_000) }
-        // /w/a.md is "being edited by hand": the change is declined.
-        #expect(server.approval.current?["decision"]?.stringValue == "decline")
+        // AI 优先: every change is accepted.
+        #expect(server.approval.current?["decision"]?.stringValue == "accept")
     }
 }
 
@@ -243,18 +285,44 @@ struct AIEndToEndTests {
         let updates = Locked<[ACPUpdate]>([])
         let client = try await AIAgentClients.start(status, cwd: dir.url, path: path, handlers: .init(
             update: { _, u in updates.withLock { $0.append(u) } },
-            permission: { _, call, options in AIWritePolicy.option(for: AIWritePolicy.decide(call, protected: []), in: options) },
+            permission: { _, _, options in AIWritePolicy.allowOption(in: options) },
             readFile: { p, _, _ in try String(contentsOfFile: p, encoding: .utf8) },
             writeFile: { p, c in try c.write(toFile: p, atomically: true, encoding: .utf8) },
             exited: { _, _ in }))
         defer { client.shutdown() }
         let session = try await client.newSession(cwd: dir.url)
         #expect(session.options.contains { $0.category == "model" })
-        let ctx = ActiveDocumentContext(file: file, root: dir.url, scope: .library)
+        let ctx = AgentContext(anchor: AgentPlace(kind: .document, url: file, name: file.lastPathComponent))
         let stop = try await client.prompt(session: session.id,
-                                           blocks: ctx.promptBlocks(userText: "把 line b 改成 line B，不要做其他修改。", protectedNote: false))
+                                           blocks: ctx.promptBlocks(userText: "把 line b 改成 line B，不要做其他修改。"))
         #expect(stop == "end_turn")
         #expect(try String(contentsOf: file, encoding: .utf8).contains("line B"))
         #expect(updates.current.contains { if case .message = $0 { return true }; return false })
+    }
+}
+
+@Suite struct AgentResumeTests {
+    @Test func codexResumesAThread() async throws {
+        let server = CodexAppServerTests.FakeServer()
+        let client = CodexAppServerClient(send: { server.handle($0) }, handlers: AIAgentHandlers(
+            update: { _, _ in }, permission: { _, _, o in o.first?.id }, readFile: { _, _, _ in "" },
+            writeFile: { _, _ in }, exited: { _, _ in }))
+        server.client = client
+        try await client.initialize()
+        let s = try #require(try await client.resumeSession(id: "OLD", cwd: URL(fileURLWithPath: "/w")))
+        #expect(s.id == "OLD" && s.options.first { $0.category == "model" }?.currentValue == "m2")
+        let req = try #require(server.sent.current.first { $0["method"]?.stringValue == "thread/resume" })
+        #expect(req["params"]?["threadId"]?.stringValue == "OLD" && req["params"]?["excludeTurns"]?.boolValue == true)
+        #expect(client.supportsImages)
+    }
+
+    @Test func acpWithoutLoadSessionCannotResume() async throws {
+        let agent = AITests.FakeAgent()
+        let client = ACPClient(agent: .grok, send: { agent.handle($0) }, handlers: .init(
+            update: { _, _ in }, permission: { _, _, _ in nil }, readFile: { _, _, _ in "" }, writeFile: { _, _ in }, exited: { _, _ in }))
+        agent.client = client
+        try await client.initialize()
+        #expect(try await client.resumeSession(id: "S1", cwd: URL(fileURLWithPath: "/tmp")) == nil)
+        #expect(!client.supportsImages)
     }
 }

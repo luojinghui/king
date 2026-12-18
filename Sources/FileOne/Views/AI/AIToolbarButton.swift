@@ -36,11 +36,20 @@ struct AIToolbarButton: View {
                 }
                 .overlay { Capsule().strokeBorder(gradient, lineWidth: on ? 0 : 1.2) }
                 .shadow(color: Self.gradientColors[1].opacity(on ? 0.45 : (hovering ? 0.35 : 0.18)), radius: on ? 6 : 4)
+                .overlay(alignment: .topTrailing) {
+                    // Tasks running in the background (spec 14 §4.1): a small dot, no number.
+                    if assistant.isBusy {
+                        Circle().fill(Self.gradientColors[1])
+                            .frame(width: 8, height: 8)
+                            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2).padding(-2))
+                            .offset(x: 2, y: -2)
+                    }
+                }
             }
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .hoverTip(on ? "收起 AI ⌘J" : "AI 助手 ⌘J")
+        .hoverTip(on ? "收起 AI ⌘J" : assistant.isBusy ? "AI 任务执行中 ⌘J" : "AI 助手 ⌘J")
         .accessibilityLabel("AI 助手")
         .accessibilityAddTraits(on ? .isSelected : [])
     }

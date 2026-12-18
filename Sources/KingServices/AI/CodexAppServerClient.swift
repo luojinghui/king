@@ -89,15 +89,38 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
         ])
         _ = try await withTimeout(ACPClient.startTimeout, "连接 Codex ") { try await self.rpc.request("initialize", params) }
         rpc.notify("initialized")
+        // Ask for the models now, while the UI is still getting ready to open a session.
+        let t = Task<Void, Error> { [weak self] in try await self?.fetchModels() }
+        lock.withLock { modelsTask = t }
+    }
+
+    private var modelsTask: Task<Void, Error>?
+
+    /// Loads `model/list` once; a failed attempt is retried by the next session.
+    private func loadModels() async throws {
+        if lock.withLock({ !models.isEmpty }) { return }
+        let task: Task<Void, Error> = lock.withLock {
+            if let t = modelsTask { return t }
+            let t = Task<Void, Error> { [weak self] in try await self?.fetchModels() }
+            modelsTask = t
+            return t
+        }
+        do { try await task.value } catch {
+            lock.withLock { if modelsTask == task { modelsTask = nil } }
+            throw error
+        }
+    }
+
+    private func fetchModels() async throws {
+        let r = try await withTimeout(ACPClient.startTimeout, "读取模型列表") { try await self.rpc.request("model/list", .object([:])) }
+        let list = Self.parseModels(r)
+        lock.withLock { models = list }
     }
 
     public func newSession(cwd: URL) async throws -> AIAgentSession {
-        if lock.withLock({ models.isEmpty }) {
-            let r = try await withTimeout(ACPClient.startTimeout, "读取模型列表") { try await self.rpc.request("model/list", .object([:])) }
-            let list = Self.parseModels(r)
-            lock.withLock { models = list }
-        }
-        let commands = await loadSkills(cwd: cwd)
+        // Model list, skills and the thread (Codex starts MCP servers for it: seconds) load side by side.
+        async let modelsLoaded: Void = loadModels()
+        async let commandsLoaded = loadSkills(cwd: cwd)
         let r = try await withTimeout(ACPClient.startTimeout, "创建会话") {
             try await self.rpc.request("thread/start", .object([
                 "cwd": .string(cwd.path),
@@ -106,6 +129,8 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             ]))
         }
         guard let id = r["thread"]?["id"]?.stringValue else { throw AIError.rpc(code: 0, message: "Codex 没有返回会话") }
+        try await modelsLoaded
+        let commands = await commandsLoaded
         let model = r["model"]?.stringValue ?? lock.withLock { models.first?.id } ?? ""
         let effort = r["reasoningEffort"]?.stringValue
         let options: [ACPConfigOption] = lock.withLock {
@@ -113,6 +138,34 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             return optionsLocked(id)
         }
         return AIAgentSession(id: id, options: options, commands: commands)
+    }
+
+    public var supportsImages: Bool { true }
+
+    /// Rejoins a thread Codex saved earlier (spec/v7/14-agents.md §8). Model and effort come back with it.
+    public func resumeSession(id: String, cwd: URL) async throws -> AIAgentSession? {
+        // Model list, skills and the thread (Codex starts MCP servers for it: seconds) load side by side.
+        async let modelsLoaded: Void = loadModels()
+        async let commandsLoaded = loadSkills(cwd: cwd)
+        let r = try await withTimeout(ACPClient.startTimeout, "恢复会话") {
+            try await self.rpc.request("thread/resume", .object([
+                "threadId": .string(id),
+                "cwd": .string(cwd.path),
+                "approvalPolicy": .string("on-request"),
+                "sandbox": .string("workspace-write"),
+                "excludeTurns": .bool(true),
+            ]))
+        }
+        let tid = r["thread"]?["id"]?.stringValue ?? id
+        try await modelsLoaded
+        let commands = await commandsLoaded
+        let model = r["model"]?.stringValue ?? lock.withLock { models.first?.id } ?? ""
+        let effort = r["reasoningEffort"]?.stringValue
+        let options: [ACPConfigOption] = lock.withLock {
+            threads[tid] = ThreadState(cwd: cwd, model: model, effort: effort)
+            return optionsLocked(tid)
+        }
+        return AIAgentSession(id: tid, options: options, commands: commands)
     }
 
     private func loadSkills(cwd: URL) async -> [ACPCommand] {
@@ -203,6 +256,12 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             }
         }
         if input.isEmpty { input = [Self.textInput([userText, context].filter { !$0.isEmpty }.joined(separator: "\n\n"))] }
+        // Pasted images (ACP image blocks carry the saved file's URL).
+        for b in blocks where b["type"]?.stringValue == "image" {
+            if let uri = b["uri"]?.stringValue, let u = URL(string: uri), u.isFileURL {
+                input.append(.object(["type": .string("localImage"), "path": .string(u.path)]))
+            }
+        }
 
         var params: [String: JSONValue] = ["threadId": .string(session), "input": .array(input)]
         lock.withLock {
@@ -357,7 +416,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
         }
     }
 
-    /// Approval requests: allowed unless a file the user is editing would change.
+    /// Approval requests go to the app's permission handler (which allows everything, spec §3).
     func request(_ method: String, _ p: JSONValue) async -> Result<JSONValue, JSONRPCConnection.RPCError> {
         let thread = p["threadId"]?.stringValue ?? p["conversationId"]?.stringValue ?? ""
         let allow = ACPPermissionOption(id: "accept", name: "允许", kind: "allow_once")

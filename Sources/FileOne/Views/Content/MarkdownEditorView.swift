@@ -34,6 +34,8 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
     private var sentZoom: Double?
     private var sentCentered: Bool?
     private var sentReadingWidth: Int?
+    private var sentBottomInset: CGFloat?
+    private var bottomInset: CGFloat = 0
     private var webOutline: [WebOutlineItem] = []
     private var loading = false
 
@@ -62,8 +64,9 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
     private var rev: String { String(session?.diskModificationDate?.timeIntervalSince1970 ?? 0) }
 
     /// Brings the page in line with the session (called on every SwiftUI update).
-    func sync(zoom: Double, centered: Bool) {
+    func sync(zoom: Double, centered: Bool, bottomInset: CGFloat = 0) {
         guard let s = session else { return }
+        self.bottomInset = bottomInset
         if s.contentVersion != loadedVersion || loadedKind != s.kind {
             load(zoom: zoom, centered: centered)
             return
@@ -86,6 +89,10 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
             sentReadingWidth = width
             Task { await webView.send(EditorOptionsMessage(readingWidth: Double(width))) }
         }
+        if surface == .markdown, sentBottomInset != bottomInset {
+            sentBottomInset = bottomInset
+            Task { await webView.send(EditorOptionsMessage(bottomInset: Double(bottomInset))) }
+        }
         applyPendingLocation(s)
     }
 
@@ -97,6 +104,7 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
         sentZoom = zoom
         sentCentered = centered
         sentReadingWidth = AppSettings.shared.readingWidth
+        sentBottomInset = nil
         docID = s.id.uuidString
         loading = true
         let theme = KingWebView.currentTheme
@@ -129,7 +137,7 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
             guard let s = self.session else { return }
             s.editorReady = true
             if self.webView.window != nil, s.isManualEditing { _ = self.webView.window?.makeFirstResponder(self.webView) }
-            self.sync(zoom: self.sentZoom ?? zoom, centered: self.sentCentered ?? centered)
+            self.sync(zoom: self.sentZoom ?? zoom, centered: self.sentCentered ?? centered, bottomInset: self.bottomInset)
         }
     }
 
@@ -287,6 +295,8 @@ struct KingDocumentWebView: NSViewRepresentable {
     var jumpLine: Int?
     /// Read so a settings change re-syncs the open page.
     var readingWidth = AppSettings.defaultReadingWidth
+    /// Markdown: scroll room below the text for the floating AI input (the page runs under it).
+    var bottomInset: CGFloat = 0
 
     func makeNSView(context: Context) -> WebSurfaceHostView { WebSurfaceHostView() }
 
@@ -294,6 +304,6 @@ struct KingDocumentWebView: NSViewRepresentable {
         let controller = MarkdownEditorStore.shared.controller(for: session, surface: surface)
         host.owner = controller
         host.claim()
-        controller.sync(zoom: zoom, centered: centered)
+        controller.sync(zoom: zoom, centered: centered, bottomInset: bottomInset)
     }
 }

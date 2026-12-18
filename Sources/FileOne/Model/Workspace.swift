@@ -34,6 +34,8 @@ final class Workspace {
     let libraryRoot = KingLibrary()
     let navigator = Navigator()
     let find = FindController()
+    /// Built-in browser pages (sidebar 「浏览」).
+    let browser = BrowserStore()
 
     /// Cached document sessions, most recently used first.
     private(set) var sessions: [DocumentSession] = []
@@ -69,6 +71,13 @@ final class Workspace {
     private init() {
         DocumentSession.autosaveHandler = { [weak self] s in
             guard let self, self.sessions.contains(where: { $0 === s }) else { return }
+            // An agent is writing this file, or already changed it: its version wins (the reload keeps a backup).
+            if AIAssistant.shared.isAgentWriting(s.url) { return }
+            if AIAssistant.shared.isBusy, let date = FileService.attributes(s.url)?.date, let known = s.diskModificationDate,
+               abs(date.timeIntervalSince(known)) > 0.0005 {
+                self.checkDiskChanges()
+                return
+            }
             self.save(s)
         }
         find.resolveTarget = { [weak self] in self?.documentFindTarget() }
@@ -158,6 +167,13 @@ final class Workspace {
         enter(entry, from: from, fresh: false)
     }
 
+    /// A step inside the current project worth a history entry (变更 → 打开文件): ← returns to
+    /// the page and selection it started from.
+    func goWithinProject(selection url: URL?, snapshot: LocationSnapshot) {
+        guard case .project(let id, _) = location else { return }
+        go(.project(id: id, selection: url?.standardizedFileURL), snapshot: snapshot, allowSame: true)
+    }
+
     /// Selects a file or folder inside the current project. Not history (spec 01 §6).
     func selectInProject(_ url: URL?) {
         guard case .project(let id, _) = location else { return }
@@ -203,6 +219,12 @@ final class Workspace {
             return true
         case .smart:
             return true
+        case .browse(let id):
+            return browser.page(id) != nil
+        case .agent(let id?):
+            return AIAssistant.shared.conversation(id) != nil
+        case .agent(nil), .agents:
+            return true
         }
     }
 
@@ -228,7 +250,11 @@ final class Workspace {
                 snap.inspectorTab = tab
             case .folder, .smart:
                 snap.selectionID = selected?.path
-            case .project:
+            case .project(let id, _):
+                guard let m = ProjectModels.shared.existingModel(id) else { return }
+                snap.projectOutlineMode = m.outlineMode.rawValue
+                snap.projectChange = m.selectedChange
+            case .browse, .agent, .agents:
                 break
             }
         }
@@ -257,8 +283,21 @@ final class Workspace {
             expandAncestors(of: url)
         case .smart:
             selection = snap.selectionID.map { URL(fileURLWithPath: $0) }
-        case .project:
+        case .project(let id, _):
             if let s = active { touch(s); library.noteOpened(s.url) }
+            selection = nil
+            if let raw = snap.projectOutlineMode, let mode = OutlineMode(rawValue: raw) {
+                let m = ProjectModels.shared.model(id, workspace: self)
+                m.outlineMode = mode
+                if mode == .changes, let rel = snap.projectChange { m.selectedChange = rel }
+            }
+        case .browse:
+            selection = nil
+            inspectorTab = .outline
+        case .agent(let id):
+            selection = nil
+            if let id { AIAssistant.shared.markRead(id) }
+        case .agents:
             selection = nil
         }
         find.reset()
@@ -295,6 +334,8 @@ final class Workspace {
         case .document: return "当前文档"
         case .project: return "项目文件"
         case .folder, .smart: return "当前目录"
+        case .browse: return "当前网页"
+        case .agent, .agents: return "对话"
         }
     }
 
@@ -367,6 +408,7 @@ final class Workspace {
     /// inspector and project panels, and (setting, default on) puts the window into macOS full screen.
     /// It never touches history, so leaving it restores exactly the layout it started from.
     var canEnterFocusMode: Bool {
+        if let page = currentBrowsePage { return !page.isBlank }
         guard active != nil else { return false }
         switch location {
         case .document: return true
@@ -442,6 +484,7 @@ final class Workspace {
     }
 
     private func documentFindTarget() -> (any FindTarget)? {
+        if let page = currentBrowsePage { return page.hasWebView && !page.isBlank ? page.webView : nil }
         guard let s = active else { return nil }
         switch s.kind {
         case .html where !s.isEditing || !s.htmlSourceMode:

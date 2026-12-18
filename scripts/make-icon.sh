@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TMP="$(mktemp -d)"
-swift scripts/make-icon.swift "$TMP/icon_1024.png"
+swiftc Sources/FileOne/App/KingIcon.swift scripts/make-icon.swift -o "$TMP/make-icon"
+"$TMP/make-icon" "$TMP/icon_1024.png"
 mkdir -p "$TMP/AppIcon.iconset"
 for s in 16 32 128 256 512; do
   sips -z $s $s "$TMP/icon_1024.png" --out "$TMP/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null

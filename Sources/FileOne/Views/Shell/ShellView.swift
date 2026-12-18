@@ -74,8 +74,12 @@ struct ShellView: View {
         .sheet(item: $workspace.newFileRequest) { request in
             NewFileSheet(workspace: workspace, request: request)
         }
-        // Warm the ⌘K index in the background (cached results are usable before it finishes).
-        .task { QuickOpenService.shared.refresh(workspace) }
+        // Warm the ⌘K index in the background (cached results are usable before it finishes). Wait a few
+        // seconds so the rescan doesn't compete with launch work; opening ⌘K earlier refreshes right away.
+        .task {
+            try? await Task.sleep(for: .seconds(4))
+            QuickOpenService.shared.refresh(workspace)
+        }
         .alert("重命名", isPresented: Binding(get: { workspace.renameTarget != nil },
                                             set: { if !$0 { workspace.renameTarget = nil } })) {
             TextField("名称", text: $renameText)
@@ -119,25 +123,32 @@ struct ShellView: View {
             routerArea
                 .environment(\.aiBottomReserve, aiVisible ? aiInputHeight + AIComposer.bottomInset + 10 : 0)
                 .overlay(alignment: .bottom) {
-                    if aiVisible {
-                        AIComposer(assistant: ai, availableHeight: geo.size.height, inputHeight: $aiInputHeight)
+                    if aiVisible, let dock = ai.dock {
+                        AIComposer(assistant: ai, conversation: dock, availableHeight: geo.size.height, inputHeight: $aiInputHeight)
                     }
                 }
+                .overlay(alignment: .top) {
+                    AgentToastView(workspace: workspace, assistant: ai)
+                        .padding(.top, 12)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: ai.toast)
+                }
         }
-        .onChange(of: workspace.activeDocumentURL) { _, url in ai.documentDidChange(url) }
+        .onChange(of: workspace.aiAnchor) { _, anchor in ai.placeDidChange(anchor) }
     }
 
     private var ai: AIAssistant { AIAssistant.shared }
-    private var aiVisible: Bool { ai.isOpen && workspace.activeDocumentURL != nil }
+    private var aiVisible: Bool { ai.isOpen && workspace.aiAnchor != nil }
 
     private var routerArea: some View {
         ZStack(alignment: .topTrailing) {
             MainRouter(workspace: workspace)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if ai.diffVisible && ai.isOpen {
-                AIDiffView(assistant: ai, zoom: workspace.active?.zoom ?? 1)
+            if ai.diffVisible, aiVisible, let dock = ai.dock, let path = dock.primaryDiffPath {
+                AIDiffView(conversation: dock, path: path, zoom: workspace.active?.zoom ?? 1) { ai.diffVisible = false }
             }
-            if workspace.isFocusMode, let session = workspace.active {
+            if workspace.isFocusMode, let page = workspace.currentBrowsePage {
+                BrowseFocusOverlay(workspace: workspace, page: page)
+            } else if workspace.isFocusMode, let session = workspace.active {
                 FocusModeOverlay(workspace: workspace, session: session)
             }
             if workspace.find.isOpen {
@@ -152,6 +163,7 @@ struct ShellView: View {
 
     /// Left of the floating focus-mode buttons, otherwise at the content's right edge.
     private var findBarTrailing: CGFloat {
+        if workspace.isFocusMode, workspace.currentBrowsePage != nil { return 5 * 32 + 16 + 8 }
         guard workspace.isFocusMode, let s = workspace.active else { return 16 }
         return FocusModeOverlay.groupWidth(for: s) + 16 + 8
     }

@@ -114,6 +114,7 @@ private struct ProjectCard: View {
             }
             .padding(10)
         }
+        .opacity(item.ignored ? 0.45 : 1)
         .background(Color.contentBackground)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)

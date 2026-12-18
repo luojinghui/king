@@ -48,15 +48,17 @@ public struct ProjectNode: Identifiable, Hashable, Sendable {
     public var modified: Date?
     public var id: String { relativePath }
     public var isFolder: Bool { type == .folder }
+    /// Matched by `.gitignore` (or inside an ignored folder): listed dimmed, skipped by search and counts.
+    public var ignored: Bool = false
 }
 
 /// Ignore rules for project trees: default folder names plus optional simple `.gitignore` patterns.
 public struct IgnoreRules: Sendable, Equatable {
-    public static let defaultNames: Set<String> = ["node_modules", ".git", "dist", "build", ".DS_Store"]
+    public static let defaultNames: Set<String> = ["node_modules", ".git", ".DS_Store"]
 
     public var names: Set<String>
     public var showHidden: Bool
-    /// Parsed `.gitignore` patterns (no negation support).
+    /// Parsed `.gitignore` patterns, in file order (the last matching pattern wins).
     public var patterns: [Pattern]
 
     public struct Pattern: Sendable, Equatable {
@@ -64,15 +66,18 @@ public struct IgnoreRules: Sendable, Equatable {
         public var directoryOnly: Bool
         /// Pattern contains a `/` (other than trailing) → matched against the root-relative path.
         public var anchored: Bool
+        /// `!pattern`: re-includes paths an earlier pattern ignored.
+        public var negated: Bool = false
     }
 
     public init(names: Set<String> = IgnoreRules.defaultNames, showHidden: Bool = false, patterns: [Pattern] = []) {
         self.names = names; self.showHidden = showHidden; self.patterns = patterns
     }
 
-    /// Default rules plus the root's `.gitignore` when `respectGitignore` is set.
-    public static func forProject(root: URL, respectGitignore: Bool = true, extraNames: Set<String> = []) -> IgnoreRules {
-        var rules = IgnoreRules(names: defaultNames.union(extraNames))
+    /// Hidden `names` (nil = `defaultNames`) plus the root's `.gitignore` when `respectGitignore` is set.
+    /// Projects show dot-files (`.env`, `.github`, `.vscode`…); only the hidden names hide them.
+    public static func forProject(root: URL, respectGitignore: Bool = true, names: Set<String>? = nil) -> IgnoreRules {
+        var rules = IgnoreRules(names: names ?? defaultNames, showHidden: true)
         if respectGitignore, let text = try? String(contentsOf: root.appendingPathComponent(".gitignore"), encoding: .utf8) {
             rules.patterns = parseGitignore(text)
         }
@@ -82,50 +87,81 @@ public struct IgnoreRules: Sendable, Equatable {
     public static func parseGitignore(_ text: String) -> [Pattern] {
         text.split(whereSeparator: \.isNewline).compactMap { raw in
             var line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("!") { return nil }
+            if line.isEmpty || line.hasPrefix("#") { return nil }
+            var negated = false
+            if line.hasPrefix("!") { negated = true; line.removeFirst() }
+            else if line.hasPrefix("\\!") || line.hasPrefix("\\#") { line.removeFirst() }
             var dirOnly = false
             if line.hasSuffix("/") { dirOnly = true; line.removeLast() }
             let anchored = line.contains("/")
             if line.hasPrefix("/") { line.removeFirst() }
-            if line.hasPrefix("**/") { return Pattern(glob: String(line.dropFirst(3)), directoryOnly: dirOnly, anchored: false) }
-            return line.isEmpty ? nil : Pattern(glob: line, directoryOnly: dirOnly, anchored: anchored)
+            if line.hasPrefix("**/") { line.removeFirst(3); return line.isEmpty ? nil : Pattern(glob: line, directoryOnly: dirOnly, anchored: false, negated: negated) }
+            return line.isEmpty ? nil : Pattern(glob: line, directoryOnly: dirOnly, anchored: anchored, negated: negated)
         }
     }
 
+    /// Hidden or `.gitignore`d: excluded from search, indexes and counts.
     public func isIgnored(name: String, relativePath: String, isDirectory: Bool) -> Bool {
-        if names.contains(name) { return true }
-        if !showHidden && name.hasPrefix(".") { return true }
-        for p in patterns where !p.directoryOnly || isDirectory {
-            let subject = p.anchored ? relativePath : name
-            if fnmatch(p.glob, subject, p.anchored ? FNM_PATHNAME : 0) == 0 { return true }
+        isHidden(name: name) || isGitIgnored(name: name, relativePath: relativePath, isDirectory: isDirectory)
+    }
+
+    /// Never listed: an ignored name, or a dot-file when hidden files are off.
+    public func isHidden(name: String) -> Bool {
+        names.contains(name) || (!showHidden && name.hasPrefix("."))
+    }
+
+    /// `relativePath` itself or one of its ancestor folders matches `.gitignore`.
+    public func isInsideGitIgnored(_ relativePath: String) -> Bool {
+        guard !patterns.isEmpty, !relativePath.isEmpty else { return false }
+        var prefix = ""
+        for part in relativePath.split(separator: "/") {
+            prefix = prefix.isEmpty ? String(part) : prefix + "/" + part
+            if isGitIgnored(name: String(part), relativePath: prefix, isDirectory: true) { return true }
         }
         return false
+    }
+
+    public func isGitIgnored(name: String, relativePath: String, isDirectory: Bool) -> Bool {
+        var ignored = false
+        for p in patterns where (!p.directoryOnly || isDirectory) && p.negated == ignored {
+            let subject = p.anchored ? relativePath : name
+            if fnmatch(p.glob, subject, p.anchored ? FNM_PATHNAME : 0) == 0 { ignored = !p.negated }
+        }
+        return ignored
     }
 }
 
 /// Lazy directory listing for project outlines (folders first, natural name order).
 public enum ProjectTree {
-    public static func children(of directory: URL, root: URL, rules: IgnoreRules) -> [ProjectNode] {
+    /// With `includeGitIgnored`, `.gitignore`d entries are listed with `ignored` set (hidden names never are).
+    public static func children(of directory: URL, root: URL, rules: IgnoreRules, includeGitIgnored: Bool = false) -> [ProjectNode] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: []) else { return [] }
+        let dirRel = FileIO.relativePath(of: directory, to: root) ?? ""
+        let parentIgnored = includeGitIgnored && rules.isInsideGitIgnored(dirRel)
         var nodes: [ProjectNode] = []
         for url in urls {
             let v = try? url.resourceValues(forKeys: Set(keys))
             let isDir = v?.isDirectory ?? false
-            let rel = FileIO.relativePath(of: url, to: root) ?? url.lastPathComponent
-            if rules.isIgnored(name: url.lastPathComponent, relativePath: rel, isDirectory: isDir) { continue }
+            let name = url.lastPathComponent
+            let rel = FileIO.relativePath(of: url, to: root) ?? name
+            if rules.isHidden(name: name) { continue }
+            let ignored = parentIgnored || rules.isGitIgnored(name: name, relativePath: rel, isDirectory: isDir)
+            if ignored && !includeGitIgnored { continue }
             var count: Int?
             if isDir {
                 let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
                 count = names.filter { n in
+                    if rules.isHidden(name: n) { return false }
+                    if ignored { return true }
                     let childDir = FileIO.isDirectory(url.appendingPathComponent(n))
-                    return !rules.isIgnored(name: n, relativePath: rel + "/" + n, isDirectory: childDir)
+                    return includeGitIgnored || !rules.isGitIgnored(name: n, relativePath: rel + "/" + n, isDirectory: childDir)
                 }.count
             }
-            nodes.append(ProjectNode(url: url, relativePath: rel, name: url.lastPathComponent,
+            nodes.append(ProjectNode(url: url, relativePath: rel, name: name,
                                      type: ItemType.forURL(url, isDirectory: isDir),
                                      size: isDir ? 0 : Int64(v?.fileSize ?? 0), childCount: count,
-                                     modified: v?.contentModificationDate))
+                                     modified: v?.contentModificationDate, ignored: ignored))
         }
         return sort(nodes)
     }
@@ -255,9 +291,9 @@ public final class ProjectStore {
     // MARK: Tree
 
     /// Rules for a project (defaults + its `.gitignore`).
-    public func ignoreRules(for id: UUID, respectGitignore: Bool = true, extraNames: Set<String> = []) -> IgnoreRules {
+    public func ignoreRules(for id: UUID, respectGitignore: Bool = true, names: Set<String>? = nil) -> IgnoreRules {
         guard let p = project(id) else { return IgnoreRules() }
-        return IgnoreRules.forProject(root: p.rootURL, respectGitignore: respectGitignore, extraNames: extraNames)
+        return IgnoreRules.forProject(root: p.rootURL, respectGitignore: respectGitignore, names: names)
     }
 
     /// Children of `directory` (nil = project root).

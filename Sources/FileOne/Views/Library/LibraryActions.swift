@@ -48,6 +48,14 @@ extension Workspace {
         }
     }
 
+    /// 「Markdown 文档」: creates 「未命名文档.md」 right away (no naming sheet) and enters editing.
+    func newMarkdownNow(in folder: URL) {
+        let dir = creatableFolder(folder)
+        let name = FileNaming.nextDefaultName(in: dir, base: NewItemType.markdown.baseName,
+                                              ext: NewItemType.markdown.fileExtension)
+        do { try createFile(named: name, in: dir) } catch { errorMessage = "无法新建：\(error.localizedDescription)" }
+    }
+
     /// Creates `name` in `folder` with starter content, then opens it (text files enter editing).
     func createFile(named name: String, in folder: URL) throws {
         let lib = libraryRoot
@@ -60,6 +68,7 @@ extension Workspace {
             lib.refresh()
         }
         lib.markFresh([url])
+        noteCreatedForAutoName(url)
         go(.document(url))
         let type = ItemType.forURL(url, isDirectory: false)
         if !type.isBoard, let s = session(for: url), s.canEdit { beginEditing(s) }
@@ -85,6 +94,62 @@ extension Workspace {
         } catch {
             errorMessage = "无法新建：\(error.localizedDescription)"
         }
+    }
+
+    // MARK: Create in a project (outline folder menu)
+
+    /// Project outline 「新建文件…」: the naming sheet, creating right inside the project folder.
+    func newProjectFile(in folder: URL, project id: UUID) {
+        let type = AppSettings.shared.defaultNewType
+        newFileRequest = NewFileRequest(folder: folder.standardizedFileURL, type: type, projectID: id)
+    }
+
+    /// Project outline 「Markdown 文档」: creates 「未命名文档.md」 in place and enters editing.
+    func newProjectMarkdownNow(in folder: URL, project id: UUID) {
+        let dir = folder.standardizedFileURL
+        let name = FileNaming.nextDefaultName(in: dir, base: NewItemType.markdown.baseName,
+                                              ext: NewItemType.markdown.fileExtension)
+        do { try createProjectFile(named: name, in: dir, project: id) } catch {
+            errorMessage = "无法新建：\(error.localizedDescription)"
+        }
+    }
+
+    /// Creates `name` in a project folder with starter content, selects it in the project and opens editing.
+    func createProjectFile(named name: String, in folder: URL, project id: UUID) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let issue = FileNaming.validate(trimmed) { throw issue }
+        let url = folder.appendingPathComponent(trimmed, isDirectory: false).standardizedFileURL
+        if FileManager.default.fileExists(atPath: url.path) { throw FileServiceError.alreadyExists(trimmed) }
+        try FileOperations.starterContent(for: trimmed).write(to: url, options: .withoutOverwriting)
+        noteCreatedForAutoName(url)
+        revealNewProjectItem(url, project: id)
+        let type = ItemType.forURL(url, isDirectory: false)
+        if !type.isBoard, let s = session(for: url), s.canEdit { beginEditing(s) }
+    }
+
+    /// Project outline 「新建文件夹」: creates 「未命名文件夹」 in place, selects it and asks for a name.
+    func newProjectFolder(in folder: URL, project id: UUID) {
+        let dir = folder.standardizedFileURL
+        do {
+            let name = FileNaming.nextDefaultName(in: dir, base: NewItemKind.folder.baseName, ext: "")
+            let url = try FileService.createFolder(named: name, in: dir).standardizedFileURL
+            revealNewProjectItem(url, project: id)
+            renameTarget = url
+        } catch {
+            errorMessage = "无法新建：\(error.localizedDescription)"
+        }
+    }
+
+    /// Rescans the project, expands the new item's ancestors and selects it.
+    private func revealNewProjectItem(_ url: URL, project id: UUID) {
+        let m = ProjectModels.shared.model(id, workspace: self)
+        m.refresh()
+        if case .project(id, _) = location {
+            selectInProject(url)
+        } else {
+            go(.project(id: id, selection: url))
+        }
+        m.focus(on: url)
     }
 
     /// 「从项目复制…」: takes the user to a project (or asks to add one).

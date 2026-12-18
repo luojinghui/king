@@ -8,6 +8,8 @@ struct NewFileRequest: Identifiable, Equatable {
     let id = UUID()
     var folder: URL
     var type: NewItemType
+    /// Set when creating inside a project folder (outline menu): the file is created right there.
+    var projectID: UUID? = nil
 }
 
 /// One naming sheet for every new file (documents, boards, JSON, …): the base name is preselected,
@@ -20,10 +22,12 @@ struct NewFileSheet: View {
     @State private var error: String?
     /// Bumped to make the field reselect the base name after a tile changes the name.
     @State private var selectRequest = 0
+    private let projectID: UUID?
     @Environment(\.dismiss) private var dismiss
 
     init(workspace: Workspace, request: NewFileRequest) {
         self.workspace = workspace
+        projectID = request.projectID
         _directory = State(initialValue: request.folder)
         _type = State(initialValue: request.type)
         _name = State(initialValue: FileNaming.nextDefaultName(in: request.folder, base: request.type.baseName,
@@ -95,6 +99,13 @@ struct NewFileSheet: View {
     }
 
     private var locationTitle: String {
+        if let id = projectID, let p = workspace.project(id) {
+            let root = p.rootURL.standardizedFileURL.path
+            let path = directory.standardizedFileURL.path
+            guard path.hasPrefix(root) else { return AppSettings.displayPath(directory) }
+            let rel = path.dropFirst(root.count).split(separator: "/").joined(separator: " / ")
+            return rel.isEmpty ? p.name : p.name + " / " + rel
+        }
         let lib = workspace.libraryRoot
         guard lib.contains(directory) else { return AppSettings.displayPath(directory) }
         let rel = lib.store.relativePath(of: directory) ?? ""
@@ -174,13 +185,18 @@ struct NewFileSheet: View {
         panel.canCreateDirectories = true
         panel.directoryURL = directory
         panel.prompt = "选择"
-        if panel.runModal() == .OK, let url = panel.url { directory = workspace.creatableFolder(url) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        directory = projectID != nil ? url.standardizedFileURL : workspace.creatableFolder(url)
     }
 
     private func create() {
         guard !trimmed.isEmpty else { return }
         do {
-            try workspace.createFile(named: trimmed, in: directory)
+            if let id = projectID {
+                try workspace.createProjectFile(named: trimmed, in: directory, project: id)
+            } else {
+                try workspace.createFile(named: trimmed, in: directory)
+            }
             dismiss()
         } catch {
             self.error = error.localizedDescription

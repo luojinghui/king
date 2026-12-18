@@ -51,20 +51,54 @@ import Foundation
         tmp.write("xy-web/docs/a.md"); tmp.write("xy-web/docs/secret.log"); tmp.write("xy-web/src/b.js")
         tmp.write("xy-web/file10.txt"); tmp.write("xy-web/file2.txt"); tmp.write("xy-web/README.md")
         tmp.write("xy-web/coverage/c.txt"); tmp.write("xy-web/.DS_Store")
-        tmp.write("xy-web/.gitignore", "# comment\n*.log\ncoverage/\n/file10.txt\n!keep.log\n")
+        tmp.write("xy-web/.gitignore", "# comment\n*.log\ncoverage/\ndist/\n/file10.txt\n!keep.log\n")
         let store = ProjectStore(directories: tmp.directories)
         let p = store.add(root)
         let rows = store.children(of: p.id)
-        #expect(rows.map(\.name) == ["docs", "src", "file2.txt", "README.md"])
+        #expect(rows.map(\.name) == ["docs", "src", ".gitignore", "file2.txt", "README.md"])
         #expect(rows[0].childCount == 1 && rows[0].isFolder)
         let docs = store.children(of: p.id, directory: rows[0].url)
         #expect(docs.map(\.relativePath) == ["docs/a.md"])
         let noGit = store.ignoreRules(for: p.id, respectGitignore: false)
         #expect(ProjectTree.children(of: root, root: root, rules: noGit).map(\.name).contains("coverage"))
-        #expect(ProjectTree.fileCount(root: root, rules: store.ignoreRules(for: p.id)) == 4)
+        #expect(ProjectTree.fileCount(root: root, rules: store.ignoreRules(for: p.id)) == 5)
     }
 
-    @Test func migratesV6ReadOnly() throws {
+    @Test func projectShowsDotFilesAndHonorsNegation() throws {
+        let tmp = TempDir()
+        let root = tmp.mkdir("proj")
+        tmp.write("proj/.env"); tmp.write("proj/.github/ci.yml"); tmp.write("proj/.git/HEAD"); tmp.write("proj/.DS_Store")
+        tmp.write("proj/a.log"); tmp.write("proj/keep.log"); tmp.write("proj/.cache/x")
+        tmp.write("proj/.gitignore", "*.log\n!keep.log\n.cache/\n")
+        let rules = IgnoreRules.forProject(root: root)
+        let names = Set(ProjectTree.children(of: root, root: root, rules: rules).map(\.name))
+        #expect(names == [".env", ".github", ".gitignore", "keep.log"])
+        let hidden = IgnoreRules.forProject(root: root, names: [".env"])
+        #expect(!ProjectTree.children(of: root, root: root, rules: hidden).map(\.name).contains(".env"))
+        // Last matching pattern wins.
+        let r = IgnoreRules(patterns: IgnoreRules.parseGitignore("*.md\n!README.md\nREADME.md\n"))
+        #expect(r.isIgnored(name: "README.md", relativePath: "README.md", isDirectory: false))
+        #expect(!IgnoreRules(patterns: IgnoreRules.parseGitignore("*.md\n!README.md\n")).isIgnored(name: "README.md", relativePath: "README.md", isDirectory: false))
+    }
+
+    @Test func gitIgnoredEntriesListDimmedAndHiddenNamesAreEditable() throws {
+        let tmp = TempDir()
+        let root = tmp.mkdir("proj")
+        tmp.write("proj/docs/a.md"); tmp.write("proj/build/out.js"); tmp.write("proj/node_modules/x/i.js"); tmp.write("proj/src/m.ts")
+        tmp.write("proj/.gitignore", "docs/\n")
+        let rules = IgnoreRules.forProject(root: root, names: ["node_modules"])
+        let kids = ProjectTree.children(of: root, root: root, rules: rules, includeGitIgnored: true)
+        // build is no longer forced hidden; node_modules stays hidden; docs is listed but ignored.
+        #expect(Set(kids.map(\.name)) == [".gitignore", "build", "docs", "src"])
+        #expect(kids.first { $0.name == "docs" }?.ignored == true)
+        #expect(kids.first { $0.name == "build" }?.ignored == false)
+        let inside = ProjectTree.children(of: root.appendingPathComponent("docs"), root: root, rules: rules, includeGitIgnored: true)
+        #expect(inside.map(\.ignored) == [true])
+        #expect(!ProjectTree.children(of: root, root: root, rules: rules).map(\.name).contains("docs"))
+        #expect(ProjectTree.fileCount(root: root, rules: rules) == 3)
+    }
+
+        @Test func migratesV6ReadOnly() throws {
         let tmp = TempDir()
         let legacy = tmp.mkdir("FileOne")
         let projDir = tmp.mkdir("old-project")

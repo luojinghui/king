@@ -19,6 +19,12 @@ struct InspectorView: View {
                 LibraryInspector(workspace: workspace)
             case .project(let id, _):
                 if let record = workspace.project(id) { ProjectInspectorPage(workspace: workspace, project: record) }
+            case .browse(let id):
+                if let page = workspace.browser.page(id) { BrowseInspector(workspace: workspace, page: page) }
+            case .agent(let id?):
+                if let c = AIAssistant.shared.conversation(id) { AgentInspector(workspace: workspace, conversation: c) }
+            case .agent(nil), .agents:
+                EmptyView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

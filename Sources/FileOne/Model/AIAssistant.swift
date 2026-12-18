@@ -3,48 +3,35 @@ import Observation
 import FileOneCore
 import KingServices
 
-/// One line in the output panel (spec/v7/13-ai.md §4.1).
-struct AIItem: Identifiable, Equatable {
-    enum Kind: Equatable {
-        /// The user's message, with the agent / model / thinking level it was sent with.
-        case user(meta: String)
-        case assistant
-        case thought
-        case tool(ACPToolCall)
-        case notice(isError: Bool)
-    }
-
-    let id = UUID()
-    var kind: Kind
-    var text: String
-}
-
-/// The local AI assistant (spec/v7/13-ai.md r4): detects the agent CLIs, keeps one ACP client per agent
-/// and one session for the open document. Conversations are not kept: switching documents stops the
-/// turn and clears the panel. Unsaved manual edits always win over the agent's edits.
+/// The local AI hub (spec/v7/13-ai.md, 14-agents.md): detects the agent CLIs, keeps one process per CLI,
+/// routes events to conversations by session id, owns the floating dock's state and every conversation
+/// on disk. Conversations run in the background; leaving a place never stops them.
 @MainActor @Observable
 final class AIAssistant {
     static let shared = AIAssistant()
 
-    enum Phase: Equatable { case idle, connecting, running, cancelling }
+    // MARK: Dock state
 
-    // MARK: Panel state
-
-    /// Input bar visible (toolbar ✦ AI / ⌘J).
+    /// Dock visible (toolbar ✦ AI / ⌘J).
     private(set) var isOpen = false
     var panelExpanded = false
-    /// Output panel height as a fraction of the main area (spec: about 1/3; dragged sizes are kept).
+    /// Output panel height as a fraction of the main area (about 1/3; dragged sizes are kept).
     var panelFraction: Double { didSet { defaults.set(panelFraction, forKey: "ai.panelFraction") } }
     /// The one-click tall size (4/5 of the main area).
     var panelLarge: Bool { didSet { defaults.set(panelLarge, forKey: "ai.panelLarge") } }
     static let largeFraction = 0.8
     static let fractionRange = 0.18...0.92
     var currentFraction: Double { panelLarge ? Self.largeFraction : panelFraction }
+    /// The dock conversation's diff replaces the content.
     var diffVisible = false
     /// Bumped to move keyboard focus into the input.
     private(set) var focusRequest = 0
     var inputFocused = false
-    var draft = ""
+
+    /// The conversation of the place on screen (spec 14 §4.1 「位置对话」).
+    private(set) var dock: AgentConversation?
+    /// The blank conversation of the 「新对话」 page.
+    private(set) var newPage: AgentConversation?
 
     // MARK: Agents
 
@@ -52,75 +39,46 @@ final class AIAssistant {
     private(set) var detecting = false
     private(set) var detectedOnce = false
     private(set) var searchPath: [String] = []
+    /// CLI for new conversations (the last one picked).
     var selectedAgent: AIAgentID { didSet { defaults.set(selectedAgent.rawValue, forKey: "ai.agent") } }
     private(set) var overrides: [AIAgentID: AIAgentOverride]
     /// Options the user picked, per agent (option id → value), re-applied to new sessions.
     private(set) var preferences: [AIAgentID: [String: String]]
 
-    // MARK: Conversation
+    // MARK: Conversations
 
-    private(set) var phase: Phase = .idle
-    private(set) var items: [AIItem] = [] {
-        didSet { if hasOutput == items.isEmpty { hasOutput = !items.isEmpty } }
+    @ObservationIgnored let store = AgentStore()
+    /// Index rows, newest first (sidebar, list).
+    private(set) var summaries: [AgentSummary] = []
+    /// Conversations executing or queued.
+    private(set) var runningCount = 0
+    /// Whether the most recently finished turn failed; the sidebar mascot only cheers for successes (spec 15 §3).
+    private(set) var lastFinishFailed = false
+    /// 「✓ 标题 · 查看」 after a background turn ends (spec §4.1).
+    private(set) var toast: AgentToast?
+
+    struct AgentToast: Equatable, Identifiable {
+        let id = UUID()
+        var conversation: UUID
+        var title: String
+        var failed: Bool
     }
-    /// Kept separately so views that only need "is there output" don't redraw on every streamed chunk.
-    private(set) var hasOutput = false
-    /// Starting the CLI / creating the session in the background.
-    private(set) var warming = false
 
-    // MARK: History
-
-    /// Past conversations (newest first, at most 10).
-    private(set) var historyRecords: [AIHistoryRecord] = []
-    /// A past conversation shown read-only in the panel.
-    private(set) var viewingHistory: AIHistoryRecord?
-    private(set) var historyItems: [AIItem] = []
-    /// What the panel shows.
-    var displayedItems: [AIItem] { viewingHistory == nil ? items : historyItems }
-    private(set) var options: [ACPConfigOption] = []
-    private(set) var commands: [ACPCommand] = []
-    /// Document the conversation is about.
-    private(set) var documentURL: URL?
-    /// Lines changed in the document since the first message (text files), or nil.
-    private(set) var change: DocumentChange?
-    private(set) var diff: GitFileDiff?
-
-    struct DocumentChange: Equatable {
-        var fileName: String
-        var added: Int
-        var deleted: Int
-        /// False for files without a line diff (images, PDF…).
-        var hasLineDiff: Bool
-    }
+    /// At most this many conversations execute at once; the rest queue (spec §4.1).
+    static let concurrencyLimit = 4
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var clients: [AIAgentID: any AIAgentClient] = [:]
     @ObservationIgnored private var connecting: [AIAgentID: Task<any AIAgentClient, Error>] = [:]
-    @ObservationIgnored private var session: (agent: AIAgentID, id: String, url: URL)?
-    @ObservationIgnored private var sessionTask: Task<Void, Error>?
-    @ObservationIgnored private var turnTask: Task<Void, Never>?
-    @ObservationIgnored private var cancelWatchdog: Task<Void, Never>?
-    @ObservationIgnored private var baseline: Baseline?
-    @ObservationIgnored private var diffTask: Task<Void, Never>?
+    @ObservationIgnored private var loaded: [UUID: AgentConversation] = [:]
+    /// session id → conversation id
+    @ObservationIgnored private var owners: [String: UUID] = [:]
     @ObservationIgnored private var detectTask: Task<Void, Never>?
-    @ObservationIgnored private let history = AIHistoryStore()
-    @ObservationIgnored private var conversationID = UUID()
-    /// Turns sent in the current agent session (0 → the next prompt carries the earlier conversation).
-    @ObservationIgnored private var sessionTurns = 0
-    /// Streamed text not yet shown; flushed at most every `flushInterval` so the UI isn't redrawn per token.
-    @ObservationIgnored private var pendingText: [(kind: AIItem.Kind, text: String)] = []
-    @ObservationIgnored private var flushScheduled = false
-    /// The current turn changed (or may have changed) files: refresh trees when it ends.
-    @ObservationIgnored private var turnWrote = false
-    static let flushInterval: UInt64 = 80_000_000
-    /// Increases on every reset so late callbacks from an old conversation are dropped.
-    @ObservationIgnored private var generation = 0
-
-    private enum Baseline {
-        case text(String)
-        case file(Date?, Int64)
-        case missing
-    }
+    /// `searchPath` came from the login shell during this launch (not from the cache).
+    @ObservationIgnored private var shellPathFresh = false
+    @ObservationIgnored private var active = 0
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     private init() {
         let d = UserDefaults.standard
@@ -130,10 +88,9 @@ final class AIAssistant {
         selectedAgent = AIAgentID(rawValue: d.string(forKey: "ai.agent") ?? "") ?? .codex
         overrides = (d.data(forKey: "ai.overrides")).flatMap { try? JSONDecoder().decode([AIAgentID: AIAgentOverride].self, from: $0) } ?? [:]
         preferences = (d.data(forKey: "ai.preferences")).flatMap { try? JSONDecoder().decode([AIAgentID: [String: String]].self, from: $0) } ?? [:]
-        historyRecords = history.records
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AIAssistant.shared.shutdownAll() }
-        }
+        store.markRunningInterrupted()
+        migrateLegacyHistory()
+        summaries = store.summaries
     }
 
     private var workspace: Workspace { Workspace.shared }
@@ -141,19 +98,28 @@ final class AIAssistant {
     // MARK: Opening
 
     func toggle() {
+        if workspace.aiAnchor == nil { workspace.go(.agent(nil)); return }
         if isOpen { close() } else { open() }
     }
 
+    /// Set when the dock should take focus as soon as its input appears.
+    var pendingFocus = false
+
+    /// Shows the dock for the place on screen; where there is none (Agents pages), opens 「新对话」.
     func open() {
-        guard workspace.activeDocumentURL != nil else { return }
+        guard let anchor = workspace.aiAnchor else {
+            workspace.go(.agent(nil))
+            return
+        }
         isOpen = true
         focusRequest += 1
+        pendingFocus = true
         detectIfNeeded()
-        documentDidChange(workspace.activeDocumentURL)
-        prewarm()
+        placeDidChange(anchor)
+        dock?.prewarm()
     }
 
-    /// Hides the input and the panel; a running turn keeps going.
+    /// Hides the dock; running turns keep going.
     func close() {
         isOpen = false
         panelExpanded = false
@@ -161,12 +127,14 @@ final class AIAssistant {
         inputFocused = false
     }
 
-    var isBusy: Bool { phase != .idle }
+    func focusInput() { focusRequest += 1 }
 
-    /// esc: stop generating, else give focus back to the document. Returns whether it was handled.
+    var isBusy: Bool { runningCount > 0 }
+
+    /// esc: close the diff, else stop the dock's turn, else give focus back. Returns whether it was handled.
     func handleEscape() -> Bool {
         if diffVisible { diffVisible = false; return true }
-        if phase == .running || phase == .connecting { stop(); return true }
+        if inputFocused, let d = dock, d.isBusy { d.stop(); return true }
         if inputFocused {
             inputFocused = false
             workspace.window?.makeFirstResponder(nil)
@@ -175,40 +143,340 @@ final class AIAssistant {
         return false
     }
 
+    // MARK: Places
+
+    /// The place on screen changed: the dock shows that place's conversation (spec 14 §4.1).
+    func placeDidChange(_ anchor: AgentAnchor?) {
+        diffVisible = false
+        guard let anchor else { return }
+        if let d = dock, d.anchor.placeKey == anchor.placeKey {
+            if d.isBlank { d.reanchor(anchor) }
+            return
+        }
+        // A blank dock conversation simply moves along.
+        if let d = dock, d.isBlank, !d.isBusy, d.draft.isEmpty, d.attachments.isEmpty {
+            if let existing = recentConversation(at: anchor) { setDock(existing) } else { d.reanchor(anchor) }
+            return
+        }
+        setDock(recentConversation(at: anchor) ?? AgentConversation(anchor: anchor, agent: selectedAgent))
+    }
+
+    /// The conversation shown at a place: running, unread, or updated in the last 24 hours.
+    private func recentConversation(at anchor: AgentAnchor) -> AgentConversation? {
+        let key = anchor.placeKey
+        let cutoff = Date().addingTimeInterval(-24 * 3600)
+        guard let s = summaries.first(where: { $0.anchor.placeKey == key && ($0.status == .running || $0.unread || $0.updated > cutoff) })
+        else { return nil }
+        return conversation(s.id)
+    }
+
+    private func setDock(_ c: AgentConversation) {
+        dock = c
+        panelExpanded = isOpen && c.hasOutput && (c.isBusy || c.unread)
+        if isOpen { c.unread = false }
+        if isOpen { c.prewarm() }
+    }
+
+    /// Shows a conversation in the dock at its own place (「来自 xx ↗」, 「在原位置继续」, spec 14 §9.3).
+    func continueInPlace(_ c: AgentConversation) {
+        if let loc = workspace.location(for: c.anchor) { workspace.go(loc) }
+        isOpen = true
+        setDock(c)
+        panelExpanded = true
+        c.unread = false
+        focusRequest += 1
+    }
+
+    /// 「新对话」 in the dock: a fresh conversation at the same place.
+    func newDockConversation() {
+        guard let anchor = workspace.aiAnchor ?? dock?.anchor else { return }
+        diffVisible = false
+        let c = AgentConversation(anchor: anchor, agent: dock?.agent ?? selectedAgent)
+        dock = c
+        panelExpanded = false
+        focusRequest += 1
+        c.prewarm()
+    }
+
+    /// Picks a conversation from the dock's history menu: here → the dock; elsewhere → its page.
+    func openFromHistory(_ id: UUID) {
+        guard let c = conversation(id) else { return }
+        if let a = workspace.aiAnchor, a.placeKey == c.anchor.placeKey {
+            setDock(c)
+            panelExpanded = true
+            c.unread = false
+        } else {
+            workspace.go(.agent(id))
+        }
+    }
+
+    /// The blank conversation behind the 「新对话」 page.
+    func newPageConversation() -> AgentConversation {
+        if let c = newPage, c.isBlank { return c }
+        let c = AgentConversation(anchor: .none, agent: selectedAgent)
+        newPage = c
+        return c
+    }
+
+    /// The 「新对话」 page sent its first message: it becomes a regular conversation page.
+    func newPageDidStart(_ c: AgentConversation) {
+        guard newPage === c else { return }
+        newPage = nil
+        workspace.replaceLocation(.agent(c.id))
+    }
+
+    // MARK: Conversations
+
+    /// A conversation by id, loaded from disk on first use.
+    func conversation(_ id: UUID) -> AgentConversation? {
+        if let c = loaded[id] { return c }
+        if dock?.id == id { return dock }
+        if newPage?.id == id { return newPage }
+        guard let r = store.load(id) else { return nil }
+        let c = AgentConversation(record: r, store: store)
+        loaded[id] = c
+        return c
+    }
+
+    func save(_ c: AgentConversation) {
+        loaded[c.id] = c
+        store.save(c.record)
+        summaries = store.summaries
+    }
+
+    func saveSummary(_ c: AgentConversation) {
+        guard store.summary(c.id) != nil else { return }
+        store.update(c.summaryRow)
+        summaries = store.summaries
+    }
+
+    func rename(_ id: UUID, to title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let c = conversation(id) else { return }
+        c.title = t
+        c.saveNow()
+    }
+
+    func delete(_ id: UUID) {
+        if let c = loaded[id] ?? (dock?.id == id ? dock : nil) {
+            c.stop()
+            if let sid = c.sessionID { unregister(session: sid) }
+        }
+        loaded[id] = nil
+        store.delete(id)
+        summaries = store.summaries
+        if dock?.id == id { dock = nil; if let a = workspace.aiAnchor { placeDidChange(a) } }
+        if case .agent(id) = workspace.location { workspace.replaceLocation(.agents) }
+    }
+
+    func stopConversation(_ id: UUID) { conversation(id)?.stop() }
+
+    func markRead(_ id: UUID) {
+        guard let c = conversation(id), c.unread else { return }
+        c.unread = false
+    }
+
+    /// Whether the user is looking at the conversation right now (no blue dot, no toast).
+    private func isVisible(_ c: AgentConversation) -> Bool {
+        guard NSApp.isActive else { return false }
+        if case .agent(c.id) = workspace.location { return true }
+        return isOpen && panelExpanded && dock === c && workspace.aiAnchor != nil
+    }
+
+    func conversationStarted(_ c: AgentConversation) {
+        loaded[c.id] = c
+        runningCount = busyConversations.count
+        newPageDidStart(c)
+    }
+
+    func conversationFinished(_ c: AgentConversation, failed: Bool) {
+        lastFinishFailed = failed
+        runningCount = busyConversations.count
+        if !isVisible(c) {
+            c.unread = true
+            showToast(AgentToast(conversation: c.id, title: c.displayTitle, failed: failed))
+        }
+    }
+
+    private func showToast(_ t: AgentToast) {
+        toast = t
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            toast = nil
+        }
+    }
+
+    func dismissToast() { toast = nil }
+
+    /// Paths of rename / move: anchors and references follow.
+    func documentDidMove(from old: URL, to new: URL) {
+        let o = old.standardizedFileURL.path, n = new.standardizedFileURL.path
+        for c in loaded.values { c.replacePath(o, with: n) }
+        if let d = dock, loaded[d.id] == nil { d.replacePath(o, with: n) }
+        for s in summaries where s.anchor.path == o || (s.anchor.path?.hasPrefix(o + "/") ?? false) {
+            var row = s
+            row.anchor = s.anchor.replacingPath(o, with: n)
+            store.update(row)
+        }
+        summaries = store.summaries
+    }
+
+    /// Quitting: running turns become 「中断」 (spec §4.3).
+    func interruptAllForQuit() {
+        for c in loaded.values where c.isBusy { c.interruptForQuit() }
+        if let d = dock, d.isBusy { d.interruptForQuit() }
+        shutdownAll()
+        store.flush()
+    }
+
+    /// Paths an agent is writing right now (autosave pauses for them).
+    func isAgentWriting(_ url: URL) -> Bool {
+        let p = AIWritePolicy.canonical(url.path)
+        return busyConversations.contains { $0.writingPaths.contains(p) }
+    }
+
+    var busyConversations: [AgentConversation] {
+        var list = Array(loaded.values.filter(\.isBusy))
+        if let d = dock, d.isBusy, !list.contains(where: { $0 === d }) { list.append(d) }
+        return list
+    }
+
+    /// The agent changed a file the user had unsaved text in: the running conversation keeps a backup.
+    func agentOverwrote(_ url: URL, draft: String, newText: String) {
+        let p = AIWritePolicy.canonical(url.path)
+        let busy = busyConversations
+        let owner = busy.first { $0.writingPaths.contains(p) } ?? busy.first { $0.anchor.url.map { AIWritePolicy.canonical($0.path) } == p } ?? busy.first
+        owner?.recordOverwrite(file: url, draft: draft, newText: newText)
+    }
+
+    // MARK: Concurrency
+
+    func acquireSlot() async {
+        runningCount = max(runningCount, busyConversations.count)
+        if active < Self.concurrencyLimit { active += 1; return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func releaseSlot() {
+        if !waiting.isEmpty {
+            waiting.removeFirst().resume()
+        } else {
+            active = max(0, active - 1)
+        }
+        runningCount = busyConversations.count
+    }
+
+    // MARK: Context
+
+    /// Resolves an anchor or reference for the prompt (spec §2, §7.3).
+    func place(for a: AgentAnchor) -> AgentPlace? {
+        let lib = workspace.libraryRoot
+        func container(_ url: URL) -> String? {
+            if lib.contains(url) { return "空间（\(lib.rootURL.path)）" }
+            if let p = workspace.projectContaining(url) { return "项目「\(p.name)」（\(p.rootURL.path)）" }
+            return nil
+        }
+        switch a.kind {
+        case .none: return nil
+        case .document:
+            guard let u = a.url else { return nil }
+            return AgentPlace(kind: .document, url: u, name: u.lastPathComponent, container: container(u))
+        case .folder:
+            guard let u = a.url else { return nil }
+            return AgentPlace(kind: .folder, url: u, name: u.lastPathComponent, container: container(u))
+        case .project:
+            guard let id = a.projectID, let p = workspace.project(id) else { return nil }
+            // The current selection when the project is on screen, else the one it was started with.
+            var sel = a.url
+            if case .project(id, let current) = workspace.location { sel = current }
+            let branch = ProjectModels.shared.existingModel(id)?.branchName
+            return AgentPlace(kind: .project(root: p.rootURL, branch: branch, selection: sel), url: p.rootURL, name: p.name)
+        case .webPage:
+            return AgentPlace(kind: .webPage(url: a.pageURL ?? ""), url: a.url, name: a.name)
+        case .smart:
+            let items = (SmartView(rawValue: a.smart ?? "")).map { workspace.smartItemURLs($0, limit: 20) } ?? []
+            return AgentPlace(kind: .smart(items: items), url: nil, name: a.name)
+        }
+    }
+
+    /// Where a new CLI session runs (spec §7.3): the first project referenced or anchored, else the library.
+    func workingDirectory(anchor: AgentAnchor, references: [AgentAnchor]) -> URL {
+        for a in references + [anchor] {
+            if a.kind == .project, let id = a.projectID, let p = workspace.project(id) { return p.rootURL }
+            if let u = a.url, let p = workspace.projectContaining(u) { return p.rootURL }
+        }
+        if anchor.kind == .folder || anchor.kind == .document, let u = anchor.url, !workspace.libraryRoot.contains(u) {
+            return anchor.kind == .folder ? u : u.deletingLastPathComponent()
+        }
+        return workspace.libraryRoot.rootURL
+    }
+
     // MARK: Detection
 
     var readyAgents: [AIAgentStatus] { statuses.filter(\.isReady) }
-    var currentStatus: AIAgentStatus? { statuses.first { $0.id == selectedAgent } }
+    var currentStatus: AIAgentStatus? { status(selectedAgent) }
+    func status(_ id: AIAgentID) -> AIAgentStatus? { statuses.first { $0.id == id } }
 
     func detectIfNeeded() {
         if !detectedOnce && !detecting { detect() }
     }
 
+    /// Detects the CLIs. The login-shell PATH is slow (seconds with nvm / oh-my-zsh), so it is cached:
+    /// detection runs on the cached PATH right away and the shell is asked again in the background once per launch.
     func detect() {
         detecting = true
         let overrides = self.overrides
+        let cached = shellPathFresh ? searchPath : defaults.stringArray(forKey: "ai.searchPath")
         detectTask?.cancel()
         detectTask = Task {
-            let result = await Task.detached(priority: .utility) { AIDiscoveryService.detectAll(overrides: overrides) }.value
+            let result = await Task.detached(priority: .userInitiated) {
+                AIDiscoveryService.detectAll(path: cached, overrides: overrides)
+            }.value
             guard !Task.isCancelled else { return }
-            searchPath = result.path
-            statuses = result.agents
-            detecting = false
-            detectedOnce = true
-            // Keep the choice on a ready agent.
-            if !(currentStatus?.isReady ?? false), let first = readyAgents.first { selectedAgent = first.id }
-            // Executables may have changed: restart clients on next use.
-            for (id, c) in clients where statuses.first(where: { $0.id == id })?.executable == nil { c.shutdown(); clients[id] = nil }
-            if isOpen { prewarm() }
+            if cached == nil { rememberShellPath(result.path) }
+            apply(result)
+            if !shellPathFresh { refreshShellPath() }
         }
+    }
+
+    /// Asks the login shell for PATH again; re-detects when it changed.
+    private func refreshShellPath() {
+        Task {
+            let path = await Task.detached(priority: .utility) { AIDiscoveryService.searchPath() }.value
+            let changed = path != searchPath
+            rememberShellPath(path)
+            if changed { detect() }
+        }
+    }
+
+    private func rememberShellPath(_ path: [String]) {
+        searchPath = path
+        shellPathFresh = true
+        defaults.set(path, forKey: "ai.searchPath")
+    }
+
+    private func apply(_ result: (path: [String], agents: [AIAgentStatus])) {
+        searchPath = result.path
+        statuses = result.agents
+        detecting = false
+        detectedOnce = true
+        // Keep the choice on a ready agent.
+        if !(currentStatus?.isReady ?? false), let first = readyAgents.first { selectedAgent = first.id }
+        for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && status(c.agent)?.isReady != true {
+            c.selectAgent(selectedAgent)
+        }
+        // Executables may have changed: restart clients on next use.
+        for (id, c) in clients where statuses.first(where: { $0.id == id })?.executable == nil { c.shutdown(); clients[id] = nil }
+        if isOpen { dock?.prewarm() }
+        newPage?.prewarm()
     }
 
     func setOverride(_ o: AIAgentOverride, for id: AIAgentID) {
         overrides[id] = o.isEmpty ? nil : o
         if let data = try? JSONEncoder().encode(overrides) { defaults.set(data, forKey: "ai.overrides") }
-        clients[id]?.shutdown()
-        clients[id] = nil
-        if session?.agent == id { session = nil }
+        restartClient(id)
         detect()
     }
 
@@ -217,107 +485,46 @@ final class AIAssistant {
     func resetPreferences(for id: AIAgentID) {
         preferences[id] = nil
         savePreferences()
-        if session?.agent == id { session = nil; options = []; prewarm() }
     }
 
     func preferredModelName(for id: AIAgentID) -> String? { preferences[id]?["model"] }
+
+    func rememberPreference(_ value: String, for option: ACPConfigOption, agent: AIAgentID) {
+        // Model preferences are stored under "model" so they survive the legacy / config-option split.
+        let key = option.category == "model" ? "model" : option.id
+        preferences[agent, default: [:]][key] = value
+        selectedAgent = agent
+        savePreferences()
+    }
 
     private func savePreferences() {
         if let data = try? JSONEncoder().encode(preferences) { defaults.set(data, forKey: "ai.preferences") }
     }
 
-    // MARK: Document switching
-
-    /// Called when the open document changes: stop, clear, forget the session (spec r4).
-    func documentDidChange(_ url: URL?) {
-        let url = url?.standardizedFileURL
-        guard url != documentURL else { return }
-        resetConversation()
-        documentURL = url
-        if url == nil { close() } else if isOpen { prewarm() }
-    }
-
-    private func resetConversation() {
-        saveHistory()
-        flushText()
-        generation += 1
-        if let s = session, phase == .running || phase == .connecting { clients[s.agent]?.cancel(session: s.id) }
-        turnTask?.cancel()
-        turnTask = nil
-        sessionTask?.cancel()
-        sessionTask = nil
-        cancelWatchdog?.cancel()
-        diffTask?.cancel()
-        session = nil
-        phase = .idle
-        items = []
-        options = []
-        commands = []
-        change = nil
-        diff = nil
-        baseline = nil
-        diffVisible = false
-        panelExpanded = false
-        viewingHistory = nil
-        historyItems = []
-        conversationID = UUID()
-        sessionTurns = 0
-    }
-
-    /// 新对话: keeps the document and the agent, clears the panel (the old one goes to history).
-    func newConversation() {
-        if phase != .idle { stop() }
-        let url = documentURL
-        resetConversation()
-        documentURL = url
-        panelExpanded = false
-        focusRequest += 1
-        prewarm()
-    }
-
-    func selectAgent(_ id: AIAgentID) {
-        guard id != selectedAgent else { return }
-        if phase != .idle { stop() }
-        selectedAgent = id
-        session = nil
-        sessionTask = nil
-        options = []
-        commands = []
-        if hasOutput { appendItem(AIItem(kind: .notice(isError: false), text: "已切换到 \(id.title)，下一条消息会带上之前的对话。")) }
-        prewarm()
-    }
-
-    // MARK: Context
-
-    private func context(for url: URL) -> ActiveDocumentContext {
-        if workspace.libraryRoot.contains(url) {
-            return ActiveDocumentContext(file: url, root: workspace.libraryRoot.rootURL, scope: .library)
+    /// Applies remembered model / thinking choices to a new session; returns the resulting options.
+    func applyPreferences(client c: any AIAgentClient, session sid: String, agent: AIAgentID,
+                          options: [ACPConfigOption]) async -> [ACPConfigOption] {
+        var options = options
+        for (optionID, value) in preferences[agent] ?? [:] {
+            let key = optionID == "model" ? options.first { $0.category == "model" }?.id : optionID
+            guard let key, let i = options.firstIndex(where: { $0.id == key }), options[i].currentValue != value,
+                  options[i].choices.contains(where: { $0.value == value }) else { continue }
+            if let updated = try? await c.setOption(session: sid, option: options[i], value: value) {
+                options = updated
+            } else {
+                options[i].currentValue = value
+            }
         }
-        if let p = workspace.projectContaining(url) {
-            return ActiveDocumentContext(file: url, root: p.rootURL, scope: .project(name: p.name))
-        }
-        return ActiveDocumentContext(file: url, root: nil, scope: .other)
+        return options
     }
 
-    /// Files the agent must not change: open documents with unsaved drafts or in manual editing.
-    private func protectedPaths() -> Set<String> {
-        Set(workspace.sessions.filter { $0.isDirty || $0.isManualEditing }.map { AIWritePolicy.canonical($0.url.path) })
+    static func thoughtTitle(_ c: ACPConfigOption.Choice) -> String {
+        ["none": "关闭", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极致", "persistent": "持续"][c.value.lowercased()] ?? c.name
     }
 
-    // MARK: Connecting
+    // MARK: Clients
 
-    /// Starts the agent and a session for the current document in the background, so `/` commands and
-    /// the model list are ready when the user starts typing.
-    func prewarm() {
-        guard isOpen, documentURL != nil, detectedOnce, currentStatus?.isReady == true, session == nil else { return }
-        warming = true
-        Task {
-            _ = try? await ensureSession()
-            warming = false
-        }
-    }
-
-    private func client(for status: AIAgentStatus, cwd: URL) async throws -> any AIAgentClient {
+    func client(for status: AIAgentStatus, cwd: URL) async throws -> any AIAgentClient {
         if let c = clients[status.id], c.isRunning { return c }
         if let t = connecting[status.id] { return try await t.value }
         let path = searchPath
@@ -332,209 +539,41 @@ final class AIAssistant {
         return c
     }
 
-    @discardableResult
-    private func ensureSession() async throws -> (any AIAgentClient, String) {
-        guard let url = documentURL else { throw AIError.notInstalled("没有打开的文件") }
-        guard let status = currentStatus, status.isReady else {
-            throw AIError.notInstalled(currentStatus.map { AIAgentSpec.spec($0.id).installHint } ?? "未检测到可用的 AI CLI")
-        }
-        if let s = session, s.agent == status.id, s.url == url, let c = clients[s.agent], c.isRunning { return (c, s.id) }
-        if let t = sessionTask {
-            try await t.value
-            if let s = session, let c = clients[s.agent] { return (c, s.id) }
-        }
-        let gen = generation
-        let ctx = context(for: url)
-        let task = Task<Void, Error> {
-            let c = try await client(for: status, cwd: ctx.root)
-            let s = try await c.newSession(cwd: ctx.root)
-            guard gen == generation, selectedAgent == status.id, documentURL == url else { return }
-            session = (status.id, s.id, url)
-            sessionTurns = 0
-            options = s.options
-            if commands.isEmpty { commands = s.commands }
-            await applyPreferences(client: c, session: s.id, agent: status.id)
-        }
-        sessionTask = task
-        defer { if gen == generation { sessionTask = nil } }
-        try await task.value
-        guard let s = session, let c = clients[s.agent] else { throw CancellationError() }
-        return (c, s.id)
+    func liveClient(_ id: AIAgentID) -> (any AIAgentClient)? { clients[id] }
+
+    /// Ends a CLI process; its conversations reconnect (and resume their sessions) on the next message.
+    func restartClient(_ id: AIAgentID) {
+        clients[id]?.shutdown()
+        clients[id] = nil
     }
 
-    private func applyPreferences(client c: any AIAgentClient, session sid: String, agent: AIAgentID) async {
-        for (optionID, value) in preferences[agent] ?? [:] {
-            let key = optionID == "model" ? options.first { $0.category == "model" }?.id : optionID
-            guard let key, let o = options.first(where: { $0.id == key }), o.currentValue != value,
-                  o.choices.contains(where: { $0.value == value }) else { continue }
-            if let updated = try? await c.setOption(session: sid, option: o, value: value) { options = updated } else { setLocal(o.id, value) }
-        }
+    func register(session sid: String, for c: AgentConversation) {
+        owners[sid] = c.id
+        if loaded[c.id] == nil, !c.isBlank { loaded[c.id] = c }
     }
 
-    // MARK: Options
+    func unregister(session sid: String) { owners[sid] = nil }
 
-    var modelOption: ACPConfigOption? { options.first { $0.category == "model" } }
-    var thoughtOption: ACPConfigOption? { options.first { $0.category == "thought_level" } }
-
-    func choose(_ value: String, for option: ACPConfigOption) {
-        // Model preferences are stored under "model" so they survive the legacy / config-option split.
-        let prefKey = option.category == "model" ? "model" : option.id
-        preferences[selectedAgent, default: [:]][prefKey] = value
-        savePreferences()
-        setLocal(option.id, value)
-        guard let s = session, let c = clients[s.agent] else { return }
-        Task {
-            do {
-                if let updated = try await c.setOption(session: s.id, option: option, value: value), session?.id == s.id {
-                    options = updated
-                }
-            } catch {
-                appendItem(AIItem(kind: .notice(isError: true), text: "无法切换「\(option.name)」：\(error.localizedDescription)"))
-            }
-        }
-    }
-
-    private func setLocal(_ id: String, _ value: String) {
-        if let i = options.firstIndex(where: { $0.id == id }) { options[i].currentValue = value }
-    }
-
-    /// 「Codex · GPT-5」; before connecting, the CLI default.
-    var modelLabel: String {
-        let name = modelOption?.currentChoice?.name
-        return "\(selectedAgent.title) · \(name ?? "默认")"
-    }
-
-    static func thoughtTitle(_ c: ACPConfigOption.Choice) -> String {
-        ["none": "关闭", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极致", "persistent": "持续"][c.value.lowercased()] ?? c.name
-    }
-
-    var thoughtLabel: String? { thoughtOption?.currentChoice.map(Self.thoughtTitle) }
-
-    // MARK: Sending
-
-    /// Why sending is not possible right now, or nil.
-    var sendBlocker: String? {
-        guard let s = workspace.active, s.url.standardizedFileURL == documentURL else { return nil }
-        if s.isDirty && !s.autosaves { return "先保存（⌘S）你的修改，再让 AI 处理" }
+    private func owner(of sid: String) -> AgentConversation? {
+        guard let id = owners[sid] else { return nil }
+        if let c = loaded[id] { return c }
+        for c in [dock, newPage].compactMap({ $0 }) where c.id == id { return c }
         return nil
     }
 
-    func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, phase == .idle, let url = documentURL else { return }
-        closeHistory()
-        if let blocker = sendBlocker {
-            appendItem(AIItem(kind: .notice(isError: true), text: blocker))
-            panelExpanded = true
-            return
-        }
-        // Autosaved drafts go to disk first so the agent reads what the user sees.
-        if let s = workspace.active, s.url.standardizedFileURL == url, s.autosaves, s.isDirty, s.conflict == nil {
-            workspace.save(s)
-        }
-        if baseline == nil { baseline = captureBaseline(url) }
-        draft = ""
-        var meta = selectedAgent.title
-        if let m = modelOption?.currentChoice?.name { meta += " · \(m)" }
-        if let t = thoughtLabel { meta += " · 思考：\(t)" }
-        let earlier = transcript()
-        appendItem(AIItem(kind: .user(meta: meta), text: text))
-        panelExpanded = true
-        phase = .connecting
-        turnWrote = false
-        let gen = generation
-        let ctx = context(for: url)
-        let protectedNote = protectedPaths().contains(AIWritePolicy.canonical(url.path))
-        turnTask = Task {
-            do {
-                let (c, sid) = try await ensureSession()
-                guard gen == generation else { return }
-                phase = .running
-                // A fresh session (first message, or after switching CLI) gets the conversation so far.
-                let carried = sessionTurns == 0 ? earlier : nil
-                sessionTurns += 1
-                let stop = try await c.prompt(session: sid, blocks: ctx.promptBlocks(userText: text, protectedNote: protectedNote,
-                                                                                     earlierConversation: carried))
-                guard gen == generation else { return }
-                if stop == "cancelled" {
-                    appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
-                } else if stop == "max_tokens" || stop == "max_turn_requests" {
-                    appendItem(AIItem(kind: .notice(isError: true), text: "输出达到上限，已停止。"))
-                } else if stop == "refusal" {
-                    appendItem(AIItem(kind: .notice(isError: true), text: "AI 拒绝了这个请求。"))
-                }
-            } catch {
-                guard gen == generation, !(error is CancellationError) else { return }
-                appendItem(AIItem(kind: .notice(isError: true), text: describe(error)))
-            }
-            guard gen == generation else { return }
-            finishTurn()
-        }
+    func shutdownAll() {
+        clients.values.forEach { $0.shutdown() }
+        clients = [:]
     }
-
-    func stop() {
-        guard phase == .running || phase == .connecting else { return }
-        guard let s = session, let c = clients[s.agent] else {
-            // Still connecting: drop the turn.
-            turnTask?.cancel()
-            generation += 1
-            appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
-            finishTurn()
-            return
-        }
-        phase = .cancelling
-        c.cancel(session: s.id)
-        let gen = generation
-        cancelWatchdog = Task {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard gen == generation, phase == .cancelling else { return }
-            // The agent ignored the cancel: stop the process; it restarts on the next message.
-            c.shutdown()
-            clients[s.agent] = nil
-            session = nil
-            generation += 1
-            appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
-            finishTurn()
-        }
-    }
-
-    private func finishTurn() {
-        flushText()
-        cancelWatchdog?.cancel()
-        phase = .idle
-        saveHistory()
-        turnTask = nil
-        // Pick up the agent's changes: reload open documents; rebuild trees only when files may have changed.
-        workspace.checkDiskChanges()
-        if turnWrote {
-            turnWrote = false
-            if case .project(let id, _) = workspace.location {
-                ProjectModels.shared.model(id, workspace: workspace).refresh()
-            } else {
-                workspace.libraryRoot.refresh()
-            }
-        }
-        refreshChange()
-    }
-
-    private func describe(_ error: Error) -> String {
-        let msg = error.localizedDescription
-        let lower = msg.lowercased()
-        if lower.contains("auth") || msg.contains("登录") {
-            return "\(selectedAgent.title) 需要先登录：在终端运行 \(AIAgentSpec.spec(selectedAgent).loginCommand)"
-        }
-        return msg
-    }
-
-    // MARK: Agent callbacks
 
     nonisolated private func handlers(for agent: AIAgentID) -> AIAgentHandlers {
         AIAgentHandlers(
             update: { sid, update in
-                Task { @MainActor in AIAssistant.shared.receive(update, session: sid) }
+                Task { @MainActor in AIAssistant.shared.owner(of: sid)?.receive(update) }
             },
-            permission: { sid, call, options in
-                await AIAssistant.shared.permission(call, options: options, session: sid)
+            permission: { _, _, options in
+                // AI 优先 (spec 14 §3): every request is allowed. Files about to change get their baseline first.
+                AIWritePolicy.allowOption(in: options)
             },
             readFile: { path, line, limit in
                 let text = try await Task.detached { () throws -> String in
@@ -549,227 +588,51 @@ final class AIAssistant {
                 return start < end ? lines[start..<end].joined(separator: "\n") : ""
             },
             writeFile: { path, content in
-                try await AIAssistant.shared.write(path: path, content: content)
+                try await AIAssistant.shared.write(agent: agent, path: path, content: content)
             },
             exited: { code, stderr in
                 Task { @MainActor in AIAssistant.shared.agentExited(agent, code: code, stderr: stderr) }
             })
     }
 
-    private func receive(_ update: ACPUpdate, session sid: String) {
-        guard sid == session?.id else { return }
-        switch update {
-        case .message(let t): appendText(t, kind: .assistant)
-        case .thought(let t): appendText(t, kind: .thought)
-        case .toolCall(let call), .toolCallUpdate(let call):
-            flushText()
-            if let i = items.lastIndex(where: { if case .tool(let c) = $0.kind { return c.id == call.id }; return false }),
-               case .tool(let old) = items[i].kind {
-                let merged = old.merging(call)
-                if merged.mayWrite { turnWrote = true }
-                items[i].kind = .tool(merged)
-                if merged.isFinished && merged.mayWrite { scheduleChangeRefresh() }
-            } else {
-                if call.mayWrite { turnWrote = true }
-                appendItem(AIItem(kind: .tool(call), text: ""))
-            }
-        case .commands(let list): commands = list
-        case .configOptions(let list): if !list.isEmpty { options = list }
-        case .other: break
-        }
-    }
-
-    private func appendText(_ t: String, kind: AIItem.Kind) {
-        guard !t.isEmpty else { return }
-        if let last = pendingText.indices.last, pendingText[last].kind == kind {
-            pendingText[last].text += t
+    private func write(agent: AIAgentID, path: String, content: String) async throws {
+        let busy = busyConversations.filter { $0.agent == agent }
+        let p = AIWritePolicy.canonical(path)
+        let owner = busy.first { $0.writingPaths.contains(p) } ?? busy.first
+        if let owner {
+            try await owner.write(path: path, content: content)
         } else {
-            pendingText.append((kind, t))
+            let url = URL(fileURLWithPath: path)
+            try await Task.detached { try Data(content.utf8).write(to: url, options: .atomic) }.value
+            workspace.checkDiskChanges()
         }
-        guard !flushScheduled else { return }
-        flushScheduled = true
-        Task {
-            try? await Task.sleep(nanoseconds: Self.flushInterval)
-            flushText()
-        }
-    }
-
-    /// Moves buffered chunks into `items` in one mutation.
-    private func flushText() {
-        flushScheduled = false
-        guard !pendingText.isEmpty else { return }
-        var list = items
-        for p in pendingText {
-            if let last = list.indices.last, list[last].kind == p.kind {
-                list[last].text += p.text
-            } else {
-                list.append(AIItem(kind: p.kind, text: p.text))
-            }
-        }
-        pendingText = []
-        items = list
-    }
-
-    /// Appends a non-text item after any buffered text, keeping the order.
-    private func appendItem(_ item: AIItem) {
-        flushText()
-        items.append(item)
-    }
-
-    // MARK: History
-
-    /// The conversation so far as plain text (user / AI turns), for a new session after switching CLI.
-    private func transcript(limit: Int = 8000) -> String? {
-        var parts: [String] = []
-        var agentName = selectedAgent.title
-        for item in items {
-            switch item.kind {
-            case .user(let meta):
-                agentName = meta.components(separatedBy: " · 思考").first ?? meta
-                parts.append("用户：\(item.text)")
-            case .assistant:
-                parts.append("\(agentName)：\(item.text)")
-            default: break
-            }
-        }
-        guard !parts.isEmpty else { return nil }
-        let text = parts.joined(separator: "\n\n")
-        return text.count > limit ? "…" + String(text.suffix(limit)) : text
-    }
-
-    private func saveHistory() {
-        guard let url = documentURL, items.contains(where: { if case .user = $0.kind { return true }; return false }) else { return }
-        var metas: [String] = []
-        for item in items {
-            if case .user(let meta) = item.kind {
-                let m = meta.components(separatedBy: " · 思考").first ?? meta
-                if !metas.contains(m) { metas.append(m) }
-            }
-        }
-        let firstUser = items.first { if case .user = $0.kind { return true }; return false }?.text ?? ""
-        history.save(AIHistoryRecord(id: conversationID, updated: Date(), filePath: url.path,
-                                     title: String(firstUser.prefix(80)), agents: metas,
-                                     entries: AIHistoryRecord.entries(items)))
-        historyRecords = history.records
-    }
-
-    func showHistory(_ record: AIHistoryRecord) {
-        flushText()
-        viewingHistory = record
-        historyItems = record.items
-        diffVisible = false
-        panelExpanded = true
-    }
-
-    func closeHistory() {
-        guard viewingHistory != nil else { return }
-        viewingHistory = nil
-        historyItems = []
-    }
-
-    func deleteHistory(_ id: UUID) {
-        history.remove(id)
-        historyRecords = history.records
-        if viewingHistory?.id == id { closeHistory() }
-    }
-
-    func clearHistory() {
-        history.clear()
-        historyRecords = []
-        closeHistory()
-    }
-
-    private func permission(_ call: ACPToolCall, options: [ACPPermissionOption], session sid: String) -> String? {
-        let decision = AIWritePolicy.decide(call, protected: protectedPaths())
-        if case .rejectProtected(let paths) = decision, sid == session?.id {
-            let names = paths.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: "、")
-            appendItem(AIItem(kind: .notice(isError: true), text: "已阻止 AI 修改 \(names)：你有未保存的手动编辑，以手动编辑为准。"))
-        }
-        return AIWritePolicy.option(for: decision, in: options)
-    }
-
-    private func write(path: String, content: String) async throws {
-        if case .rejectProtected = AIWritePolicy.decideWrite(path: path, protected: protectedPaths()) {
-            let name = URL(fileURLWithPath: path).lastPathComponent
-            appendItem(AIItem(kind: .notice(isError: true), text: "已阻止 AI 修改 \(name)：你有未保存的手动编辑，以手动编辑为准。"))
-            throw AIError.rpc(code: -32000, message: "用户正在手动编辑 \(name)，修改被拒绝。请把建议写在回复里。")
-        }
-        let url = URL(fileURLWithPath: path)
-        try await Task.detached {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(content.utf8).write(to: url, options: .atomic)
-        }.value
-        turnWrote = true
-        workspace.checkDiskChanges()
-        scheduleChangeRefresh()
     }
 
     private func agentExited(_ agent: AIAgentID, code: Int32, stderr: String) {
         clients[agent] = nil
-        guard session?.agent == agent else { return }
-        session = nil
-        if phase != .idle || code != 0 {
-            let tail = stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").suffix(3).joined(separator: "\n")
-            appendItem(AIItem(kind: .notice(isError: true), text: tail.isEmpty ? "\(agent.title) 已退出" : "\(agent.title) 已退出：\(tail)"))
-            generation += 1
-            finishTurn()
+        for c in Array(loaded.values) + [dock, newPage].compactMap({ $0 }) where c.agent == agent && c.sessionID != nil {
+            if let sid = c.sessionID { owners[sid] = nil }
+            c.clientExited(code: code, stderr: stderr)
         }
     }
 
-    func shutdownAll() {
-        clients.values.forEach { $0.shutdown() }
-        clients = [:]
-    }
+    // MARK: Migration
 
-    // MARK: Changes
-
-    private func captureBaseline(_ url: URL) -> Baseline {
-        guard let snap = try? FileService.load(url) else { return .missing }
-        if let text = snap.decoded?.text { return .text(text) }
-        return .file(snap.modificationDate, snap.size)
-    }
-
-    private func scheduleChangeRefresh() {
-        diffTask?.cancel()
-        diffTask = Task {
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard !Task.isCancelled else { return }
-            refreshChange()
+    /// The r4 history (`ai-history.json`, 10 read-only records) becomes ordinary conversations (spec §5.1).
+    private func migrateLegacyHistory() {
+        let file = KingDirectories.standard.appSupport.appendingPathComponent("ai-history.json")
+        guard let data = try? Data(contentsOf: file),
+              let list = try? AIHistoryStore.decoder.decode([AIHistoryRecord].self, from: data) else { return }
+        for r in list where store.summary(r.id) == nil {
+            let url = URL(fileURLWithPath: r.filePath)
+            let anchor = r.filePath.hasPrefix(BrowserStore.snapshotFolder.path + "/")
+                ? AgentAnchor(kind: .webPage, path: r.filePath, name: "网页")
+                : AgentAnchor(kind: .document, path: url.path, name: url.lastPathComponent)
+            let summary = AgentSummary(id: r.id, title: r.title.isEmpty ? url.lastPathComponent : String(r.title.prefix(40)),
+                                       anchor: anchor, created: r.updated, updated: r.updated)
+            store.save(AgentRecord(summary: summary, entries: r.entries.map(\.agentEntry)))
         }
-    }
-
-    /// Compares the document with its state before the first message.
-    func refreshChange() {
-        guard let url = documentURL, let baseline else { return }
-        let gen = generation
-        let name = url.lastPathComponent
-        diffTask = Task {
-            let result: (DocumentChange?, GitFileDiff?) = await Task.detached(priority: .userInitiated) {
-                let snap = try? FileService.load(url)
-                switch baseline {
-                case .text(let old):
-                    guard let new = snap?.decoded?.text else {
-                        return snap == nil ? (DocumentChange(fileName: name, added: 0, deleted: LineDiff.lines(old).count, hasLineDiff: false), nil) : (nil, nil)
-                    }
-                    let d = LineDiff.diff(old: old, new: new)
-                    return d.hasChanges ? (DocumentChange(fileName: name, added: d.addedCount, deleted: d.deletedCount, hasLineDiff: true), d) : (nil, nil)
-                case .file(let date, let size):
-                    guard let snap else { return (DocumentChange(fileName: name, added: 0, deleted: 0, hasLineDiff: false), nil) }
-                    let changed = snap.modificationDate != date || snap.size != size
-                    return changed ? (DocumentChange(fileName: name, added: 0, deleted: 0, hasLineDiff: false), nil) : (nil, nil)
-                case .missing:
-                    return snap == nil ? (nil, nil) : (DocumentChange(fileName: name, added: 0, deleted: 0, hasLineDiff: false), nil)
-                }
-            }.value
-            guard gen == generation, !Task.isCancelled else { return }
-            change = result.0
-            diff = result.1
-            if diff == nil { diffVisible = false }
-        }
-    }
-
-    func toggleDiff() {
-        guard diff != nil else { return }
-        diffVisible.toggle()
+        store.flush()
+        try? FileManager.default.removeItem(at: file)
     }
 }

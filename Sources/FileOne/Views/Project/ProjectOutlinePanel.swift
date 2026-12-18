@@ -78,9 +78,16 @@ struct ProjectOutlinePanel: View {
                                 .id(row.id)
                                 .simultaneousGesture(TapGesture().onEnded { outlineFocused = true })
                         }
-                        if model.indexing && !model.trimmedFilter.isEmpty {
-                            ProgressView().controlSize(.small).padding(12)
-                        } else if !model.trimmedFilter.isEmpty && model.matches.isEmpty && model.index != nil {
+                        if !model.trimmedFilter.isEmpty && (model.indexing || model.contentSearching) {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(model.indexing ? "正在索引…" : "正在搜索文件内容…")
+                                    .font(.ui(size: 11.5))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(12)
+                        } else if !model.trimmedFilter.isEmpty && model.matches.isEmpty && model.contentOnlyMatchCount == 0
+                                    && model.index != nil {
                             Text("没有匹配“\(model.trimmedFilter)”的文件")
                                 .font(.ui(size: 12))
                                 .foregroundStyle(.tertiary)
@@ -156,9 +163,6 @@ struct ProjectOutlinePanel: View {
                         .foregroundStyle(GitStyle.modified)
                         .hoverTip("没有找到 git，分支与变更功能不可用。安装 Xcode 命令行工具（xcode-select --install）或 Homebrew git 后重新打开项目。")
                 }
-                Label("目录只读", systemImage: "lock")
-                    .labelStyle(.titleAndIcon)
-                    .hoverTip("文件内容可编辑；目录结构只读，不能在此新建、移动文件")
             }
             .font(.ui(size: 11))
             .foregroundStyle(.tertiary)
@@ -172,7 +176,7 @@ struct ProjectOutlinePanel: View {
     private var filterField: some View {
         HStack(spacing: 6) {
             Image(systemName: "line.3.horizontal.decrease").font(.ui(size: 11))
-            TextField(model.showsChanges ? "筛选变更文件" : "筛选文件名", text: $model.filter)
+            TextField(model.showsChanges ? "筛选变更文件" : "搜索文件名或内容", text: $model.filter)
                 .textFieldStyle(.plain)
                 .font(.ui(size: 12.5))
             if !model.filter.isEmpty {
@@ -229,11 +233,22 @@ private struct ProjectOutlineRowView: View {
                 .foregroundStyle(item.isFolder ? Color.accentColor.opacity(0.8) : .secondary)
                 .frame(width: 16)
             let status = model.git.fileStatus[item.rel]
-            Text(item.name)
-                .font(.ui(size: 13, weight: isRoot ? .semibold : .regular))
-                .foregroundStyle(status.map(GitStyle.color) ?? Color.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            let hit = item.isFolder ? nil : model.contentHit(item.rel)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name)
+                    .font(.ui(size: 13, weight: isRoot ? .semibold : .regular))
+                    .foregroundStyle(status.map(GitStyle.color) ?? Color.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let hit {
+                    Text("\(hit.line): \(hit.snippet)")
+                        .font(.ui(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(hit.snippet)
+                }
+            }
             if model.copied.contains(item.rel) { ProjectBadge(text: "已复制", tint: .green) }
             Spacer(minLength: 4)
             if let status {
@@ -248,9 +263,10 @@ private struct ProjectOutlineRowView: View {
                     .foregroundStyle(.tertiary)
             }
         }
+        .opacity(item.ignored ? 0.45 : 1)
         .padding(.leading, 4 + CGFloat(row.depth) * 16)
         .padding(.trailing, 8)
-        .frame(height: 28)
+        .frame(height: !item.isFolder && model.contentHit(item.rel) != nil ? 42 : 28)
         .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .animation(.easeInOut(duration: 0.35), value: model.flashID == item.rel)
         .contentShape(Rectangle())
@@ -281,6 +297,18 @@ private struct ProjectOutlineRowView: View {
     @ViewBuilder
     private var menu: some View {
         Button("预览") { select() }
+        if item.isFolder {
+            Divider()
+            Button { workspace.newProjectMarkdownNow(in: item.url, project: model.id) } label: {
+                Label("Markdown 文档", systemImage: "doc.richtext")
+            }
+            Button { workspace.newProjectFile(in: item.url, project: model.id) } label: {
+                Label("新建文件…", systemImage: "doc.badge.plus")
+            }
+            Button { workspace.newProjectFolder(in: item.url, project: model.id) } label: {
+                Label("新建文件夹", systemImage: "folder.badge.plus")
+            }
+        }
         if !isRoot {
             Button("复制到空间…") { model.copyRequest = ProjectItemsRequest(items: menuTargets) }
             Button("引用到画板…") { model.boardRequest = ProjectItemsRequest(items: menuTargets) }
@@ -327,6 +355,7 @@ private struct ModeSwitch: View {
         return Button { model.setOutlineMode(mode, selection: selection) } label: {
             HStack(spacing: 5) {
                 Text(title).font(.ui(size: 12, weight: on ? .medium : .regular))
+                    .lineLimit(1).fixedSize()
                 if count > 0 {
                     Text("\(count)")
                         .font(.ui(size: 10.5, weight: .semibold).monospacedDigit())
@@ -334,8 +363,10 @@ private struct ModeSwitch: View {
                         .padding(.horizontal, 4)
                         .frame(minWidth: 16, minHeight: 15)
                         .background(GitStyle.modified.opacity(0.18), in: Capsule())
+                        .lineLimit(1).fixedSize()
                 }
             }
+            .fixedSize()
             .foregroundStyle(on ? Color.primary : Color.secondary)
             .padding(.horizontal, 10)
             .frame(height: 24)

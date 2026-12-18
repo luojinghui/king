@@ -34,6 +34,11 @@ public protocol AIAgentClient: AnyObject, Sendable {
     var agent: AIAgentID { get }
     var isRunning: Bool { get }
     func newSession(cwd: URL) async throws -> AIAgentSession
+    /// Reattaches to a session the CLI saved earlier (Codex `thread/resume`, ACP `session/load`).
+    /// Returns nil when the CLI cannot resume sessions (spec/v7/14-agents.md §8).
+    func resumeSession(id: String, cwd: URL) async throws -> AIAgentSession?
+    /// The agent accepts image prompt blocks.
+    var supportsImages: Bool { get }
     /// Runs one turn; returns the stop reason (`end_turn`, `cancelled`, …).
     func prompt(session: String, blocks: [JSONValue]) async throws -> String
     func cancel(session: String)
@@ -59,7 +64,7 @@ extension AgentProcess {
             throw AIError.notInstalled(AIAgentSpec.spec(status.id).installHint)
         }
         return try AgentProcess(executable: exe, arguments: status.arguments, cwd: cwd,
-                                environment: AIDiscoveryService.environment(path: path))
+                                environment: AIDiscoveryService.environment(path: path, executable: exe))
     }
 
     /// Runs the handshake; on failure stops the process and reports its stderr when it died.

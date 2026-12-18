@@ -9,7 +9,8 @@ import KingServices
 final class QuickOpenService {
     static let shared = QuickOpenService()
 
-    @ObservationIgnored let index = QuickOpenIndex()
+    /// The cache is read on the first refresh, off the main thread.
+    @ObservationIgnored let index = QuickOpenIndex(loadCacheNow: false)
     private(set) var revision = 0
     private(set) var isScanning = false
 
@@ -45,17 +46,21 @@ final class QuickOpenService {
             if !force, let last = projectScans[p.id], now.timeIntervalSince(last) < Self.projectInterval { continue }
             guard case .available(let root) = workspace.projects.access(p.id) else { continue }
             projectScans[p.id] = now
-            let rules = IgnoreRules.forProject(root: root, respectGitignore: s.projectFollowGitignore, extraNames: extra)
+            let rules = IgnoreRules.forProject(root: root, respectGitignore: s.projectFollowGitignore, names: extra)
             jobs.append(Job(scope: .project(p.id), root: root, rules: rules, showHidden: false))
         }
-        index.retain(scopes: live)
-        guard !jobs.isEmpty else { return }
-        isScanning = true
         let index = self.index
+        isScanning = !jobs.isEmpty
         task = Task { [weak self] in
+            // Decode the cached index off the main thread so ⌘K has results before the rescans finish.
+            await Task.detached(priority: .utility) {
+                index.loadCacheIfNeeded()
+                index.retain(scopes: live)
+            }.value
+            self?.revision &+= 1
             for job in jobs {
                 await Task.detached(priority: .utility) {
-                    index.rebuild(scope: job.scope, root: job.root) { name, rel, isDir in
+                    index.rebuild(scope: job.scope, root: job.root, persist: false) { name, rel, isDir in
                         if let rules = job.rules { return rules.isIgnored(name: name, relativePath: rel, isDirectory: isDir) }
                         if name == KingLayout.privateFolder || name == ".DS_Store" { return true }
                         return name.hasPrefix(".") && !job.showHidden
@@ -63,6 +68,8 @@ final class QuickOpenService {
                 }.value
                 self?.revision &+= 1
             }
+            // One cache write per refresh (it holds every scope).
+            if !jobs.isEmpty { await Task.detached(priority: .background) { index.saveCache() }.value }
             self?.isScanning = false
             self?.task = nil
         }

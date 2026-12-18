@@ -287,6 +287,13 @@ function setReadingWidth(px: number | undefined) {
   if (px && px > 200) document.documentElement.style.setProperty('--reading-width', `${px}px`);
 }
 
+/** Native UI floating over the bottom of the page (the AI input): the text scrolls under it, and this
+ *  much extra room keeps the document's end reachable above it. */
+function setBottomInset(px: number | undefined) {
+  if (px === undefined || !(px >= 0)) return;
+  document.documentElement.style.setProperty('--bottom-inset', `${Math.round(px)}px`);
+}
+
 // ---------- save ----------
 async function save(): Promise<void> {
   if (legacy || !crepe || !editing) return;
@@ -331,6 +338,7 @@ bridge.onMessage((msg: IncomingMessage) => {
     case 'doc.requestText': emitChanged.flush(); return { text: current() };
     case 'editor.options':
       setReadingWidth(msg.readingWidth);
+      setBottomInset(msg.bottomInset);
       if (msg.centered !== undefined) window.__foSetCentered?.(msg.centered);
       return true;
     case 'editor.command': {

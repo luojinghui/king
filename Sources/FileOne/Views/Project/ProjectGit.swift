@@ -108,11 +108,29 @@ final class ProjectGit {
         var roots = [root]
         // The git dir lives outside the project when the project is a subfolder or a worktree.
         if !repo.gitDir.path.hasPrefix(root.path + "/") { roots.append(repo.gitDir) }
-        let w = WatchService(roots: roots, debounce: 0.3)
+        let w = WatchService(roots: roots, debounce: 0.8, ignorePath: Self.watchFilter(gitDir: repo.gitDir.standardizedFileURL.path))
         w.start { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.scheduleRefresh() } }
         }
         watch = w
+    }
+
+    /// Events that can't change `git status`: git internals other than HEAD / index / refs / operation
+    /// markers (objects, logs, lock files written by git itself), dependency folders and Finder metadata.
+    /// Without this, builds, `git fetch` or git's own writes keep re-running status (CPU spikes on big repos).
+    nonisolated static func watchFilter(gitDir: String) -> @Sendable (String) -> Bool {
+        let prefix = gitDir.hasSuffix("/") ? gitDir : gitDir + "/"
+        let relevant: Set<String> = ["HEAD", "index", "packed-refs", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
+                                     "BISECT_LOG", "rebase-merge", "rebase-apply", "refs"]
+        return { path in
+            if path.hasSuffix("/.DS_Store") || path.contains("/node_modules/") || path.hasSuffix("/node_modules") { return true }
+            if path.hasPrefix(prefix) {
+                if path.hasSuffix(".lock") { return true }
+                let first = path.dropFirst(prefix.count).split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
+                return !relevant.contains(first)
+            }
+            return false
+        }
     }
 
     // MARK: Refresh

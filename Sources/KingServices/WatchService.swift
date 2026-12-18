@@ -14,6 +14,8 @@ public final class WatchService: @unchecked Sendable {
     public let debounce: TimeInterval
     /// Path components whose events are ignored (e.g. `.king` for UI refreshes). Empty by default.
     public let ignoredComponents: Set<String>
+    /// Extra per-path filter (absolute path → ignore?), evaluated on the watch queue.
+    public let ignorePath: (@Sendable (String) -> Bool)?
 
     private let queue = DispatchQueue(label: "king.watch")
     private var stream: FSEventStreamRef?
@@ -22,10 +24,12 @@ public final class WatchService: @unchecked Sendable {
     private var handler: (@Sendable (Set<URL>) -> Void)?
     private var continuation: AsyncStream<Set<URL>>.Continuation?
 
-    public init(roots: [URL], debounce: TimeInterval = 0.2, ignoredComponents: Set<String> = []) {
+    public init(roots: [URL], debounce: TimeInterval = 0.2, ignoredComponents: Set<String> = [],
+                ignorePath: (@Sendable (String) -> Bool)? = nil) {
         self.roots = roots
         self.debounce = debounce
         self.ignoredComponents = ignoredComponents
+        self.ignorePath = ignorePath
     }
 
     deinit { stopOnQueue() }
@@ -101,6 +105,7 @@ public final class WatchService: @unchecked Sendable {
     private func receive(_ urls: [URL]) {
         for url in urls {
             if !ignoredComponents.isEmpty, url.pathComponents.contains(where: ignoredComponents.contains) { continue }
+            if let ignorePath, ignorePath(url.path) { continue }
             // File events report the item; publish its directory (and the dir itself for folder events).
             pending.insert(url.deletingLastPathComponent().standardizedFileURL)
             if FileIO.isDirectory(url) { pending.insert(url.standardizedFileURL) }

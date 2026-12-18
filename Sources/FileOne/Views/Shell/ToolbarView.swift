@@ -17,22 +17,28 @@ struct ToolbarView: View {
                 workspace.toggleSidebar(fits: layout.sidebarFits)
             }
             .padding(.trailing, 4)
-            ToolbarButton(symbol: "chevron.left", help: "后退 ⌘[", disabled: !workspace.canGoBack) {
-                workspace.goBack()
+            ToolbarButton(symbol: "chevron.left", help: "后退 ⌘[", disabled: !workspace.canGoBackInContext) {
+                workspace.goBackInContext()
             }
-            ToolbarButton(symbol: "chevron.right", help: "前进 ⌘]", disabled: !workspace.canGoForward) {
-                workspace.goForward()
+            ToolbarButton(symbol: "chevron.right", help: "前进 ⌘]", disabled: !workspace.canGoForwardInContext) {
+                workspace.goForwardInContext()
             }
-            BreadcrumbBar(workspace: workspace)
-                .padding(.leading, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(-1)
+            if let page = workspace.currentBrowsePage {
+                BrowseAddressBar(page: page)
+                    .id(page.id)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity)
+                    .layoutPriority(-1)
+            } else {
+                BreadcrumbBar(workspace: workspace)
+                    .padding(.leading, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(-1)
+            }
             ContextActions(workspace: workspace)
                 .fixedSize()
-            if workspace.activeDocumentURL != nil {
-                AIToolbarButton(assistant: AIAssistant.shared)
-                    .padding(.leading, 8)
-            }
+            AIToolbarButton(assistant: AIAssistant.shared)
+                .padding(.leading, 8)
             Rectangle()
                 .fill(Color.primary.opacity(0.14))
                 .frame(width: 1, height: 18)
@@ -78,6 +84,10 @@ struct ContextActions: View {
                 if let s = workspace.active { documentActions(s, allowsFocus: true) }
             case .project(let id, let sel):
                 projectActions(ProjectModels.shared.model(id, workspace: workspace), selection: sel)
+            case .browse(let id):
+                if let page = workspace.browser.page(id) { BrowseActions(workspace: workspace, page: page) }
+            case .agent, .agents:
+                EmptyView()
             }
         }
     }
@@ -240,6 +250,7 @@ struct NewItemMenuItems: View {
 
     var body: some View {
         Section("新建到「\(workspace.folderTitle(folder))」") {
+            Button { workspace.newMarkdownNow(in: folder) } label: { Label("Markdown 文档", systemImage: "doc.richtext") }
             Button { workspace.newItem(.document, in: folder) } label: { Label("文档…", systemImage: "doc.text") }
             Button { workspace.newItem(.folder, in: folder) } label: { Label("文件夹", systemImage: "folder") }
             Button { workspace.newItem(.canvas, in: folder) } label: { Label("无限画板…", systemImage: "square.on.square.dashed") }

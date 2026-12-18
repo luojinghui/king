@@ -1,32 +1,61 @@
 import SwiftUI
 
-/// Left column (spec 01 §3): quick open, 最近 / 置顶, the folder-only library tree, projects,
+/// Left column (spec 01 §3): King header with search, 新对话, 空间 / 最近 / 置顶, the folder-only library tree, projects,
 /// and an icon-only footer (trash, appearance, settings).
 struct SidebarView: View {
     @Bindable var workspace: Workspace
     @Bindable var settings: AppSettings
     let library: any LibraryProviding
+    @AppStorage("sidebar.collapsed.space") private var spaceCollapsed = false
+    @AppStorage("sidebar.collapsed.projects") private var projectsCollapsed = false
+    @AppStorage("sidebar.collapsed.browse") private var browseCollapsed = false
+    @AppStorage("sidebar.collapsed.agents") private var agentsCollapsed = false
+    private var ai: AIAssistant { AIAssistant.shared }
+    @State private var mascot = MascotModel()
+
+    private var hasSpaceFolders: Bool {
+        let _ = library.version
+        return !library.subfolders(of: library.rootURL).isEmpty
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 1) {
-                    QuickOpenButton { workspace.showQuickOpen = true }
-                        .padding(.bottom, 8)
+                    BrandHeader(model: mascot, enabled: settings.brandMascot) { workspace.showQuickOpen = true }
+                        .padding(.bottom, 6)
+                    newChatRow
                     homeRow
                     smartRow(.recent)
                     smartRow(.pinned, count: library.pinnedCount)
-                    SidebarSection(title: "空间", help: "新建", action: { workspace.go(.folder(library.rootURL)) }) {
-                        SidebarRowMenu(symbol: "plus", help: "在空间中新建") {
+                    SidebarSection(title: "空间", collapsed: hasSpaceFolders ? $spaceCollapsed : nil) {
+                        SidebarRowMenu(symbol: "plus", help: "在空间中新建", tint: SidebarSection<EmptyView>.tint) {
                             NewItemMenuItems(workspace: workspace, folder: library.rootURL)
                         }
                     }
-                    LibraryTree(workspace: workspace, library: library)
-                    SidebarSection(title: "项目", help: "添加项目", action: nil) {
-                        SidebarRowButton(symbol: "plus", help: "添加项目") { workspace.addProjectWithPanel() }
+                    if !(spaceCollapsed && hasSpaceFolders) {
+                        LibraryTree(workspace: workspace, library: library)
                     }
-                    ForEach(workspace.projects.projects) { project in
-                        ProjectSidebarRow(workspace: workspace, project: project)
+                    SidebarSection(title: "项目", collapsed: workspace.projects.projects.isEmpty ? nil : $projectsCollapsed) {
+                        SidebarRowButton(symbol: "plus", help: "添加项目", tint: SidebarSection<EmptyView>.tint) {
+                            workspace.addProjectWithPanel()
+                        }
+                    }
+                    if !projectsCollapsed {
+                        ForEach(workspace.projects.projects) { project in
+                            ProjectSidebarRow(workspace: workspace, project: project)
+                        }
+                    }
+                    agentsSection
+                    SidebarSection(title: "浏览", collapsed: workspace.browser.pages.isEmpty ? nil : $browseCollapsed) {
+                        SidebarRowButton(symbol: "plus", help: "新建浏览页 ⌘T", tint: SidebarSection<EmptyView>.tint) {
+                            workspace.newBrowsePage()
+                        }
+                    }
+                    if !browseCollapsed {
+                        ForEach(workspace.browser.pages) { page in
+                            BrowseSidebarRow(workspace: workspace, page: page)
+                        }
                     }
                 }
                 .padding(.horizontal, 8)
@@ -36,6 +65,60 @@ struct SidebarView: View {
             .scrollIndicators(.automatic)
             SidebarFooter(workspace: workspace, settings: settings, trashCount: library.trashCount)
         }
+        .coordinateSpace(.named(BrandHeader.space))
+        .onContinuousHover(coordinateSpace: .named(BrandHeader.space)) { phase in
+            switch phase {
+            case .active(let p): mascot.mouse = p
+            case .ended: mascot.mouse = nil
+            }
+        }
+    }
+
+    /// Agents (spec/v7/14-agents.md §6): running and unread first, then the most recent; at most 5 and 「全部」.
+    @ViewBuilder private var agentsSection: some View {
+        let all = ai.summaries
+        SidebarSection(title: "Agents", collapsed: all.isEmpty ? nil : $agentsCollapsed) {
+            SidebarRowButton(symbol: "plus", help: "新对话 ⇧⌘J", tint: SidebarSection<EmptyView>.tint) {
+                workspace.go(.agent(nil))
+            }
+        }
+        if !agentsCollapsed && !all.isEmpty {
+            let urgent = all.filter { $0.status == .running || $0.unread }
+            let rest = all.filter { !($0.status == .running || $0.unread) }
+            ForEach(Array((urgent + rest).prefix(5))) { s in
+                AgentSidebarRow(workspace: workspace, summary: s)
+            }
+            let isOn: Bool = { if case .agents = workspace.location { return true }; return false }()
+            SidebarRow(isSelected: isOn) {
+                workspace.go(.agents)
+            } content: { _ in
+                Image(systemName: "tray.full")
+                    .font(.ui(size: 12))
+                    .foregroundStyle(isOn ? Color.accentColor : .secondary)
+                    .frame(width: 18)
+                Text("全部").font(.ui(size: 13.5)).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                SidebarCount(all.count)
+            }
+        }
+    }
+
+    /// 「新对话」 entry (same as the Agents section's +).
+    private var newChatRow: some View {
+        let isOn: Bool = { if case .agent(nil) = workspace.location { return true }; return false }()
+        return SidebarRow(isSelected: isOn) {
+            workspace.go(.agent(nil))
+        } content: { _ in
+            // square.and.pencil 的方框偏左下（笔尖伸向右上），视觉上比文字低；上移并稍右移让方框与文字居中对齐。
+            Image(systemName: "square.and.pencil")
+                .font(.ui(size: 12.5))
+                .foregroundStyle(isOn ? Color.accentColor : .secondary)
+                .offset(x: 0.5, y: -1)
+                .frame(width: 18)
+            Text("新对话").font(.ui(size: 13.5))
+            Spacer(minLength: 0)
+        }
+        .hoverTip("新对话 ⇧⌘J")
     }
 
     /// Entry to the library root gallery (空间). Also the drop target for the root folder.
@@ -111,29 +194,55 @@ struct SidebarCount: View {
 
 /// Section title (文库 / 项目). The title is clickable when it has an action.
 private struct SidebarSection<Trailing: View>: View {
+    /// Title, chevron and ＋ share one colour, a step darker than the old tertiary label.
+    static var tint: Color { Color.primary.opacity(0.42) }
+
     let title: String
-    let help: String
-    let action: (() -> Void)?
+    /// Nil when the section has nothing to fold (no chevron, title not clickable).
+    let collapsed: Binding<Bool>?
     @ViewBuilder var trailing: Trailing
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title)
-                .font(.ui(size: 11, weight: .semibold))
-                .tracking(0.3)
-                .foregroundStyle(hovering && action != nil ? .secondary : .tertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { action?() }
-                .accessibilityAddTraits(.isHeader)
+            titleLabel
+            Spacer(minLength: 0)
             trailing
         }
         .padding(.leading, 10)
         .padding(.trailing, 6)
         .frame(height: 28)
         .padding(.top, 14)
-        .onHover { hovering = $0 }
+    }
+
+    /// Title with its chevron right beside it; both toggle the section.
+    @ViewBuilder private var titleLabel: some View {
+        let label = HStack(spacing: 3) {
+            Text(title)
+                .font(.ui(size: 11, weight: .semibold))
+                .tracking(0.3)
+            if let collapsed {
+                Image(systemName: "chevron.right")
+                    .font(.ui(size: 9, weight: .bold))
+                    .rotationEffect(.degrees(collapsed.wrappedValue ? 0 : 90))
+            }
+        }
+        .foregroundStyle(hovering && collapsed != nil ? Color.primary.opacity(0.7) : Self.tint)
+        .frame(height: 22)
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(.isHeader)
+        if let collapsed {
+            label
+                .onTapGesture {
+                    withAnimation(.easeOut(duration: 0.15)) { collapsed.wrappedValue.toggle() }
+                }
+                .onHover { hovering = $0 }
+                .hoverTip(collapsed.wrappedValue ? "展开" : "收起")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(collapsed.wrappedValue ? "展开" : "收起")
+        } else {
+            label
+        }
     }
 }
 
@@ -141,6 +250,8 @@ private struct SidebarSection<Trailing: View>: View {
 struct SidebarRowButton: View {
     let symbol: String
     let help: String
+    /// Resting colour (default `.secondary`); hover always goes to `.primary`.
+    var tint: Color? = nil
     let action: () -> Void
     @State private var hovering = false
 
@@ -148,7 +259,7 @@ struct SidebarRowButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.ui(size: 11, weight: .semibold))
-                .foregroundStyle(hovering ? .primary : .secondary)
+                .foregroundStyle(hovering ? Color.primary : (tint ?? Color.secondary))
                 .frame(width: 20, height: 20)
                 .background(hovering ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
@@ -164,6 +275,7 @@ struct SidebarRowButton: View {
 struct SidebarRowMenu<Content: View>: View {
     let symbol: String
     let help: String
+    var tint: Color? = nil
     @ViewBuilder var content: Content
     @State private var hovering = false
 
@@ -171,7 +283,7 @@ struct SidebarRowMenu<Content: View>: View {
         Menu { content } label: {
             Image(systemName: symbol)
                 .font(.ui(size: 11, weight: .semibold))
-                .foregroundStyle(hovering ? .primary : .secondary)
+                .foregroundStyle(hovering ? Color.primary : (tint ?? Color.secondary))
                 .frame(width: 20, height: 20)
                 .background(hovering ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
@@ -183,36 +295,6 @@ struct SidebarRowMenu<Content: View>: View {
         .onHover { hovering = $0 }
         .hoverTip(help)
         .accessibilityLabel(help)
-    }
-}
-
-private struct QuickOpenButton: View {
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").font(.ui(size: 12))
-                Text("快速打开").font(.ui(size: 13))
-                Spacer(minLength: 0)
-                Text("⌘K")
-                    .font(.ui(size: 10.5))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.15)))
-            }
-            .foregroundStyle(.tertiary)
-            .padding(.horizontal, 9)
-            .frame(height: 30)
-            .background(Color.primary.opacity(hovering ? 0.09 : 0.055), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .padding(.horizontal, 2)
-        .accessibilityLabel("快速打开")
-        .accessibilityHint("⌘K")
     }
 }
 

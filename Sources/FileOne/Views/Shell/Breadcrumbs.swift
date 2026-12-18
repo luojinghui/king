@@ -20,6 +20,14 @@ extension Workspace {
         switch location {
         case .smart(let view):
             return [Crumb(id: "smart", title: view.title, icon: .symbol(view.symbolName))]
+        case .browse:
+            return []
+        case .agents:
+            return [Crumb(id: "agents", title: "Agents", icon: .symbol("sparkle"), target: .go(.agents))]
+        case .agent(let id):
+            let title = id.flatMap { AIAssistant.shared.store.summary($0)?.title } ?? "新对话"
+            return [Crumb(id: "agents", title: "Agents", icon: .symbol("sparkle"), target: .go(.agents)),
+                    Crumb(id: "agent", title: title)]
         case .project(let id, let sel):
             guard let record = project(id) else { return [] }
             return projectCrumbs(record, to: sel, inProjectView: true)

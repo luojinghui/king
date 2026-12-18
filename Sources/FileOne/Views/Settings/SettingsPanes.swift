@@ -55,6 +55,44 @@ struct AppearancePane: View {
         }
         SettingsGroup(title: "界面") {
             SettingRow(title: "界面字号") { OptionSegments(value: $settings.interfaceFontSize) }
+            SettingRow(title: "左上角小团子", detail: "系统开启「减少动态效果」时保持静止") {
+                SettingSwitch(isOn: $settings.brandMascot)
+            }
+            SettingRow(title: "应用图标", detail: "仅在 King 运行时更改程序坞图标") {
+                AppIconPicker(selection: $settings.appIcon)
+            }
+        }
+    }
+}
+
+private struct AppIconPicker: View {
+    @Binding var selection: KingIcon
+    @Environment(\.kingColors) private var colors
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(KingIcon.allCases, id: \.self) { icon in
+                let selected = selection == icon
+                Button {
+                    if !selected { selection = icon }
+                } label: {
+                    Image(nsImage: icon.preview)
+                        .resizable().interpolation(.high)
+                        .frame(width: 36, height: 36)
+                        .padding(2)
+                        .overlay {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .strokeBorder(colors.accent, lineWidth: 2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(icon.title)
+                .accessibilityLabel(icon == .ink ? "曜黑，默认图标" : icon.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
     }
 }
@@ -154,8 +192,8 @@ struct ProjectsPane: View {
             }
         }
         SettingsGroup(title: "忽略规则") {
-            SettingRow(title: "遵循 .gitignore") { SettingSwitch(isOn: $settings.projectFollowGitignore) }
-            SettingRow(title: "忽略的目录", detail: "以逗号分隔") {
+            SettingRow(title: "遵循 .gitignore", detail: "被忽略的文件变灰显示，不参与搜索和计数") { SettingSwitch(isOn: $settings.projectFollowGitignore) }
+            SettingRow(title: "忽略的目录", detail: "以逗号分隔，完全隐藏；未列出的 . 开头文件和目录会显示并可搜索") {
                 TextField("", text: $settings.projectIgnoredNames)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 260)
@@ -183,7 +221,7 @@ struct ProjectsPane: View {
         for p in workspace.projects.projects where FileManager.default.fileExists(atPath: p.path) {
             let root = p.rootURL
             let extra = Set(settings.projectIgnoredNames.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
-            let rules = IgnoreRules.forProject(root: root, respectGitignore: settings.projectFollowGitignore, extraNames: extra)
+            let rules = IgnoreRules.forProject(root: root, respectGitignore: settings.projectFollowGitignore, names: extra)
             counts[p.id] = await ProjectStore.fileCount(root: root, rules: rules)
         }
     }

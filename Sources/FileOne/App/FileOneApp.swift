@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             AppSettings.shared.applyAppearance()
+            NSApp.applicationIconImage = AppSettings.shared.appIcon.image()
         }
         NSApp.activate()
     }
@@ -24,7 +25,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let ws = Workspace.shared
+            let ai = AIAssistant.shared
+            let running = ai.busyConversations.count
+            if running > 0, !Dialogs.confirm("\(running) 个 AI 任务还在执行", info: "退出会中断它们，之后可以在 Agents 中继续。", ok: "退出") {
+                return .terminateCancel
+            }
             guard ws.confirmCloseAll() else { return .terminateCancel }
+            ai.interruptAllForQuit()
             ws.saveSession()
             return .terminateNow
         }
@@ -70,6 +77,8 @@ struct FileOneCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("新建文档…") { workspace.newItem(.document, in: workspace.newItemFolder) }
                 .keyboardShortcut("n")
+            Button("新建 Markdown 文档") { workspace.newMarkdownNow(in: workspace.newItemFolder) }
+                .keyboardShortcut("n", modifiers: [.command, .option])
             Button("新建文件夹") { workspace.newItem(.folder, in: workspace.newItemFolder) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
@@ -79,6 +88,8 @@ struct FileOneCommands: Commands {
                 .keyboardShortcut("k")
             Button("添加项目…") { workspace.addProjectWithPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("新建浏览页") { workspace.newBrowsePage() }
+                .keyboardShortcut("t")
         }
         CommandGroup(replacing: .saveItem) {
             Button("关闭窗口") { workspace.closeWindow() }
@@ -132,7 +143,10 @@ struct FileOneCommands: Commands {
                 .disabled(!workspace.canEnterFocusMode && !workspace.isFocusMode)
             Button(AIAssistant.shared.isOpen ? "收起 AI 助手" : "AI 助手") { AIAssistant.shared.toggle() }
                 .keyboardShortcut("j")
-                .disabled(workspace.activeDocumentURL == nil && !AIAssistant.shared.isOpen)
+            Button("新建 AI 对话") { workspace.go(.agent(nil)) }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
+            Button("Agents") { workspace.go(.agents) }
+                .keyboardShortcut("j", modifiers: [.command, .option])
             Divider()
             Button("实际大小") { workspace.setZoom(1) }
                 .keyboardShortcut("0")
@@ -143,12 +157,19 @@ struct FileOneCommands: Commands {
             Divider()
         }
         CommandMenu("前往") {
-            Button("后退") { workspace.goBack() }
+            Button("后退") { workspace.goBackInContext() }
                 .keyboardShortcut("[")
-                .disabled(!workspace.canGoBack)
-            Button("前进") { workspace.goForward() }
+                .disabled(!workspace.canGoBackInContext)
+            Button("前进") { workspace.goForwardInContext() }
                 .keyboardShortcut("]")
-                .disabled(!workspace.canGoForward)
+                .disabled(!workspace.canGoForwardInContext)
+            Divider()
+            Button("打开网址…") { workspace.currentBrowsePage?.focusAddress() }
+                .keyboardShortcut("l")
+                .disabled(workspace.currentBrowsePage == nil)
+            Button("重新加载网页") { workspace.currentBrowsePage?.reload() }
+                .keyboardShortcut("r")
+                .disabled(workspace.currentBrowsePage?.isBlank ?? true)
             Divider()
             Button("空间") { workspace.go(.folder(workspace.libraryRoot.rootURL)) }
             ForEach(SmartView.allCases, id: \.self) { view in
@@ -182,6 +203,7 @@ enum AboutPanel {
         link[.link] = URL(string: "mailto:\(email)")
         credits.append(NSAttributedString(string: email, attributes: link))
         NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationIcon: NSApp.applicationIconImage ?? AppSettings.shared.appIcon.image(),
             .credits: credits,
             .applicationName: "King",
         ])

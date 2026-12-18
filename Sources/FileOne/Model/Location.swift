@@ -30,6 +30,12 @@ enum Location: Hashable {
     case smart(SmartView)
     /// A mounted project; `selection` is the selected file or folder inside it (not history).
     case project(id: UUID, selection: URL?)
+    /// A page of the built-in browser (sidebar 「浏览」).
+    case browse(UUID)
+    /// An AI conversation page; nil is the 「新对话」 page (spec/v7/14-agents.md §7).
+    case agent(UUID?)
+    /// Every conversation (sidebar Agents 「全部」).
+    case agents
 
     /// The file shown by the location, if any.
     var documentURL: URL? {
@@ -41,6 +47,8 @@ enum Location: Hashable {
 
     var isDocument: Bool { documentURL != nil }
 
+    var isBrowse: Bool { if case .browse = self { return true }; return false }
+
     /// File URLs normalized (standardized path, fixed directory hint) so equal places compare equal.
     var standardized: Location {
         func norm(_ u: URL, _ hint: URL.DirectoryHint) -> URL {
@@ -50,7 +58,7 @@ enum Location: Hashable {
         case .folder(let u): return .folder(norm(u, .isDirectory))
         case .document(let u): return .document(norm(u, .notDirectory))
         case .project(let id, let sel): return .project(id: id, selection: sel.map { norm($0, .checkFileSystem) })
-        case .smart: return self
+        case .smart, .browse, .agent, .agents: return self
         }
     }
 
@@ -75,7 +83,7 @@ enum Location: Hashable {
         case .folder(let u): out = .folder(rewrite(u))
         case .document(let u): out = .document(rewrite(u))
         case .project(let id, let sel): out = .project(id: id, selection: sel.map(rewrite))
-        case .smart: out = self
+        case .smart, .browse, .agent, .agents: out = self
         }
         return out.standardized
     }
@@ -98,6 +106,9 @@ struct LocationSnapshot: Equatable {
     /// Document zoom or board camera zoom.
     var zoom: Double?
     var inspectorTab: InspectorTab?
+    /// Project outline page (`OutlineMode.rawValue`) and the change shown in its diff view.
+    var projectOutlineMode: String?
+    var projectChange: String?
 }
 
 struct NavigationEntry: Equatable {
@@ -107,7 +118,7 @@ struct NavigationEntry: Equatable {
 
 /// Codable form of a location for the window session file.
 struct StoredLocation: Codable, Equatable {
-    enum Kind: String, Codable { case folder, document, smart, project }
+    enum Kind: String, Codable { case folder, document, smart, project, browse, agent, agents }
     var kind: Kind
     var path: String?
     var smart: SmartView?
@@ -119,6 +130,9 @@ struct StoredLocation: Codable, Equatable {
         case .document(let u): kind = .document; path = u.path
         case .smart(let s): kind = .smart; smart = s
         case .project(let id, let sel): kind = .project; projectID = id; path = sel?.path
+        case .browse(let id): kind = .browse; projectID = id
+        case .agent(let id): kind = .agent; projectID = id
+        case .agents: kind = .agents
         }
     }
 
@@ -128,6 +142,9 @@ struct StoredLocation: Codable, Equatable {
         case .document: return path.map { .document(URL(fileURLWithPath: $0)) }
         case .smart: return smart.map { .smart($0) }
         case .project: return projectID.map { .project(id: $0, selection: path.map { URL(fileURLWithPath: $0) }) }
+        case .browse: return projectID.map { .browse($0) }
+        case .agent: return .agent(projectID)
+        case .agents: return .agents
         }
     }
 }

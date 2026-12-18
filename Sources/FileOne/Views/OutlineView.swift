@@ -12,7 +12,7 @@ struct OutlineList: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     ForEach(session.outline) { item in
-                        OutlineRow(item: item, indent: CGFloat(item.level - minLevel) * 12,
+                        OutlineRow(title: item.title, level: item.level, indent: CGFloat(item.level - minLevel) * 12,
                                    isTopLevel: item.level == minLevel,
                                    isActive: item.anchor == session.activeAnchor) {
                             jump(to: item)
@@ -40,8 +40,10 @@ struct OutlineList: View {
     }
 }
 
-private struct OutlineRow: View {
-    let item: OutlineItem
+/// One outline line (documents and browser pages).
+struct OutlineRow: View {
+    let title: String
+    let level: Int
     let indent: CGFloat
     let isTopLevel: Bool
     let isActive: Bool
@@ -51,7 +53,7 @@ private struct OutlineRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
-                Text(item.title)
+                Text(title)
                     .font(.ui(size: 13, weight: isTopLevel || isActive ? .medium : .regular))
                     .foregroundStyle(isActive ? Color.accentColor : (hovering ? .primary : Color.primary.opacity(0.75)))
                     .lineLimit(2)
@@ -67,7 +69,7 @@ private struct OutlineRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .accessibilityLabel("\(item.title), heading level \(item.level)")
+        .accessibilityLabel("\(title), heading level \(level)")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

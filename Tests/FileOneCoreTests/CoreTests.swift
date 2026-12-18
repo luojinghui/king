@@ -194,3 +194,25 @@ import Foundation
         #expect(GitParsing.operation(existing: []) == nil)
     }
 }
+
+@Suite struct AutoNameTests {
+    @Test func prefersFirstH1() {
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "intro\n\n# 会议纪要：周一\nbody") == "会议纪要：周一")
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "# 这是一个非常非常长的标题超过十个字") == "这是一个非常非常长的")
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "# **Plan** for `Q1`") == "Plan for Q")
+    }
+
+    @Test func fallsBackToFirstText() {
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "## 小标题\n- 第一项内容很多很多") == "小标题 第一项内容很")
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "```\n# code\n```\n你好") == "你好")
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "#\n\n---\n") == nil)
+        #expect(FileNaming.suggestedBaseName(fromMarkdown: "   \n") == nil)
+    }
+
+    @Test func defaultBaseDetection() {
+        #expect(FileNaming.isDefaultDocumentBase("未命名文档"))
+        #expect(FileNaming.isDefaultDocumentBase("未命名文档 3"))
+        #expect(!FileNaming.isDefaultDocumentBase("未命名文档草稿"))
+        #expect(FileNaming.isDefaultDocumentBase("Plan 2", defaultBase: "Plan"))
+    }
+}

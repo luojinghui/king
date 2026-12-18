@@ -1,9 +1,9 @@
 /* King Markdown surface. Reading typography per spec/v7/04-documents.md §1 (prototype `.doc`):
    system font H1 36 / H2 23 / H3 17, body 15.5 / 1.8, reading column (setting 840 / 1000 / 1200, default 1200) centered. Sizes are em-relative to
    .king-page so `--zoom` scales everything without CSS `zoom` (keeps ProseMirror coordinates exact). */
-:root { --reading-width: 1200px; }
+:root { --reading-width: 1200px; --bottom-inset: 0px; }
 html, body { background: var(--win); }
-body.king-md { min-height: 100vh; }
+body.king-md { min-height: 100vh; box-sizing: border-box; padding-bottom: var(--bottom-inset); }
 
 .king-page {
   max-width: calc(var(--reading-width) * var(--zoom) + 80px);

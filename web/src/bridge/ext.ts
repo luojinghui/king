@@ -5,6 +5,8 @@
 export interface EditorOptionsMessage {
   v: 1; type: 'editor.options';
   softWrap?: boolean; readingWidth?: number; centered?: boolean; formatOnView?: boolean;
+  /** md: extra scroll room (px) below the text for native UI floating over the page (the AI input). */
+  bottomInset?: number;
 }
 
 /** Commands native menus forward to the focused editor (menu key equivalents may never reach the page). */

@@ -24,6 +24,27 @@ struct MainRouter: View {
                     Button("后退") { workspace.goBack() }.disabled(!workspace.canGoBack)
                 }
             }
+        case .browse(let id):
+            if let page = workspace.browser.page(id) {
+                BrowseView(workspace: workspace, page: page)
+            } else {
+                MessageView(symbol: "globe", title: "网页已关闭", message: "这个浏览页已经关闭。") {
+                    Button("新建浏览页") { workspace.newBrowsePage() }
+                }
+            }
+        case .agent(let id?):
+            if let c = AIAssistant.shared.conversation(id) {
+                AgentThreadView(workspace: workspace, assistant: AIAssistant.shared, conversation: c)
+                    .id(id)
+            } else {
+                MessageView(symbol: "sparkle", title: "对话不存在", message: "这个对话已被删除。") {
+                    Button("全部对话") { workspace.go(.agents) }
+                }
+            }
+        case .agent(nil):
+            AgentNewView(assistant: AIAssistant.shared)
+        case .agents:
+            AgentListView(workspace: workspace, assistant: AIAssistant.shared)
         case .folder(let url):
             FolderGalleryView(workspace: workspace, folder: url)
         case .smart(let view):
@@ -58,18 +79,18 @@ struct DocumentPane: View {
         VStack(spacing: 0) {
             DocumentBanners(session: session, workspace: workspace)
             ZStack(alignment: .bottomTrailing) {
-                DocumentContentView(session: session, focus: workspace.isFocusMode)
+                // The content runs under the floating AI input; it keeps its own end reachable above it.
+                DocumentContentView(session: session, focus: workspace.isFocusMode, bottomReserve: aiReserve)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if session.kind.supportsZoom {
                     CornerZoomPill(zoom: session.zoom) { workspace.setZoom($0, for: session) }
+                        .padding(.bottom, aiReserve)
                 }
             }
             .background(PinchZoomCatcher(zoom: session.zoom, enabled: session.kind.supportsZoom) {
                 workspace.setZoom($0, for: session)
             })
             .clipped()
-            // Keep the document's end reachable above the floating AI input.
-            .padding(.bottom, aiReserve)
         }
     }
 }

@@ -7,6 +7,9 @@ struct DocumentContentView: View {
     @Bindable var session: DocumentSession
     /// Window focus mode: Markdown gets extra top room for the floating buttons.
     var focus = false
+    /// Height of the floating AI input over the bottom edge. The Markdown page runs under it (with matching
+    /// scroll room at its end); other surfaces stop above it.
+    var bottomReserve: CGFloat = 0
 
     var body: some View {
         Group {
@@ -21,9 +24,9 @@ struct DocumentContentView: View {
                 webEditor(.markdown)
             } else if usesCodeEditor {
                 // code-editor.js: code/json/txt viewing + editing; HTML while editing (split preview).
-                webEditor(.code)
+                webEditor(.code).padding(.bottom, bottomReserve)
             } else {
-                viewer
+                viewer.padding(.bottom, bottomReserve)
             }
         }
     }
@@ -41,7 +44,8 @@ struct DocumentContentView: View {
         KingDocumentWebView(session: session, surface: surface, zoom: session.zoom, centered: focus,
                             editing: session.isEditing, version: session.contentVersion,
                             pendingLocation: session.pendingLocation, jumpLine: session.editorJumpLine,
-                            readingWidth: AppSettings.shared.readingWidth)
+                            readingWidth: AppSettings.shared.readingWidth,
+                            bottomInset: surface == .markdown ? bottomReserve : 0)
             .id("\(surface.rawValue)-\(session.id)")
     }
 

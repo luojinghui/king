@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>King v7 · Agents（r2 极简）· 交互原型</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,monospace;
+  --stage:#e7e3dc;--win:#fbfaf7;--toolbar:#f5f3ef;--side:#f1eee8;
+  --card:#ffffff;--paper:#fffdf9;
+  --line:rgba(40,30,20,.08);--line2:rgba(40,30,20,.14);
+  --text:#1f1d1a;--text2:#6c6760;--text3:#a39d94;
+  --hover:rgba(60,40,20,.05);--press:rgba(60,40,20,.09);
+  --accent:#3c6ff0;--sel:color-mix(in srgb,var(--accent) 12%,transparent);
+  --menu:rgba(252,251,249,.98);
+  --add:#1f8a4c;--del:#c9372c;--add-bg:rgba(46,160,67,.1);
+  --shadow-pop:0 16px 40px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.05),0 0 0 .5px var(--line2);
+  --ai-grad:linear-gradient(135deg,#3c6ff0,#7c5cff,#c056e8);
+}
+body.dark{
+  --stage:#0d0d0e;--win:#1c1c1e;--toolbar:#232325;--side:#1f1f21;
+  --card:#262629;--paper:#222224;
+  --line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);
+  --text:#ecebe8;--text2:#a6a39d;--text3:#6f6c67;
+  --hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.1);
+  --menu:rgba(40,40,44,.98);
+  --add:#4cc477;--del:#ff6b61;--add-bg:rgba(46,160,67,.15);
+  --shadow-pop:0 20px 48px rgba(0,0,0,.45),0 0 0 .5px var(--line2);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--stage);color:var(--text);font-size:13px;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+kbd{font-family:var(--mono);font-size:10.5px;color:var(--text3);border:1px solid var(--line2);border-radius:4px;padding:0 4px;line-height:16px}
+code{font-family:var(--mono);font-size:11.5px}
+
+.scenes{height:52px;display:flex;align-items:center;gap:6px;padding:0 28px;font-size:12px;color:var(--text2);overflow:auto;white-space:nowrap}
+.scenes b{font-weight:600;color:var(--text);margin-right:6px}
+.scenes button{padding:5px 11px;border-radius:999px;background:var(--hover)}
+.scenes button.act{background:var(--accent);color:#fff;font-weight:500}
+.scenes .sp{flex:1}
+.window{position:absolute;left:28px;right:28px;top:52px;bottom:24px;background:var(--win);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 30px 80px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.08)}
+body.shot .scenes{display:none}
+body.shot *{animation:none!important}
+body.shot .window{top:20px;left:20px;right:20px;bottom:20px}
+
+/* 工具栏 */
+.toolbar{height:50px;flex:none;display:flex;align-items:center;gap:4px;padding:0 14px 0 16px;background:var(--toolbar);border-bottom:1px solid var(--line)}
+.lights{display:flex;gap:8px;margin-right:14px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.tb{height:28px;min-width:28px;padding:0 7px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:var(--text2)}
+.tb.soft{background:var(--hover);color:var(--text);padding:0 10px;font-weight:500}
+.tb-ai{height:28px;padding:0 11px;border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:12px;position:relative;
+  background:linear-gradient(135deg,rgba(60,111,240,.13),rgba(138,92,246,.15),rgba(236,72,153,.11));color:#4353e8;border:1px solid rgba(102,102,246,.34)}
+.tb-ai.on{background:var(--ai-grad);color:#fff;border-color:transparent}
+body.dark .tb-ai{color:#a8b8ff}
+body.dark .tb-ai.on{color:#fff}
+.tb-ai svg{width:13px;height:13px;fill:currentColor}
+/* 后台有任务：右上角小圆点 */
+.tb-ai.busy::after{content:"";position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#7c5cff;box-shadow:0 0 0 2px var(--toolbar)}
+.crumbs{display:flex;align-items:center;min-width:0;margin-left:8px;flex:1;overflow:hidden;gap:2px}
+.crumb{height:26px;padding:0 7px;color:var(--text2);white-space:nowrap;display:inline-flex;align-items:center}
+.crumb.cur{color:var(--text);font-weight:600}
+.crumbs .sep{color:var(--text3)}
+
+/* 左栏 */
+.body{flex:1;display:flex;min-height:0;position:relative}
+.sidebar{width:228px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.sb-scroll{flex:1;overflow:auto;padding:10px 8px}
+.sb-search{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:8px;background:var(--hover);color:var(--text3);margin:2px 2px 8px;font-size:12px}
+.sb-search span{flex:1}
+.sb-row{height:28px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:7px;white-space:nowrap;font-size:12.5px}
+.sb-row.act{background:var(--sel);font-weight:500}
+.sb-row .ic{width:18px;text-align:center;color:var(--text2);font-size:12px;flex:none}
+.sb-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.sb-row .cnt{font-size:11px;color:var(--text3)}
+.sb-row.more .nm{color:var(--text3)}
+.sb-sec{display:flex;align-items:center;height:28px;padding:0 6px 0 10px;margin-top:12px;font-size:11px;font-weight:600;color:rgba(31,29,26,.42);letter-spacing:.3px}
+body.dark .sb-sec{color:rgba(236,235,232,.42)}
+.sb-sec .sp{flex:1}
+.sb-sec .plus{width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.sb-sec .plus.hot{background:var(--press);color:var(--text)}
+.fold-ico{width:14px;height:11px;flex:none;border-radius:2px 3px 3px 3px;background:var(--c);opacity:.85}
+.sb-foot{border-top:1px solid var(--line);padding:8px 10px;display:flex;gap:4px}
+.sb-foot .sp{flex:1}
+/* Agents 行状态：只有 3 种 */
+.st{width:18px;display:inline-flex;justify-content:center;flex:none}
+.spin{width:11px;height:11px;border-radius:50%;border:1.6px solid color-mix(in srgb,var(--accent) 25%,transparent);border-top-color:var(--accent);animation:spin .9s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.dot.err{background:var(--del)}
+.dot.none{background:transparent}
+
+/* 中央 */
+.center{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--win)}
+.main{flex:1;min-height:0;overflow:auto}
+.gal{padding:22px 28px}
+.gal h1{font-size:22px;margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card .th{height:96px;background:var(--paper);border-bottom:1px solid var(--line);padding:10px;font-size:9.5px;line-height:1.5;color:var(--text3);overflow:hidden}
+.card .nm{padding:7px 10px 8px;font-size:12px;font-weight:500;display:flex;gap:6px;align-items:center}
+.card .nm i{width:6px;height:6px;border-radius:50%;background:#7c5cff;flex:none}
+.doc{padding:26px 36px 40px;display:flex;justify-content:center}
+.paper{width:100%;max-width:700px;line-height:1.72;font-size:14px}
+.paper h1{font-size:24px;margin:0 0 12px}
+.paper h2{font-size:16px;margin:20px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.paper p{margin:0 0 10px}
+.paper .ai-new{background:var(--add-bg);border-radius:3px}
+.caret{display:inline-block;width:1.5px;height:15px;background:var(--accent);vertical-align:text-bottom}
+.code{font-family:var(--mono);font-size:12px;line-height:1.75;max-width:760px}
+.code .c{color:var(--text3)}
+
+/* 底部 dock */
+.dock-wrap{position:absolute;left:0;right:0;bottom:0;padding:0 22px 14px;pointer-events:none}
+.dock-wrap>*{pointer-events:auto}
+.panel{max-width:740px;margin:0 auto 8px;border-radius:14px;background:var(--win);box-shadow:var(--shadow-pop);overflow:hidden;display:flex;flex-direction:column}
+.panel{position:relative}
+/* 顶栏：中间拖拽线 + 左摘要 + 右侧两组图标按钮，统一 26pt、2pt 间距、垂直居中 */
+.grab{position:absolute;top:0;left:50%;transform:translateX(-50%);width:120px;height:16px;display:flex;justify-content:center;padding-top:8px;cursor:ns-resize;z-index:2}
+.grab::after{content:"";width:36px;height:4px;border-radius:2px;background:var(--line2)}
+.grab.hot::after{background:var(--text3);width:44px}
+.panel-hd{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:9px 8px 0 14px;font-size:12px;color:var(--text2);border-bottom:1px solid var(--line)}
+.panel-hd .sum{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel-hd .sum b{color:var(--text);font-weight:500}
+.panel-hd .sp{flex:1}
+.ibs{display:flex;align-items:center;gap:2px}
+.ibs .div{width:1px;height:14px;background:var(--line2);margin:0 4px}
+.ib{width:26px;height:26px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:var(--text2);position:relative}
+.ib svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ib:hover{background:var(--hover);color:var(--text)}
+.ib.on{background:var(--sel);color:var(--accent)}
+.ib.off{opacity:.35}
+.tip{position:absolute;top:30px;right:0;white-space:nowrap;background:var(--text);color:var(--win);font-size:11px;padding:3px 7px;border-radius:5px;z-index:5}
+.stat{font-family:var(--mono);font-size:11.5px}
+.stat .p{color:var(--add);font-weight:600}.stat .m{color:var(--del);font-weight:600}
+.stream{padding:12px 16px;display:flex;flex-direction:column;gap:9px;overflow:auto;flex:1}
+.u{align-self:flex-end;max-width:78%;background:var(--sel);border-radius:12px;padding:7px 12px;font-size:13px}
+.a{font-size:13px;line-height:1.62}
+.a p{margin:0}
+.tool{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text3)}
+.tool .ok{color:var(--add)}
+.tool code{color:var(--text2)}
+.note{font-size:12px;color:var(--text2);display:flex;gap:6px;align-items:center}
+.link{color:var(--accent);font-weight:500}
+.composer{position:relative;max-width:740px;margin:0 auto;border:1px solid var(--line2);border-radius:16px;background:var(--card);box-shadow:0 4px 16px rgba(0,0,0,.05);padding:9px 10px 8px 14px;display:flex;align-items:flex-end;gap:8px}
+.composer .in{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.ci{font-size:13.5px;line-height:1.5;min-height:22px;padding:3px 0}
+.ci.ph{color:var(--text3)}
+.ci .mention{color:var(--accent)}
+.model{font-size:12px;color:var(--text3);white-space:nowrap;padding:0 4px;height:28px;display:inline-flex;align-items:center}
+.send{width:28px;height:28px;border-radius:999px;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.send.off{background:var(--press);color:var(--text3)}
+.send.stop{background:var(--text);color:var(--win);font-size:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:6px;background:var(--hover);font-size:12px;color:var(--text2)}
+/* 附件：粘贴的图片、文件、长文本 */
+.atts{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.thumb{width:56px;height:56px;border-radius:9px;border:1px solid var(--line2);position:relative;overflow:visible;background-size:cover;background-position:center}
+.thumb .x,.fcard .x{position:absolute;top:-6px;right:-6px;width:17px;height:17px;border-radius:50%;background:var(--text);color:var(--win);font-size:9px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card)}
+.thumb.load::after{content:"";position:absolute;inset:0;border-radius:9px;background:rgba(255,255,255,.55)}
+.fcard{height:56px;min-width:170px;max-width:220px;border-radius:9px;border:1px solid var(--line2);display:flex;align-items:center;gap:9px;padding:0 12px 0 8px;position:relative;background:var(--card)}
+.fcard .fi{width:34px;height:40px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex:none}
+.fcard .fn{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcard .fs{font-size:11px;color:var(--text3)}
+.fcard .meta{min-width:0}
+.drop{position:absolute;inset:0;border-radius:16px;border:1.5px dashed var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:12.5px;font-weight:500}
+/* 已发送消息中的附件 */
+.u-wrap{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:78%}
+.u-wrap .u{max-width:100%;align-self:auto}
+.u-atts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.u-atts .img{width:120px;height:80px;border-radius:9px;border:1px solid var(--line2);background-size:cover;background-position:center}
+.u-atts .fcard{height:44px;min-width:0}
+.u-atts .fcard .fi{width:26px;height:30px;font-size:9px}
+
+/* 对话页 */
+.thread{display:flex;flex-direction:column;height:100%}
+.th-body{flex:1;overflow:auto;padding:28px 28px 150px}
+.col{max-width:700px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.th-title{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.th-title h2{font-size:18px;margin:0;font-weight:600}
+.th-title .from{font-size:12px;color:var(--text3)}
+.th-title .from b{color:var(--accent);font-weight:500}
+.changed{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);padding:8px 12px;border-radius:9px;background:var(--hover)}
+.changed .sp{flex:1}
+.th-dock{position:absolute;left:0;right:0;bottom:0;padding:10px 28px 16px;background:linear-gradient(to bottom,transparent,var(--win) 30%)}
+.th-dock .composer{max-width:700px}
+
+/* 新对话 */
+.hero{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 40px 90px}
+.hero h1{font-size:24px;font-weight:600;margin:0 0 22px}
+.hero .composer{width:100%;max-width:640px;padding:12px 12px 10px 16px}
+.hero .ci{min-height:48px}
+
+/* 弹出 */
+.pop{position:absolute;background:var(--menu);border-radius:12px;box-shadow:var(--shadow-pop);padding:6px;z-index:20;width:340px;backdrop-filter:blur(18px)}
+.pop-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:12.5px}
+.pop-item.act{background:var(--sel)}
+.pop-item .p{font-size:11px;color:var(--text3);margin-left:auto;white-space:nowrap}
+
+/* 全部 */
+.list{padding:22px 28px;max-width:760px;margin:0 auto}
+.list-hd{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.list-hd h1{font-size:22px;margin:0;flex:1}
+.q{width:220px;height:28px;border-radius:7px;background:var(--hover);display:flex;align-items:center;padding:0 10px;color:var(--text3);font-size:12px}
+.li{display:flex;align-items:center;gap:8px;padding:9px 8px;border-radius:8px;font-size:13px}
+.li:hover{background:var(--hover)}
+.li .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .w{font-size:12px;color:var(--text3);white-space:nowrap}
+.li .tm{font-size:12px;color:var(--text3);width:60px;text-align:right}
+.day{font-size:11px;font-weight:600;color:var(--text3);padding:14px 8px 4px}
+
+.toast{position:absolute;right:18px;top:12px;background:var(--menu);box-shadow:var(--shadow-pop);border-radius:10px;padding:9px 12px;display:flex;gap:10px;align-items:center;font-size:12.5px;z-index:25}
+.toast .ok{color:var(--add);font-weight:700}
+</style>
+</head>
+<body>
+<div class="scenes" id="scenes">
+  <b>King v7 · Agents（r2 极简）</b>
+  <button data-s="folder">1. 目录下创作</button>
+  <button data-s="editing">2. 编辑中由 AI 改写</button>
+  <button data-s="background">3. 离开后继续执行</button>
+  <button data-s="thread">4. 继续对话</button>
+  <button data-s="new">5. 新对话</button>
+  <button data-s="mention">6. @ 引用</button>
+  <button data-s="all">7. 全部对话</button>
+  <button data-s="attach">8. 粘贴图片与文件</button>
+  <span class="sp"></span>
+  <button id="darkBtn">深浅色切换</button>
+</div>
+
+<div class="window">
+  <div class="toolbar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <button class="tb">‹</button><button class="tb">›</button>
+    <div class="crumbs" id="crumbs"></div>
+    <span id="tbExtra"></span>
+    <button class="tb-ai" id="aiBtn"><svg viewBox="0 0 16 16"><path d="M8 1l1.7 4.3L14 7l-4.3 1.7L8 13l-1.7-4.3L2 7l4.3-1.7L8 1zm4.6 9.4l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7.7-1.7z"/></svg><span>AI</span></button>
+    <button class="tb">◫</button>
+  </div>
+  <div class="body">
+    <div class="sidebar">
+      <div class="sb-scroll" id="sidebar"></div>
+      <div class="sb-foot"><button class="tb">🗑</button><span class="sp"></span><button class="tb">☾</button><button class="tb">⚙</button></div>
+    </div>
+    <div class="center" id="center"></div>
+  </div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+let cur = params.get('shot') || 'folder';
+if (params.get('shot')) document.body.classList.add('shot');
+if (params.get('dark') === '1') document.body.classList.add('dark');
+const $ = id => document.getElementById(id);
+
+// 状态只有三种：执行中（转圈）、有新结果（蓝点）、出错（红点）；其余不显示
+const ST = {run:'<span class="spin"></span>', new:'<span class="dot"></span>', err:'<span class="dot err"></span>', '':'<span class="dot none"></span>'};
+let AGENTS = [];
+function resetAgents(){
+  AGENTS = [
+    {id:'weekly', st:'run', t:'整理第 50 周周报'},
+    {id:'policy', st:'new', t:'AIWritePolicy 改造点'},
+    {id:'spec', st:'', t:'精简 13-ai.md 第 2 节'},
+    {id:'market', st:'', t:'本地 AI 工作台竞品调研'},
+    {id:'release', st:'err', t:'v7.3 发布说明'},
+  ];
+}
+function sidebar(sel, plusHot){
+  const ag = AGENTS.map(g => `<div class="sb-row ${sel===g.id?'act':''}"><span class="st">${ST[g.st]}</span><span class="nm">${g.t}</span></div>`).join('');
+  return `
+  <div class="sb-search"><span>快速打开</span><kbd>⌘K</kbd></div>
+  <div class="sb-row"><span class="ic">▦</span><span class="nm">空间</span><span class="cnt">42</span></div>
+  <div class="sb-row"><span class="ic">◷</span><span class="nm">最近</span></div>
+  <div class="sb-row"><span class="ic">⌖</span><span class="nm">置顶</span><span class="cnt">4</span></div>
+  <div class="sb-sec">空间 ›<span class="sp"></span><span class="plus">+</span></div>
+  <div class="sb-row ${sel==='weeklyFolder'?'act':''}"><span class="fold-ico" style="--c:#3c6ff0"></span><span class="nm">周报</span><span class="cnt">9</span></div>
+  <div class="sb-row ${sel==='specFolder'?'act':''}"><span class="fold-ico" style="--c:#2f9e66"></span><span class="nm">产品规格</span><span class="cnt">14</span></div>
+  <div class="sb-row"><span class="fold-ico" style="--c:#b7791f"></span><span class="nm">收件箱</span><span class="cnt">5</span></div>
+  <div class="sb-sec">项目 ›<span class="sp"></span><span class="plus">+</span></div>
+  <div class="sb-row ${sel==='proj'?'act':''}"><span class="fold-ico" style="--c:#7a5af8"></span><span class="nm">xy-file-one</span><span class="cnt">main</span></div>
+  <div class="sb-sec">Agents ›<span class="sp"></span><span class="plus ${plusHot?'hot':''}">+</span></div>
+  ${ag}
+  <div class="sb-row more ${sel==='all'?'act':''}"><span class="st"></span><span class="nm">全部</span><span class="cnt">128</span></div>
+  <div class="sb-sec">浏览 ›<span class="sp"></span><span class="plus">+</span></div>
+  <div class="sb-row"><span class="ic">◍</span><span class="nm">ACP 协议文档</span></div>`;
+}
+const I = {
+  diff:'<svg viewBox="0 0 16 16"><path d="M8 2.5v6M5 5.5h6M5 12.5h6"/></svg>',
+  hist:'<svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v2.6h2.6"/><path d="M8 5v3.2l2 1.3"/></svg>',
+  edit:'<svg viewBox="0 0 16 16"><path d="M13.5 8.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h4.5"/><path d="M11.5 1.8l2.7 2.7L8 10.7H5.3V8z"/></svg>',
+  open:'<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L8 8"/><path d="M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5"/></svg>',
+  big:'<svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/></svg>',
+  down:'<svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>',
+};
+// 顶栏右侧：对话组（差异 · 历史 · 新对话 · 在 Agents 打开）| 窗口组（更高 · 收起）
+const panelHd = (sum, o={}) => `<div class="grab ${o.grabHot?'hot':''}" title="拖动调整高度，双击切换更高"></div>
+  <div class="panel-hd"><span class="sum">${sum}</span><span class="sp"></span>
+  <span class="ibs">
+    <span class="ib ${o.diff?'':'off'} ${o.diffOn?'on':''}" title="查看差异">${I.diff}</span>
+    <span class="ib" title="历史">${I.hist}</span>
+    <span class="ib" title="新对话">${I.edit}</span>
+    <span class="ib" title="在 Agents 中打开">${I.open}${o.tip?'<span class="tip">在 Agents 中打开</span>':''}</span>
+    <span class="div"></span>
+    <span class="ib" title="更高">${I.big}</span>
+    <span class="ib" title="收起">${I.down}</span>
+  </span></div>`;
+const IMG1 = "linear-gradient(135deg,#dfe7fb 0 40%,#c9d6f6 40% 55%,#eef1f8 55%)";
+const IMG2 = "linear-gradient(160deg,#1f2430 0 30%,#2e3646 30% 70%,#4a5672 70%)";
+const IMG3 = "repeating-linear-gradient(0deg,#f7f3ea 0 10px,#efe8d8 10px 11px)";
+const crumbs = list => list.map((c,i)=>`<span class="crumb ${i===list.length-1?'cur':''}">${c}</span>`).join('<span class="sep">/</span>');
+// 输入框：只有输入、模型（含思考等级，一处）、发送
+const composer = (ph, opt={}) => `<div class="composer">${opt.drop?'<div class="drop">松开以添加 2 个文件</div>':''}
+  <div class="in">${opt.atts?`<div class="atts">${opt.atts}</div>`:''}${opt.chips?`<div class="chips">${opt.chips}</div>`:''}<div class="ci ${opt.text?'':'ph'}">${opt.text||ph}</div></div>
+  <span class="model">GPT-5.5 · 中 ⌄</span>
+  <button class="send ${opt.running?'stop':(opt.text?'':'off')}">${opt.running?'■':'↑'}</button></div>`;
+
+function scene(s){
+  cur = s; resetAgents();
+  document.querySelectorAll('#scenes button[data-s]').forEach(b => b.classList.toggle('act', b.dataset.s === s));
+  const C = $('center');
+  $('tbExtra').innerHTML = '';
+  const ai = $('aiBtn'); ai.className = 'tb-ai';
+
+  if (s === 'folder') {
+    $('sidebar').innerHTML = sidebar('weeklyFolder');
+    $('crumbs').innerHTML = crumbs(['空间','周报']);
+    ai.classList.add('on');
+    C.innerHTML = `
+    <div class="main"><div class="gal">
+      <h1>周报</h1>
+      <div class="cards">
+        <div class="card"><div class="th"># 第 50 周周报<br>| 事项 | 负责人 | 状态 |<br>| --- | --- | --- |<br>| AI 随处可用 | 罗 | 进行中 |</div><div class="nm"><i></i>2026-W50 周报.md</div></div>
+        <div class="card"><div class="th">会议纪要 12-08<br>- 评审 Agents 方案</div><div class="nm">纪要-12-08.md</div></div>
+        <div class="card"><div class="th">会议纪要 12-10<br>- 编辑态允许 AI 覆盖</div><div class="nm">纪要-12-10.md</div></div>
+        <div class="card"><div class="th">会议纪要 12-12<br>- 左栏新增 Agents</div><div class="nm">纪要-12-12.md</div></div>
+        <div class="card"><div class="th"># 第 49 周周报</div><div class="nm">2026-W49 周报.md</div></div>
+      </div>
+    </div></div>
+    <div class="dock-wrap">
+      <div class="panel" style="height:182px">
+        ${panelHd('<span class="spin"></span><span>正在新建 <b>2026-W50 周报.md</b></span>', {grabHot:true})}
+        <div class="stream">
+          <div class="u">把这里 12 月的 3 份纪要整理成第 50 周周报，用表格列出事项、负责人、状态。</div>
+          <div class="tool"><span class="ok">✓</span>读取 3 个文件</div>
+          <div class="tool"><span class="spin"></span>新建 <code>2026-W50 周报.md</code></div>
+        </div>
+      </div>
+      ${composer('', {running:true})}
+    </div>`;
+  }
+
+  if (s === 'editing') {
+    $('sidebar').innerHTML = sidebar('specFolder');
+    $('crumbs').innerHTML = crumbs(['空间','产品规格','14-agents.md']);
+    $('tbExtra').innerHTML = '<button class="tb soft">完成</button>';
+    ai.classList.add('on');
+    C.innerHTML = `
+    <div class="main"><div class="doc"><div class="paper">
+      <h1>14 Agents</h1>
+      <h2>3. 编辑中的文档</h2>
+      <p><span class="ai-new">文档处于编辑状态时，AI 同样可以修改它。发送前先保存草稿，AI 读到的就是你看到的内容。</span></p>
+      <p><span class="ai-new">AI 写入后，编辑器直接显示新内容。</span></p>
+      <p>正在补充的一句话<span class="caret"></span></p>
+    </div></div></div>
+    <div class="dock-wrap">
+      <div class="panel" style="height:206px">
+        ${panelHd('<span>已修改 <b>14-agents.md</b></span><span class="stat"><span class="p">+12</span> <span class="m">−4</span></span>', {diff:true, tip:true})}
+        <div class="stream">
+          <div class="u">把第 3 节改写成 AI 优先的规则。</div>
+          <div class="tool"><span class="ok">✓</span>编辑 <code>14-agents.md</code></div>
+          <div class="note">覆盖了你刚输入的 42 字 · <span class="link">恢复</span></div>
+        </div>
+      </div>
+      ${composer('', {running:true})}
+    </div>`;
+  }
+
+  if (s === 'background') {
+    $('sidebar').innerHTML = sidebar('proj');
+    $('crumbs').innerHTML = crumbs(['xy-file-one','Sources','FileOne','Model','AIAssistant.swift']);
+    ai.classList.add('busy');
+    C.innerHTML = `
+    <div class="main"><div class="doc"><div class="code">
+      <div class="c">/// The local AI assistant (spec/v7/13-ai.md r4)…</div>
+      <div><b>@MainActor @Observable</b></div><div><b>final class</b> AIAssistant {</div>
+      <div>&nbsp;&nbsp;<b>static let</b> shared = AIAssistant()</div>
+      <div>&nbsp;&nbsp;<b>enum</b> Phase: Equatable { <b>case</b> idle, connecting, running, cancelling }</div>
+      <div class="c">&nbsp;&nbsp;// MARK: Panel state</div>
+      <div>&nbsp;&nbsp;<b>private(set) var</b> isOpen = <b>false</b></div><div>&nbsp;&nbsp;…</div><div>}</div>
+    </div></div></div>
+    <div class="toast"><span class="ok">✓</span><span>AIWritePolicy 改造点</span><span class="link">查看</span></div>`;
+  }
+
+  if (s === 'thread') {
+    AGENTS[1].st = '';
+    $('sidebar').innerHTML = sidebar('spec');
+    $('crumbs').innerHTML = crumbs(['Agents','精简 13-ai.md 第 2 节']);
+    ai.classList.add('busy');
+    C.innerHTML = `
+    <div class="thread">
+      <div class="th-body"><div class="col">
+        <div class="th-title"><h2>精简 13-ai.md 第 2 节</h2><span class="from">来自 <b>13-ai.md ↗</b></span></div>
+        <div class="u">按 r3 评审意见精简第 2、3 节。</div>
+        <div class="tool"><span class="ok">✓</span>编辑 <code>13-ai.md</code>、<code>README.md</code></div>
+        <div class="a"><p>第 2 节压缩为输入框的 4 条交互，第 3 节只保留注入与权限两条规则。</p></div>
+        <div class="changed"><span>改了 2 个文件</span><span class="stat"><span class="p">+31</span> <span class="m">−18</span></span><span class="sp"></span><span class="link">查看改动</span></div>
+        <div class="u">再把 4.3 节的「最近 10 条」改成指向 14-agents.md。</div>
+        <div class="tool"><span class="spin"></span>编辑 <code>13-ai.md</code></div>
+      </div></div>
+      <div class="th-dock">${composer('', {running:true})}</div>
+    </div>`;
+  }
+
+  if (s === 'new' || s === 'mention') {
+    $('sidebar').innerHTML = sidebar('', true);
+    $('crumbs').innerHTML = crumbs(['Agents','新对话']);
+    ai.classList.add('busy');
+    const m = s === 'mention';
+    C.innerHTML = `
+    <div class="hero">
+      <h1>想做点什么？</h1>
+      ${composer('问点什么，@ 可以引用文件', m ? {chips:'<span class="chip">📦 xy-file-one</span>', text:'对照 <span class="mention">@14-ag</span><span class="caret"></span>'} : {})}
+    </div>
+    ${m?`<div class="pop" style="left:calc(50% - 300px);top:calc(50% + 40px)">
+      <div class="pop-item act">📄 14-agents.md<span class="p">产品规格</span></div>
+      <div class="pop-item">🖼 14-agents 草图.kcanvas<span class="p">产品规格</span></div>
+      <div class="pop-item">📁 agents<span class="p">xy-file-one</span></div>
+      <div class="pop-item">📄 14-agents.md<span class="p">xy-file-one/spec/v7</span></div>
+    </div>`:''}`;
+  }
+
+  if (s === 'attach') {
+    $('sidebar').innerHTML = sidebar('specFolder');
+    $('crumbs').innerHTML = crumbs(['空间','产品规格','14-agents.md']);
+    ai.classList.add('on');
+    const fc = (c,ext,n,sz,x) => `<span class="fcard"><span class="fi" style="background:${c}">${ext}</span><span class="meta"><div class="fn">${n}</div><div class="fs">${sz}</div></span>${x?'<span class="x">✕</span>':''}</span>`;
+    C.innerHTML = `
+    <div class="main"><div class="doc"><div class="paper">
+      <h1>14 Agents</h1><h2>7.3 引用与附件</h2>
+      <p>可以直接粘贴截图、从 Finder 复制文件，或者把文件拖到输入框里。</p>
+    </div></div></div>
+    <div class="dock-wrap">
+      <div class="panel" style="height:250px">
+        ${panelHd('<span>补充附件交互</span>', {diff:false})}
+        <div class="stream">
+          <div class="u-wrap">
+            <div class="u-atts"><span class="img" style="background:${IMG1}"></span>${fc('#c9372c','PDF','竞品分析.pdf','2.4 MB')}</div>
+            <div class="u">参考截图和这份 PDF，补一节「附件」的交互。</div>
+          </div>
+          <div class="tool"><span class="ok">✓</span>查看图片 · 读取 <code>竞品分析.pdf</code></div>
+          <div class="a"><p>截图里的附件栏在输入框上方，图片显示缩略图，文件显示卡片…</p></div>
+        </div>
+      </div>
+      ${composer('', {text:'把这两张截图的样式统一一下<span class="caret"></span>', atts:
+        `<span class="thumb" style="background-image:${IMG2}"><span class="x">✕</span></span>`+
+        `<span class="thumb load" style="background-image:${IMG3}"><span class="spin" style="position:absolute;left:22px;top:22px;z-index:1"></span></span>`+
+        fc('#2f9e66','XLSX','12 月排期.xlsx','86 KB',true)+
+        fc('#8a8580','TXT','粘贴的文本','128 行',true)})}
+    </div>`;
+  }
+
+  if (s === 'all') {
+    $('sidebar').innerHTML = sidebar('all');
+    $('crumbs').innerHTML = crumbs(['Agents','全部']);
+    ai.classList.add('busy');
+    const row = (st,t,w,tm) => `<div class="li"><span class="st">${ST[st]}</span><span class="t">${t}</span><span class="w">${w}</span><span class="tm">${tm}</span></div>`;
+    C.innerHTML = `<div class="main"><div class="list">
+      <div class="list-hd"><h1>Agents</h1><span class="q">搜索</span></div>
+      <div class="day">今天</div>
+      ${row('run','整理第 50 周周报','周报','进行中')}
+      ${row('new','AIWritePolicy 改造点','xy-file-one','10:41')}
+      ${row('','精简 13-ai.md 第 2 节','13-ai.md','10:02')}
+      <div class="day">更早</div>
+      ${row('','本地 AI 工作台竞品调研','','昨天')}
+      ${row('err','给画板加导出 PNG','xy-file-one','周二')}
+      ${row('err','v7.3 发布说明','xy-file-one','周一')}
+      ${row('','把读书笔记做成思维导图','原则.md','12-01')}
+    </div></div>`;
+  }
+}
+document.querySelectorAll('#scenes button[data-s]').forEach(b => b.onclick = () => scene(b.dataset.s));
+$('darkBtn').onclick = () => document.body.classList.toggle('dark');
+scene(cur);
+</script>
+</body>
+</html>

@@ -43,6 +43,11 @@ struct CardMenu: View {
             Divider()
             Button("复制路径") { FileService.copyPath(url) }
             Button("在 Finder 中显示") { FileService.revealInFinder(url) }
+            if workspace.location == .smart(.recent) {
+                Divider()
+                // Only forgets the record; the file stays where it is.
+                Button("从最近中移除") { workspace.library.removeRecent(url) }
+            }
             if inLibrary {
                 Divider()
                 Button("移到回收站", role: .destructive) { workspace.trashLibraryItem(url) }

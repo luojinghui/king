@@ -135,7 +135,7 @@ final class Library {
 
     func removeRecent(_ url: URL) {
         let path = url.standardizedFileURL.path
-        recents.removeAll { $0.ref.path == path }
+        recents.removeAll { $0.ref.path == path || $0.ref.url.standardizedFileURL.path == path }
         save()
     }
 

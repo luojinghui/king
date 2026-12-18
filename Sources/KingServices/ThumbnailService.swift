@@ -22,6 +22,8 @@ public struct CardSummary: Codable, Hashable, Sendable {
     public var childCount: Int?
     /// Folders: up to 3 child "papers".
     public var children: [ChildPaper]?
+    /// Boards: node layout for the mini-map thumbnail.
+    public var board: BoardSketch?
 
     public struct ChildPaper: Codable, Hashable, Sendable {
         public var name: String
@@ -34,6 +36,80 @@ public struct CardSummary: Codable, Hashable, Sendable {
                 firstImage: String? = nil, childCount: Int? = nil, children: [ChildPaper]? = nil) {
         self.title = title; self.excerpt = excerpt; self.codeSnippet = codeSnippet; self.thumbnailURL = thumbnailURL
         self.firstImage = firstImage; self.childCount = childCount; self.children = children
+    }
+}
+
+/// Simplified board layout (node boxes in board coordinates + connections) for card thumbnails.
+/// Default sizes mirror `boxOf` in web/src/board/engine/geometry.ts; diagram regions are approximated.
+public struct BoardSketch: Codable, Hashable, Sendable {
+    public struct Shape: Codable, Hashable, Sendable {
+        /// Node kind (`frame`, `card`, `html`, `sticky`, `idea`, `text`, `mind`, `flow`, `seq`, `shape`, `todo`, …).
+        public var kind: String
+        public var x: Double, y: Double, w: Double, h: Double
+        /// Accent (frames/regions/ideas) or sticky colour raw value.
+        public var color: String?
+    }
+    public struct Link: Codable, Hashable, Sendable {
+        public var x1: Double, y1: Double, x2: Double, y2: Double
+        public var dash: Bool?
+    }
+    public var shapes: [Shape]
+    public var links: [Link]
+
+    public init(shapes: [Shape] = [], links: [Link] = []) { self.shapes = shapes; self.links = links }
+
+    public init(_ raw: JSONValue) {
+        var shapes: [Shape] = []
+        var centers: [String: (Double, Double)] = [:]
+        for node in raw["nodes"]?.arrayValue ?? [] {
+            guard let k = node["k"]?.stringValue, let x = node["x"]?.doubleValue, let y = node["y"]?.doubleValue,
+                  let size = Self.size(of: node, kind: k), size.0 > 0, size.1 > 0 else { continue }
+            let (w, h) = size
+            shapes.append(Shape(kind: k, x: x, y: y, w: w, h: h, color: node["color"]?.stringValue))
+            if let id = node["id"]?.stringValue { centers[id] = (x + w / 2, y + h / 2) }
+        }
+        // Frames first so contents draw on top.
+        shapes.sort { ($0.kind == "frame" ? 0 : 1) < ($1.kind == "frame" ? 0 : 1) }
+        var links: [Link] = []
+        for e in raw["edges"]?.arrayValue ?? [] {
+            guard let a = e["a"]?.stringValue, let b = e["b"]?.stringValue,
+                  let p = centers[a], let q = centers[b] else { continue }
+            links.append(Link(x1: p.0, y1: p.1, x2: q.0, y2: q.1, dash: e["dash"]?.boolValue))
+        }
+        self.init(shapes: shapes, links: links)
+    }
+
+    static func size(of n: JSONValue, kind: String) -> (Double, Double)? {
+        let w = n["w"]?.doubleValue, h = n["h"]?.doubleValue
+        switch kind {
+        case "frame", "shape": return w.flatMap { w in h.map { (w, $0) } }
+        case "card": return (w ?? 220, h ?? 256)
+        case "html": return (w ?? 380, h ?? 280)
+        case "sticky": return (w ?? 190, h ?? 150)
+        case "idea": return (240, 96)
+        case "text":
+            let t = n["t"]?.stringValue ?? ""
+            return (w ?? min(480, max(80, Double(t.count) * 16)), 40)
+        case "todo": return (w ?? 260, 46 + Double(n["items"]?.arrayValue?.count ?? 0) * 32 + 44)
+        case "mind", "flow", "seq":
+            if let w, let h { return (w, h) }
+            if kind == "flow", let nodes = n["flow"]?["nodes"]?.arrayValue, !nodes.isEmpty {
+                let r = nodes.compactMap { f -> (Double, Double)? in
+                    guard let x = f["x"]?.doubleValue, let y = f["y"]?.doubleValue else { return nil }
+                    return (x + (f["w"]?.doubleValue ?? 0), y + (f["h"]?.doubleValue ?? 0))
+                }
+                return (max(160, (r.map(\.0).max() ?? 0) + 24), max(100, (r.map(\.1).max() ?? 0) + 24))
+            }
+            if kind == "seq" {
+                let parts = n["seq"]?["parts"]?.arrayValue?.count ?? 2
+                let msgs = n["seq"]?["msgs"]?.arrayValue?.count ?? 2
+                return (Double(max(parts, 2)) * 160, Double(msgs) * 44 + 120)
+            }
+            func count(_ t: JSONValue?) -> Int { 1 + (t?["c"]?.arrayValue ?? []).reduce(0) { $0 + count($1) } }
+            let topics = count(n["tree"])
+            return (n["dir"]?.stringValue == "down" ? Double(max(topics, 3)) * 120 : 420, Double(max(topics, 3)) * 36)
+        default: return w.flatMap { w in h.map { (w, $0) } }
+        }
     }
 }
 
@@ -63,7 +139,8 @@ public actor ThumbnailService {
         if type != .folder {
             if let hit = memory[key] { return hit }
             if let disk = FileIO.readJSON(CardSummary.self, from: jsonURL(key)),
-               disk.thumbnailURL.map({ FileIO.exists($0) }) ?? true {
+               disk.thumbnailURL.map({ FileIO.exists($0) }) ?? true,
+               !((type == .canvas || type == .flow) && disk.board == nil) {
                 remember(key, disk)
                 return disk
             }
@@ -202,12 +279,13 @@ public actor ThumbnailService {
         return CardSummary(title: title ?? url.lastPathComponent, thumbnailURL: png)
     }
 
-    /// Boards: use the optional embedded `preview` (base64 PNG) when present.
+    /// Boards: the optional embedded `preview` (base64 PNG) when present, plus a layout sketch of the nodes.
     private func boardSummary(_ url: URL, key: String) -> CardSummary? {
         var summary = CardSummary(title: (url.lastPathComponent as NSString).deletingPathExtension)
-        if let data = try? Data(contentsOf: url),
-           let raw = try? JSONDecoder().decode(JSONValue.self, from: data),
-           let b64 = (raw["preview"] ?? raw["preview.png"])?.stringValue,
+        guard let data = try? Data(contentsOf: url),
+              let raw = try? JSONDecoder().decode(JSONValue.self, from: data) else { return summary }
+        summary.board = BoardSketch(raw)
+        if let b64 = (raw["preview"] ?? raw["preview.png"])?.stringValue,
            let png = Data(base64Encoded: b64.replacingOccurrences(of: "data:image/png;base64,", with: "")) {
             let out = cacheDirectory.appendingPathComponent("\(key).png")
             if (try? FileIO.atomicWrite(png, to: out)) != nil { summary.thumbnailURL = out }

@@ -43,6 +43,8 @@ struct EditorCommandMessage: Encodable { let v = Bridge.version; let type = "edi
 struct EditorOptionsMessage: Encodable {
     let v = Bridge.version; let type = "editor.options"
     var softWrap: Bool?; var readingWidth: Double?; var centered: Bool?; var formatOnView: Bool?
+    /// md: extra scroll room below the text for the floating AI input.
+    var bottomInset: Double?
 }
 /// Messages without payload: `find.clear`, `doc.requestText`.
 struct BareMessage: Encodable { let v = Bridge.version; var type: String }
