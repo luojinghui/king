@@ -88,5 +88,13 @@
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/luojinghui/king/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>JEDDYa1HAxFwkgr5rVX60Q03pXWVy9LRgjJI8GYp+SE=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 </dict>
 </plist>

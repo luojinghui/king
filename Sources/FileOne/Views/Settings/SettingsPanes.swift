@@ -299,13 +299,30 @@ struct KeysPane: View {
 
 struct AboutPane: View {
     @Bindable var settings: AppSettings
+    @Bindable private var updater = AppUpdater.shared
+    private var updateDetail: String {
+        guard updater.isAvailable else { return "仅在 King.app 中可用" }
+        guard let date = updater.lastCheckDate else { return "尚未检查" }
+        return "上次检查：" + date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute())
+    }
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
     var body: some View {
         PaneHeader(title: "King", subtitle: "版本 \(version)")
         SettingsGroup {
-            SettingRow(title: "检查更新") { Button("检查") { AboutPanel.show() } }
+            SettingRow(title: "检查更新", detail: updateDetail) {
+                Button("检查") { updater.checkForUpdates() }
+                    .disabled(updater.isAvailable && !updater.canCheckForUpdates)
+            }
+            if updater.isAvailable {
+                SettingRow(title: "自动检查更新", detail: "启动时及每 24 小时检查一次") {
+                    SettingSwitch(isOn: $updater.automaticallyChecks)
+                }
+                SettingRow(title: "自动下载并在退出时安装", detail: "关闭时只提示有新版本，由你决定是否安装") {
+                    SettingSwitch(isOn: $updater.automaticallyDownloads)
+                }
+            }
             SettingRow(title: "数据位置", detail: "设置：UserDefaults · 项目与会话：Application Support/King") {
                 Button("在 Finder 中显示") {
                     let dir = KingDirectories.standard.appSupport

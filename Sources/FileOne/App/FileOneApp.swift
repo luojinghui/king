@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppSettings.shared.applyAppearance()
             NSApp.applicationIconImage = AppSettings.shared.appIcon.image()
+            AppUpdater.shared.start()
         }
         NSApp.activate()
     }
@@ -73,6 +74,8 @@ struct FileOneCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About King") { AboutPanel.show() }
+            Button("检查更新…") { AppUpdater.shared.checkForUpdates() }
+                .disabled(AppUpdater.shared.isAvailable && !AppUpdater.shared.canCheckForUpdates)
         }
         CommandGroup(replacing: .newItem) {
             Button("新建文档…") { workspace.newItem(.document, in: workspace.newItemFolder) }

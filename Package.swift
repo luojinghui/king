@@ -8,7 +8,8 @@ let package = Package(
         .executable(name: "FileOne", targets: ["FileOne"])
     ],
     dependencies: [
-        .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.5.0")
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.5.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0")
     ],
     targets: [
         .target(
@@ -25,9 +26,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "FileOne",
-            dependencies: ["FileOneCore", "KingServices"],
+            dependencies: ["FileOneCore", "KingServices", .product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/FileOne",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            // Sparkle.framework is embedded in King.app/Contents/Frameworks by scripts/bundle.sh.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(
             name: "KingServicesTests",
