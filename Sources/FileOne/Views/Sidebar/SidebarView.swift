@@ -303,6 +303,7 @@ private struct SidebarFooter: View {
     let workspace: Workspace
     @Bindable var settings: AppSettings
     let trashCount: Int
+    private let updater = AppUpdater.shared
 
     var body: some View {
         let inTrash: Bool = { if case .smart(.trash) = workspace.location { return true }; return false }()
@@ -322,6 +323,10 @@ private struct SidebarFooter: View {
                     }
                 }
             Spacer(minLength: 8)
+            if updater.phase != .idle {
+                UpdateBadge()
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            }
             ToolbarButton(symbol: dark ? "sun.max" : "moon", help: dark ? "切换到浅色" : "切换到深色") {
                 settings.toggleLightDark()
             }
@@ -335,5 +340,8 @@ private struct SidebarFooter: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .overlay(alignment: .top) { Rectangle().fill(Color.chromeLine).frame(height: 1) }
+        .animation(.easeOut(duration: 0.2), value: updater.phase == .idle)
+        .onAppear { updater.badgeHosts += 1 }
+        .onDisappear { updater.badgeHosts -= 1 }
     }
 }

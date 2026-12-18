@@ -24,10 +24,15 @@ GitHub Actions  .github/workflows/release.yml（由 tag v* 触发，runner 为 m
    6. 创建 GitHub Release，上传 zip、dmg、appcast.xml
             │
             ▼
-已安装的 King（Sparkle）
+已安装的 King（Sparkle + 自定义界面 AppUpdater / UpdateBadge）
    SUFeedURL = https://github.com/luojinghui/king/releases/latest/download/appcast.xml
    启动时检查一次，之后每 24 小时检查一次（也可以手动检查）→ 比较 CFBundleVersion
-   → 弹窗显示新版本和更新说明 → 下载 → 校验 EdDSA → 替换 → 重启
+   → 发现新版本后立即在后台下载；侧栏底部、明暗切换按钮左侧出现进度环
+   → 校验 EdDSA 并解压后，图标变为高亮箭头，并自动弹出提示（版本号和更新说明）
+     「重启并安装」：立即重启升级
+     「退出时安装」：图标保留，退出 King 时自动安装
+   侧栏隐藏时改用弹窗提示。下载失败时图标变为橙色，点击可重试。
+   调试：设置环境变量 KING_CHECK_UPDATES_ON_LAUNCH=1 启动，会立即检查更新，并在 stderr 打印 [KingUpdater] 日志
 ```
 
 GitHub 会把 `releases/latest/download/<文件名>` 自动跳转到最新正式 Release 里的同名附件，所以不需要 GitHub Pages。tag 里带 `-` 的版本（如 `v1.2.0-beta.1`）会发成 prerelease，不算 latest，普通用户收不到。
@@ -37,9 +42,10 @@ GitHub 会把 `releases/latest/download/<文件名>` 自动跳转到最新正式
 | 文件 | 作用 |
 | --- | --- |
 | `Package.swift` | 依赖 Sparkle（≥ 2.6.0）；给可执行文件加 rpath `@executable_path/../Frameworks` |
-| `Sources/FileOne/App/AppUpdater.swift` | 封装 `SPUStandardUpdaterController`；不是从 `.app` 运行（如 `swift run`）时自动停用 |
+| `Sources/FileOne/App/AppUpdater.swift` | 用 `SPUUpdater` 加自定义 `SPUUserDriver` 实现 King 自己的更新界面；不是从 `.app` 运行（如 `swift run`）时自动停用 |
 | `FileOneApp.swift` | 启动时创建更新器；在 App 菜单里加「检查更新…」 |
-| `SettingsPanes.swift`（`AboutPane`） | 「检查更新」按钮，显示上次检查时间；「自动检查更新」开关（默认开）；「自动下载并在退出时安装」开关（默认关） |
+| `Sources/FileOne/Views/Sidebar/UpdateBadge.swift` | 侧栏底部的更新图标：显示进度环、就绪或失败状态，点击弹出提示 |
+| `SettingsPanes.swift`（`AboutPane`） | 「检查更新」按钮，显示当前更新状态和上次检查时间；「自动检查更新」开关（默认开） |
 | `Resources/Info.plist` | `SUFeedURL`、`SUPublicEDKey`、`SUEnableAutomaticChecks`、`SUScheduledCheckInterval` |
 | `scripts/bundle.sh` | 支持 `UNIVERSAL=1` 打双架构包；嵌入 Sparkle；从内到外签名；签名身份自动选择 |
 | `scripts/release.sh` | 发版：版本校验、CHANGELOG 归档、提交、打 tag、push |

@@ -302,6 +302,18 @@ struct AboutPane: View {
     @Bindable private var updater = AppUpdater.shared
     private var updateDetail: String {
         guard updater.isAvailable else { return "仅在 King.app 中可用" }
+        let v = updater.version.map { "King \($0)" } ?? "新版本"
+        switch updater.phase {
+        case .checking: return "正在检查…"
+        case .downloading:
+            return updater.downloadProgress.map { "正在下载 \(v)（\(Int($0 * 100))%）" } ?? "正在下载 \(v)…"
+        case .extracting: return "正在准备 \(v)…"
+        case .ready: return "\(v) 已下载，可在左下角重启安装"
+        case .pendingOnQuit: return "\(v) 将在退出时安装"
+        case .installing: return "正在安装 \(v)…"
+        case .failed(let message): return "更新失败：\(message)"
+        case .idle: break
+        }
         guard let date = updater.lastCheckDate else { return "尚未检查" }
         return "上次检查：" + date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute())
     }
@@ -316,11 +328,8 @@ struct AboutPane: View {
                     .disabled(updater.isAvailable && !updater.canCheckForUpdates)
             }
             if updater.isAvailable {
-                SettingRow(title: "自动检查更新", detail: "启动时及每 24 小时检查一次") {
+                SettingRow(title: "自动检查更新", detail: "启动时及每 24 小时检查一次；发现新版本后在后台下载，完成后提示重启安装") {
                     SettingSwitch(isOn: $updater.automaticallyChecks)
-                }
-                SettingRow(title: "自动下载并在退出时安装", detail: "关闭时只提示有新版本，由你决定是否安装") {
-                    SettingSwitch(isOn: $updater.automaticallyDownloads)
                 }
             }
             SettingRow(title: "数据位置", detail: "设置：UserDefaults · 项目与会话：Application Support/King") {
