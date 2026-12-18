@@ -39,6 +39,12 @@ struct ZoomSetMessage: Encodable { let v = Bridge.version; let type = "zoom.set"
 struct ModeSetMessage: Encodable { let v = Bridge.version; let type = "mode.set"; var editing: Bool }
 struct FindRunMessage: Encodable { let v = Bridge.version; let type = "find.run"; var query: String; var index: Int }
 struct OutlineGotoMessage: Encodable { let v = Bridge.version; let type = "outline.goto"; var index: Int }
+/// Code surface: select and center a project-search match, highlighting every match of the query.
+struct EditorRevealMessage: Encodable {
+    let v = Bridge.version; let type = "editor.reveal"
+    var line: Int; var column: Int; var length: Int; var text: String; var occurrence: Int
+    var query: String; var caseSensitive: Bool; var wholeWord: Bool; var regex: Bool
+}
 struct EditorCommandMessage: Encodable { let v = Bridge.version; let type = "editor.command"; var command: String }
 struct EditorOptionsMessage: Encodable {
     let v = Bridge.version; let type = "editor.options"

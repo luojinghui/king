@@ -90,6 +90,13 @@ export interface BoardDocument {
 
 // ---------- native -> web ----------
 
+/** Project search reveal (code surface). `line` 1-based; `column`/`length` in UTF-16 units. When the
+ *  text at line/column differs (formatted JSON, edited draft) the `occurrence`-th match of `text` is used. */
+export interface RevealRequest {
+  line: number; column: number; length: number; text: string; occurrence: number;
+  query: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean;
+}
+
 export type NativeToWeb =
   | { v: 1; type: 'doc.load'; id: string; kind: DocKind; text: string; readOnly: boolean; language?: string;
       fileName: string; theme: ThemeKey; dark: boolean; zoom: number; rev: string; cards?: Record<string, CardData>
@@ -109,6 +116,7 @@ export type NativeToWeb =
   | { v: 1; type: 'find.run'; query: string; index: number }          // reply: FindResult
   | { v: 1; type: 'find.clear' }
   | { v: 1; type: 'outline.goto'; index: number }
+  | ({ v: 1; type: 'editor.reveal' } & RevealRequest)                // code: project search result; reply: FindResult
   | { v: 1; type: 'board.refUpdated'; key: string; card: CardData }   // key = refKey(ref)
   | { v: 1; type: 'board.refMoved'; from: FileRef; to: FileRef; card: CardData } // file renamed/moved: rewrite refs
   | { v: 1; type: 'board.insertRefs'; cards: CardData[]; at?: { x: number; y: number } | 'center' | 'right' }

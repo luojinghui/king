@@ -180,9 +180,23 @@ final class Workspace {
         let target = Location.project(id: id, selection: url?.standardizedFileURL)
         guard prepare(target) else { return }
         flushActiveDraft()
+        // In-page find belongs to the previous file; the outline search stays as it is.
+        if target != location.standardized { find.close() }
         navigator.replaceCurrent(target)
         if let s = active { touch(s) }
         saveSession()
+    }
+
+    /// Project search: opens `url` in the project and reveals a match in it.
+    func revealSearchMatch(_ url: URL, _ reveal: SearchReveal) {
+        selectInProject(url)
+        guard let s = active, s.url.standardizedFileURL.path == url.standardizedFileURL.path,
+              s.decoded != nil else { return }
+        // Only the web editors reveal (Markdown, code, JSON, text); HTML previews just open.
+        switch s.kind {
+        case .markdown, .json, .code, .text: s.revealRequest = reveal
+        default: break
+        }
     }
 
     /// Writes into the current history entry (galleries report scroll offsets this way).
@@ -266,6 +280,7 @@ final class Workspace {
     }
 
     private func enter(_ entry: NavigationEntry, from: Location, fresh: Bool) {
+        KingLog.info("nav", "\(fresh ? "go" : "history") → \(entry.location)")
         let snap = entry.snapshot
         if !entry.location.isDocument { exitFocusMode() }
         switch entry.location {
@@ -332,7 +347,7 @@ final class Workspace {
     static func findScope(for location: Location) -> String {
         switch location {
         case .document: return "当前文档"
-        case .project: return "项目文件"
+        case .project: return "当前文档"
         case .folder, .smart: return "当前目录"
         case .browse: return "当前网页"
         case .agent, .agents: return "对话"
@@ -478,9 +493,28 @@ final class Workspace {
         return false
     }
 
+    /// ⌘F: in-page find for what's on screen. In a project with no searchable file selected
+    /// (folder, image, nothing) it focuses the outline search instead.
     func openFind() {
+        if case .project(let id, _) = location, documentFindTarget() == nil {
+            searchProject(id)
+            return
+        }
         find.scope = Self.findScope(for: location)
         find.open()
+    }
+
+    /// ⇧⌘F: focus the project outline search (all files in the project).
+    func openProjectSearch() {
+        guard case .project(let id, _) = location else { return }
+        searchProject(id)
+    }
+
+    var canSearchProject: Bool { if case .project = location { return true }; return false }
+
+    private func searchProject(_ id: UUID) {
+        find.close()
+        ProjectModels.shared.model(id, workspace: self).focusSearch()
     }
 
     private func documentFindTarget() -> (any FindTarget)? {

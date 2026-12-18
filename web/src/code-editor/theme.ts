@@ -45,6 +45,9 @@ export const kingTheme = EditorView.theme({
   // Find (native find bar) — prototype mark.fh / mark.fh.cur.
   '.cm-fh': { backgroundColor: 'var(--fh)', borderRadius: '2px', color: '#1f1d1a' },
   '.cm-fh.cur': { backgroundColor: 'var(--fh-cur)', color: 'var(--fh-cur-text)' },
+  // Project search reveal: the target line flashes, then fades (find.ts revealMatch).
+  '.cm-reveal-line': { animation: 'king-reveal 1.6s ease-out' },
+  '@keyframes king-reveal': { from: { backgroundColor: 'color-mix(in srgb, var(--accent) 22%, transparent)' }, to: { backgroundColor: 'transparent' } },
   // Search/replace panel (⌘F / ⌥⌘F inside the editor).
   '.cm-searchMatch': { backgroundColor: 'var(--fh)', outline: 'none', color: '#1f1d1a' },
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--fh-cur)', color: 'var(--fh-cur-text)' },

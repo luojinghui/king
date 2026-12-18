@@ -11,6 +11,21 @@ enum PendingLocation: Equatable {
     case top
 }
 
+/// Project search: reveal a match in the opened document (select it, highlight every match of the
+/// search, scroll it into view). Positions are UTF-16 based, as in the search results.
+struct SearchReveal: Equatable {
+    let id = UUID()
+    var line: Int
+    var column: Int
+    var length: Int
+    /// The matched text (fallback when lines don't line up, e.g. formatted JSON or rendered Markdown).
+    var text: String
+    var query: String
+    var caseSensitive = false
+    var wholeWord = false
+    var regex = false
+}
+
 enum DiskConflict: Equatable {
     case changedOnDisk
     case missing
@@ -41,6 +56,8 @@ final class DocumentSession: Identifiable {
     var activeAnchor: String?
     var pendingLocation: PendingLocation?
     var editorJumpLine: Int?
+    /// Pending project-search reveal, consumed by the document view.
+    var revealRequest: SearchReveal?
     /// The Markdown editor has rendered; until then the preview stays on screen (no blank flash).
     var editorReady = false
     var jsonIssue: JSONIssue?

@@ -131,6 +131,9 @@ struct FileOneCommands: Commands {
         CommandGroup(replacing: .textEditing) {
             Button("查找…") { workspace.openFind() }
                 .keyboardShortcut("f")
+            Button("在项目中搜索…") { workspace.openProjectSearch() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(!workspace.canSearchProject)
             Button("查找下一个") { workspace.find.next() }
                 .keyboardShortcut("g")
             Button("查找上一个") { workspace.find.previous() }

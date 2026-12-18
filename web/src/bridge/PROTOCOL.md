@@ -36,6 +36,7 @@ Spec: `spec/v7/10-architecture.md` §4, §6.
 | `find.run {query, index}` | ✓ | ✓ | `FindResult {count, index}` — `index` wrapped into `[0,count)` |
 | `find.clear` | ✓ | ✓ | `true` |
 | `outline.goto {index}` | ✓ smooth-scrolls to `outline[index]` | — | `true` |
+| `editor.reveal {line, column, length, text, occurrence, query, caseSensitive, wholeWord, regex}` | — (native sends `find.run {text, occurrence}`) | ✓ project search: selects the match (UTF-16 line/column; falls back to the `occurrence`-th `text` when they disagree, e.g. formatted JSON), centers it, flashes the line, highlights all matches of `query` with the options | `FindResult` |
 | `doc.requestText` | ✓ | ✓ | `{ text }` (flushes the pending `doc.changed`) |
 | `editor.options {softWrap?, readingWidth?, centered?, formatOnView?, bottomInset?}` *(ext)* | `readingWidth`, `centered`, `bottomInset` | `softWrap`, `formatOnView` | `true` |
 | `editor.command {command}` *(ext)* — `format · undo · redo · find · replace · selectAll · save · focus` | undo/redo/selectAll/save/focus | all (`format`: JSON only, editing only; replies `true` or the `JsonError`) | see left |

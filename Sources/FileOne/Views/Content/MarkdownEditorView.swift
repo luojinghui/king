@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import FileOneCore
+import KingServices
 
 /// Per-session web editors (md-editor.js / code-editor.js), kept in `WebSurfacePool` so navigating
 /// away and back keeps the cursor and undo history. Name kept for the workspace's existing calls.
@@ -160,6 +161,16 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
 
     /// Outline clicks (inspector) and in-document anchors become `outline.goto`.
     private func applyPendingLocation(_ s: DocumentSession) {
+        if let r = s.revealRequest {
+            // The reveal wins over a restored scroll position or outline jump queued by the open.
+            DispatchQueue.main.async {
+                if s.revealRequest?.id == r.id { s.revealRequest = nil }
+                s.pendingLocation = nil
+                s.editorJumpLine = nil
+            }
+            reveal(r, in: s)
+            return
+        }
         guard surface == .markdown else {
             if s.editorJumpLine != nil { DispatchQueue.main.async { s.editorJumpLine = nil } }
             return
@@ -176,6 +187,20 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
         }
         guard let item, let index = webIndex(for: item, in: s) else { return }
         Task { await webView.send(OutlineGotoMessage(index: index)) }
+    }
+
+    /// Project search: code selects the exact position; rendered Markdown has no source lines, so it
+    /// finds the n-th occurrence of the matched text instead.
+    private func reveal(_ r: SearchReveal, in s: DocumentSession) {
+        let occurrence = ContentSearch.occurrence(of: r.text, line: r.line, column: r.column, in: s.draft ?? s.text)
+        if surface == .code {
+            let msg = EditorRevealMessage(line: r.line, column: r.column, length: r.length, text: r.text,
+                                          occurrence: occurrence, query: r.query, caseSensitive: r.caseSensitive,
+                                          wholeWord: r.wholeWord, regex: r.regex)
+            Task { await webView.send(msg) }
+        } else {
+            Task { await webView.send(FindRunMessage(query: r.text, index: occurrence)) }
+        }
     }
 
     /// Matches a native outline item to the web outline by title occurrence.
@@ -246,7 +271,7 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
         case "link.open":
             if let m = BridgeJSON.decode(LinkOpen.self, from: body) { openHref(m.href) }
         case "log":
-            if let m = BridgeJSON.decode(LogMessage.self, from: body) { NSLog("King \(surface.rawValue) [\(m.level)]: \(m.message)") }
+            if let m = BridgeJSON.decode(LogMessage.self, from: body) { KingLog.info("web.\(surface.rawValue)", "[\(m.level)] \(m.message)") }
         default:
             break
         }
@@ -293,6 +318,7 @@ struct KingDocumentWebView: NSViewRepresentable {
     var version: Int
     var pendingLocation: PendingLocation?
     var jumpLine: Int?
+    var reveal: SearchReveal?
     /// Read so a settings change re-syncs the open page.
     var readingWidth = AppSettings.defaultReadingWidth
     /// Markdown: scroll room below the text for the floating AI input (the page runs under it).

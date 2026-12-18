@@ -44,6 +44,7 @@ struct DocumentContentView: View {
         KingDocumentWebView(session: session, surface: surface, zoom: session.zoom, centered: focus,
                             editing: session.isEditing, version: session.contentVersion,
                             pendingLocation: session.pendingLocation, jumpLine: session.editorJumpLine,
+                            reveal: session.revealRequest,
                             readingWidth: AppSettings.shared.readingWidth,
                             bottomInset: surface == .markdown ? bottomReserve : 0)
             .id("\(surface.rawValue)-\(session.id)")

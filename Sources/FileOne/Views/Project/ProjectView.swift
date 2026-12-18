@@ -32,10 +32,8 @@ struct ProjectView: View {
         }
         .task(id: project.id) {
             m.load()
-            workspace.find.registeredTarget = m
         }
         .onDisappear {
-            if (workspace.find.registeredTarget as AnyObject?) === m { workspace.find.registeredTarget = nil }
             m.git.deactivate()
         }
         .sheet(item: Bindable(m.git).pendingSwitch) { p in

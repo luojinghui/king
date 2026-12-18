@@ -22,7 +22,7 @@ import { wantsSplit } from '../shared/html-preview';
 import { resolveLanguage, defaultSoftWrap, type LangId } from './lang';
 import { languageExtension } from './languages';
 import { kingHighlight, kingTheme } from './theme';
-import { findField, runFind, clearFind } from './find';
+import { findField, runFind, clearFind, revealMatch, revealExtensions } from './find';
 import { jsonErrorField, jsonErrorDecorations, setJsonError, formatDraft } from './json';
 import { HtmlSplit } from './split';
 
@@ -182,7 +182,7 @@ function extensions(lang: LangId, lineSep: string | undefined): Extension[] {
     wrapC.of(wrapExt(lang)),
     darkC.of(EditorView.darkTheme.of(document.documentElement.classList.contains('dark'))),
     lineSepC.of(lineSep ? EditorState.lineSeparator.of(lineSep) : []),
-    findField, jsonErrorField, jsonErrorDecorations,
+    findField, revealExtensions, jsonErrorField, jsonErrorDecorations,
     kingTheme,
     EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorView.updateListener.of((u) => {
@@ -277,6 +277,7 @@ bridge.onMessage((msg: IncomingMessage) => {
     case 'mode.set': setEditing(msg.editing); return true;
     case 'find.run': return runFind(view, msg.query, msg.index);
     case 'find.clear': clearFind(view); return true;
+    case 'editor.reveal': return revealMatch(view, msg, displayFormatted);
     case 'doc.requestText': emitChanged.flush(); return { text: draftText() };
     case 'editor.options':
       if (msg.softWrap !== undefined) { softWrap = msg.softWrap; view.dispatch({ effects: wrapC.reconfigure(wrapExt(language)) }); }

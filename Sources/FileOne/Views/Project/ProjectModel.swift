@@ -119,7 +119,9 @@ struct ProjectItem: Identifiable, Hashable {
 struct ProjectOutlineRow: Identifiable {
     let item: ProjectItem
     let depth: Int
-    var id: String { item.rel }
+    /// A search result line under `item` (filter mode); nil for file and folder rows.
+    var match: ContentMatch? = nil
+    var id: String { match.map { "\(item.rel)#\($0.id)" } ?? item.rel }
 }
 
 /// Items waiting for the 复制到文库 / 引用到画板 dialogs.
@@ -155,7 +157,7 @@ final class ProjectModels {
 }
 
 @MainActor @Observable
-final class ProjectModel: FindTarget {
+final class ProjectModel {
     static let indexLimit = 20_000
 
     let id: UUID
@@ -166,11 +168,27 @@ final class ProjectModel: FindTarget {
     /// Listed folders by relative path.
     private(set) var children: [String: [ProjectItem]] = [:]
     var expanded: Set<String> { didSet { persistExpanded() } }
-    var filter = "" { didSet { if filter != oldValue { scheduleContentSearch() } } }
-    /// Files whose contents match the filter (rel → first matching line), for the current `contentQuery`.
-    private(set) var contentHits: [String: ContentSearchHit] = [:]
-    private(set) var contentQuery = ""
+    var filter = "" { didSet { if filter != oldValue { filterDidChange() } } }
+    /// Aa · ab · .* and include / exclude globs of the project search.
+    var searchOptions = ContentSearchOptions() { didSet { if searchOptions != oldValue { scheduleContentSearch(delay: 0.15) } } }
+    /// 包含 / 排除 fields shown under the filter.
+    var showsSearchDetails = false
+    /// Search results for `searchedQuery` + `searchedOptions` (rel → matches in the file).
+    private(set) var contentHits: [String: [ContentMatch]] = [:]
+    /// Files whose names match (same matcher and globs as the content search).
+    private(set) var nameHits: [ProjectItem] = []
+    private(set) var matchTotal = 0
+    /// Matches per folder (rel, including the root "") for the badges.
+    private(set) var folderMatchCounts: [String: Int] = [:]
+    private(set) var limitHit = false
+    private(set) var searchError: String?
+    private(set) var searchedQuery = ""
+    private(set) var searchedOptions = ContentSearchOptions()
     private(set) var contentSearching = false
+    /// Result files collapsed in the filter tree.
+    var collapsedHitFiles: Set<String> = []
+    /// The result line last opened ("rel#line:column").
+    private(set) var activeMatch: String?
     /// Full tree (for filter / expand all), built in the background.
     private(set) var index: [String: [ProjectItem]]?
     private(set) var indexing = false
@@ -281,7 +299,8 @@ final class ProjectModel: FindTarget {
     func load(force: Bool = false) {
         let a = workspace.projects.access(id)
         access = a
-        guard case .available(let url) = a else { root = nil; return }
+        guard case .available(let url) = a else { root = nil; KingLog.warn("project", "load \(id): unavailable \(a)"); return }
+        KingLog.info("project", "load \(url.path) force=\(force) expanded=\(expanded.count) filter=\(filter.isEmpty ? "-" : "set")")
         if force || root?.path != url.path {
             root = url
             let s = workspace.settings
@@ -291,8 +310,7 @@ final class ProjectModel: FindTarget {
             index = nil
             indexTask?.cancel()
             indexing = false
-            contentQuery = ""
-            contentHits = [:]
+            clearSearchResults()
         }
         git.activate(root: url)
         ensureChildren("")
@@ -394,32 +412,54 @@ final class ProjectModel: FindTarget {
 
     var trimmedFilter: String { filter.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Names in the index matching the filter.
-    var matches: [ProjectItem] {
-        let q = trimmedFilter
-        guard !q.isEmpty, let index else { return [] }
-        return index.values.joined().filter { !$0.ignored && $0.name.localizedCaseInsensitiveContains(q) }
-    }
+    /// The text searched for: the filter as typed (spaces count) unless it is blank.
+    var searchQuery: String { trimmedFilter.isEmpty ? "" : filter }
 
-    /// Content hit for a file, when the current filter's content search found one.
-    func contentHit(_ rel: String) -> ContentSearchHit? {
-        contentQuery == trimmedFilter ? contentHits[rel] : nil
+    /// The results belong to the current query and options.
+    var searchIsCurrent: Bool { searchedQuery == searchQuery && searchedOptions == searchOptions }
+
+    /// Names in the index matching the filter (only once the search for this filter is done).
+    var matches: [ProjectItem] { searchIsCurrent ? nameHits : [] }
+
+    /// Matches in a file for the current search.
+    func contentMatches(_ rel: String) -> [ContentMatch] {
+        searchIsCurrent ? contentHits[rel] ?? [] : []
     }
 
     /// Files matching by content but not by name (only once the search for this filter is done).
     var contentOnlyMatchCount: Int {
-        guard contentQuery == trimmedFilter else { return 0 }
-        let names = Set(matches.map(\.rel))
+        guard searchIsCurrent else { return 0 }
+        let names = Set(nameHits.map(\.rel))
         return contentHits.keys.filter { !names.contains($0) }.count
     }
 
     // MARK: Content search
 
-    /// Debounced search of file contents for the filter (files in the index, text only, ≤ 1 MB).
+    private func filterDidChange() {
+        if trimmedFilter.isEmpty {
+            clearSearchResults()
+            clearRevealHighlight()
+        }
+        scheduleContentSearch()
+    }
+
+    private func clearSearchResults() {
+        contentHits = [:]
+        nameHits = []
+        matchTotal = 0
+        folderMatchCounts = [:]
+        limitHit = false
+        searchError = nil
+        searchedQuery = ""
+        collapsedHitFiles = []
+    }
+
+    /// Debounced search of names and file contents (files in the index, text only, ≤ 2 MB).
     @discardableResult
     func scheduleContentSearch(delay: Double = 0.25) -> Task<Void, Never>? {
         contentTask?.cancel()
-        let q = trimmedFilter
+        let q = searchQuery
+        let options = searchOptions
         guard !q.isEmpty, !showsChanges else {
             contentTask = nil
             contentSearching = false
@@ -431,22 +471,75 @@ final class ProjectModel: FindTarget {
             guard !Task.isCancelled, let self else { return }
             await self.buildIndex(maxAge: Self.indexMaxAge)?.value
             guard !Task.isCancelled, let index = self.index else { return }
-            // Sizes in the index can be stale; ContentSearch checks the bytes it reads.
-            let files = index.values.joined()
-                .filter { !$0.isFolder && !$0.ignored }
-                .sorted { $0.rel < $1.rel }
-                .map { ContentSearch.File(key: $0.rel, url: $0.url, size: $0.size) }
-            let work = Task.detached(priority: .userInitiated) {
-                ContentSearch.search(files, query: q, isCancelled: { Task.isCancelled })
+            let matcher: ContentMatcher
+            do { matcher = try ContentMatcher(query: q, options: options) } catch {
+                self.clearSearchResults()
+                if case .invalidRegex(let message)? = error as? ContentMatcher.Failure { self.searchError = message }
+                self.searchedQuery = q
+                self.searchedOptions = options
+                self.contentSearching = false
+                return
             }
-            let hits = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            let globs = PathGlobFilter(include: options.include, exclude: options.exclude)
+            let items = index.values.joined().filter { !$0.ignored && (globs.isEmpty || globs.allows($0.rel)) }
+            let names = items.filter { !$0.isFolder && matcher.matches($0.name) }
+            // Sizes in the index can be stale; ContentSearch checks the bytes it reads.
+            let files = items.filter { !$0.isFolder }
+                .map { ContentSearch.File(key: $0.rel, url: $0.url, size: $0.size) }
+            let cancel = SearchCancellation()
+            let work = Task.detached(priority: .userInitiated) {
+                ContentSearch.search(files, matcher: matcher, cancel: cancel)
+            }
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { cancel.cancel() }
             guard !Task.isCancelled else { return }
+            var hits: [String: [ContentMatch]] = [:]
+            var folders: [String: Int] = [:]
+            for f in result.files {
+                hits[f.key] = f.matches
+                for a in ProjectItem.ancestors(of: f.key) { folders[a, default: 0] += f.matches.count }
+            }
             self.contentHits = hits
-            self.contentQuery = q
+            self.nameHits = names
+            self.matchTotal = result.totalMatches
+            self.folderMatchCounts = folders
+            self.limitHit = result.limitHit
+            self.searchError = nil
+            self.searchedQuery = q
+            self.searchedOptions = options
             self.contentSearching = false
         }
         contentTask = task
         return task
+    }
+
+    /// Files matching by name only (no content matches), for the summary line.
+    var contentOnlyNameCount: Int {
+        guard searchIsCurrent else { return 0 }
+        return nameHits.filter { contentHits[$0.rel] == nil }.count
+    }
+
+    func setAllHitsCollapsed(_ collapsed: Bool) {
+        collapsedHitFiles = collapsed ? Set(contentHits.keys) : []
+    }
+
+    func toggleHitsCollapsed(_ rel: String) {
+        if collapsedHitFiles.contains(rel) { collapsedHitFiles.remove(rel) } else { collapsedHitFiles.insert(rel) }
+    }
+
+    /// Opens the file and reveals the match: selected, all matches highlighted, scrolled into view.
+    func reveal(_ match: ContentMatch, in rel: String) {
+        guard let url = url(for: rel) else { return }
+        activeMatch = "\(rel)#\(match.id)"
+        workspace.revealSearchMatch(url, SearchReveal(
+            line: match.line, column: match.column, length: match.length, text: match.text, query: searchedQuery,
+            caseSensitive: searchedOptions.caseSensitive, wholeWord: searchedOptions.wholeWord, regex: searchedOptions.regex))
+    }
+
+    /// Removes the result highlights left in the open document.
+    private func clearRevealHighlight() {
+        guard activeMatch != nil else { return }
+        activeMatch = nil
+        workspace.active?.findTarget?.clearFind()
     }
 
     var rows: [ProjectOutlineRow] {
@@ -467,7 +560,7 @@ final class ProjectModel: FindTarget {
             guard let index else { return out }
             var keep = Set<String>()
             var hits = matches.map(\.rel)
-            if contentQuery == trimmedFilter { hits += contentHits.keys }
+            if searchIsCurrent { hits += contentHits.keys }
             for rel in hits {
                 keep.insert(rel)
                 for a in ProjectItem.ancestors(of: rel) { keep.insert(a) }
@@ -475,7 +568,9 @@ final class ProjectModel: FindTarget {
             func walk(_ rel: String, _ depth: Int) {
                 for c in index[rel] ?? [] where keep.contains(c.rel) {
                     out.append(ProjectOutlineRow(item: c, depth: depth))
-                    if c.isFolder { walk(c.rel, depth + 1) }
+                    if c.isFolder { walk(c.rel, depth + 1); continue }
+                    guard !collapsedHitFiles.contains(c.rel) else { continue }
+                    for m in contentMatches(c.rel) { out.append(ProjectOutlineRow(item: c, depth: depth + 1, match: m)) }
                 }
             }
             walk("", 1)
@@ -570,23 +665,16 @@ final class ProjectModel: FindTarget {
         }
     }
 
-    // MARK: FindTarget (⌘F drives the outline filter)
+    // MARK: Outline search (⇧⌘F, or ⌘F with no searchable file selected)
 
-    func find(_ q: String, index wanted: Int) async -> (count: Int, index: Int) {
+    /// Set to focus the outline search field; the outline panel consumes it (also when it's only
+    /// about to appear, expanded from the collapsed rail).
+    var wantsSearchFocus = false
+
+    func focusSearch() {
         if outlineCollapsed { setOutlineCollapsed(false) }
-        filter = q
-        guard !trimmedFilter.isEmpty else { return (0, 0) }
-        if showsChanges {
-            let n = filteredChanges.count
-            return (n, n == 0 ? 0 : ((wanted % n) + n) % n)
-        }
-        await buildIndex()?.value
-        await scheduleContentSearch(delay: 0)?.value
-        let n = matches.count + contentOnlyMatchCount
-        return (n, n == 0 ? 0 : ((wanted % n) + n) % n)
+        wantsSearchFocus = true
     }
-
-    func clearFind() { filter = "" }
 }
 
 /// Root access recovery (system picker preselecting the old location).

@@ -7,6 +7,7 @@ struct ProjectOutlinePanel: View {
     @Bindable var model: ProjectModel
     let selection: URL?
     @FocusState private var outlineFocused: Bool
+    @FocusState private var filterFocused: Bool
     @AppStorage("king.git.changesLayout") private var changesLayout = "list"
 
     var body: some View {
@@ -51,6 +52,10 @@ struct ProjectOutlinePanel: View {
             filterField
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
+            if !model.showsChanges {
+                if model.showsSearchDetails { searchDetails }
+                if !model.trimmedFilter.isEmpty { searchSummary }
+            }
             if model.showsChanges {
                 ProjectChangesList(workspace: workspace, model: model)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -65,6 +70,12 @@ struct ProjectOutlinePanel: View {
         }
         .background(Color.sidebarBackground.opacity(0.55))
         .onChange(of: model.filter) { if !model.trimmedFilter.isEmpty && !model.showsChanges { model.buildIndex() } }
+        .onChange(of: model.wantsSearchFocus, initial: true) {
+            guard model.wantsSearchFocus else { return }
+            model.wantsSearchFocus = false
+            // Next runloop: the panel may have just been expanded from the collapsed rail.
+            DispatchQueue.main.async { filterFocused = true }
+        }
     }
 
     private func tree(selectedRel: String) -> some View {
@@ -72,11 +83,17 @@ struct ProjectOutlinePanel: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(model.rows) { row in
-                            ProjectOutlineRowView(workspace: workspace, model: model, row: row,
-                                                  isSelected: row.item.rel == selectedRel,
-                                                  selection: selection)
-                                .id(row.id)
-                                .simultaneousGesture(TapGesture().onEnded { outlineFocused = true })
+                            Group {
+                                if let match = row.match {
+                                    ProjectMatchRowView(model: model, row: row, match: match)
+                                } else {
+                                    ProjectOutlineRowView(workspace: workspace, model: model, row: row,
+                                                          isSelected: row.item.rel == selectedRel,
+                                                          selection: selection)
+                                }
+                            }
+                            .id(row.id)
+                            .simultaneousGesture(TapGesture().onEnded { outlineFocused = true })
                         }
                         if !model.trimmedFilter.isEmpty && (model.indexing || model.contentSearching) {
                             HStack(spacing: 6) {
@@ -86,8 +103,8 @@ struct ProjectOutlinePanel: View {
                                     .foregroundStyle(.tertiary)
                             }
                             .padding(12)
-                        } else if !model.trimmedFilter.isEmpty && model.matches.isEmpty && model.contentOnlyMatchCount == 0
-                                    && model.index != nil {
+                        } else if !model.trimmedFilter.isEmpty && model.searchError == nil && model.matches.isEmpty
+                                    && model.contentOnlyMatchCount == 0 && model.index != nil {
                             Text("没有匹配“\(model.trimmedFilter)”的文件")
                                 .font(.ui(size: 12))
                                 .foregroundStyle(.tertiary)
@@ -115,7 +132,7 @@ struct ProjectOutlinePanel: View {
     /// ↑↓ move through visible rows; ← collapses or goes to the parent; → expands or enters the
     /// first child. Returns the newly selected row id, or nil when the key isn't handled.
     private func navigate(_ key: KeyEquivalent, from rel: String) -> String? {
-        let rows = model.rows
+        let rows = model.rows.filter { $0.match == nil }
         guard !rows.isEmpty else { return nil }
         guard let i = rows.firstIndex(where: { $0.item.rel == rel }) else {
             return key == .downArrow || key == .upArrow ? select(rows[0].item) : nil
@@ -174,23 +191,186 @@ struct ProjectOutlinePanel: View {
     }
 
     private var filterField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "line.3.horizontal.decrease").font(.ui(size: 11))
-            TextField(model.showsChanges ? "筛选变更文件" : "搜索文件名或内容", text: $model.filter)
-                .textFieldStyle(.plain)
-                .font(.ui(size: 12.5))
-            if !model.filter.isEmpty {
-                Button { model.filter = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.ui(size: 11))
+        HStack(spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.ui(size: 11))
+                TextField(model.showsChanges ? "筛选变更文件" : "搜索文件名或内容", text: $model.filter)
+                    .textFieldStyle(.plain)
+                    .focused($filterFocused)
+                    .font(.ui(size: 12.5))
+                    .foregroundStyle(.primary)
+                if !model.filter.isEmpty {
+                    Button { model.filter = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.ui(size: 11))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除筛选")
+                }
+                if !model.showsChanges {
+                    HStack(spacing: 1) {
+                        OptionToggle(label: "Aa", help: "区分大小写", isOn: $model.searchOptions.caseSensitive)
+                        OptionToggle(label: "ab", help: "全字匹配", isOn: $model.searchOptions.wholeWord, underline: true)
+                        OptionToggle(label: ".*", help: "使用正则表达式", isOn: $model.searchOptions.regex)
+                    }
+                }
+            }
+            .foregroundStyle(.tertiary)
+            .padding(.leading, 8)
+            .padding(.trailing, model.showsChanges ? 8 : 4)
+            .frame(height: 28)
+            .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            if !model.showsChanges {
+                Button { model.showsSearchDetails.toggle() } label: {
+                    Image(systemName: "ellipsis").font(.ui(size: 11, weight: .semibold))
+                        .foregroundStyle(hasGlobs || model.showsSearchDetails ? Color.accentColor : Color.secondary)
+                        .frame(width: 18, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清除筛选")
+                .hoverTip("包含 / 排除的文件")
+                .accessibilityLabel("包含 / 排除的文件")
             }
         }
-        .foregroundStyle(.tertiary)
-        .padding(.horizontal, 8)
-        .frame(height: 28)
-        .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private var hasGlobs: Bool { !model.searchOptions.include.isEmpty || !model.searchOptions.exclude.isEmpty }
+
+    /// 包含的文件 / 排除的文件 (comma-separated globs, VS Code style).
+    private var searchDetails: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            globField("包含的文件", prompt: "例如 *.ts, src/**/include", text: $model.searchOptions.include)
+            globField("排除的文件", prompt: "例如 *.spec.ts, dist", text: $model.searchOptions.exclude)
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func globField(_ title: String, prompt: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.ui(size: 11)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                TextField(prompt, text: text)
+                    .textFieldStyle(.plain)
+                    .font(.ui(size: 12))
+                if !text.wrappedValue.isEmpty {
+                    Button { text.wrappedValue = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.ui(size: 10)).foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+    }
+
+    /// 「N 个结果，分布在 M 个文件中」, the regex error or the limit notice.
+    @ViewBuilder private var searchSummary: some View {
+        let line: Text? = {
+            if let err = model.searchError { return Text(err).foregroundStyle(Color.red.opacity(0.85)) }
+            guard model.searchIsCurrent, !model.contentSearching else { return nil }
+            var t = Text("\(model.matchTotal.formatted()) 个结果，分布在 \(model.contentHits.count.formatted()) 个文件中")
+            let names = model.contentOnlyNameCount
+            if names > 0 { t = t + Text(" · \(names) 个文件名匹配") }
+            if model.limitHit { t = t + Text(" · 结果过多，仅显示部分").foregroundStyle(GitStyle.modified) }
+            return t
+        }()
+        if let line {
+            HStack(spacing: 6) {
+                line.lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                if !model.contentHits.isEmpty {
+                    let collapsed = !model.collapsedHitFiles.isEmpty
+                    Button { model.setAllHitsCollapsed(!collapsed) } label: {
+                        Image(systemName: collapsed ? FoldChevronsIcon.expand : FoldChevronsIcon.collapse)
+                            .font(.ui(size: 10.5))
+                    }
+                    .buttonStyle(.plain)
+                    .hoverTip(collapsed ? "展开全部结果" : "折叠全部结果")
+                }
+            }
+            .font(.ui(size: 11))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
+        }
+    }
+}
+
+/// Aa / ab / .* in the search field.
+private struct OptionToggle: View {
+    let label: String
+    let help: String
+    @Binding var isOn: Bool
+    var underline = false
+    @State private var hovering = false
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Text(label)
+                .font(.system(size: 11, weight: .semibold, design: label == ".*" ? .monospaced : .default))
+                .underline(underline)
+                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                .frame(width: 20, height: 20)
+                .background(isOn ? Color.accentColor.opacity(0.16) : hovering ? Color.primary.opacity(0.07) : .clear,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay {
+                    if isOn { RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.accentColor.opacity(0.5), lineWidth: 1) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .hoverTip(help)
+        .accessibilityLabel(help)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// One search result line under its file: preview with the match highlighted, line number on the right.
+private struct ProjectMatchRowView: View {
+    let model: ProjectModel
+    let row: ProjectOutlineRow
+    let match: ContentMatch
+    @State private var hovering = false
+
+    private var isActive: Bool { model.activeMatch == row.id }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(preview)
+                .font(.ui(size: 12))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            Text("\(match.line)")
+                .font(.ui(size: 10.5).monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .opacity(hovering || isActive ? 1 : 0)
+        }
+        .padding(.leading, 4 + 12 + 6 + CGFloat(row.depth) * 16)
+        .padding(.trailing, 8)
+        .frame(height: 22)
+        .background(isActive ? Color.selectionFill : hovering ? Color.hoverFill : .clear,
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { model.reveal(match, in: row.item.rel) }
+        .help("第 \(match.line) 行：\(match.before)\(match.match)\(match.after)")
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var preview: AttributedString {
+        var before = AttributedString(match.before)
+        before.foregroundColor = .secondary
+        var hit = AttributedString(match.match.isEmpty ? match.text : match.match)
+        hit.backgroundColor = Color(nsColor: .systemOrange).opacity(0.32)
+        hit.foregroundColor = .primary
+        var after = AttributedString(match.after)
+        after.foregroundColor = .secondary
+        return before + hit + after
     }
 }
 
@@ -206,7 +386,16 @@ private struct ProjectOutlineRowView: View {
     private var item: ProjectItem { row.item }
     private var isRoot: Bool { item.rel.isEmpty }
     private var isExpanded: Bool {
-        model.trimmedFilter.isEmpty ? model.expanded.contains(item.rel) : true
+        if hitCount > 0 { return !model.collapsedHitFiles.contains(item.rel) }
+        return model.trimmedFilter.isEmpty ? model.expanded.contains(item.rel) : true
+    }
+    /// Search matches in this file (0 for folders and outside the filter).
+    private var hitCount: Int { item.isFolder ? 0 : model.contentMatches(item.rel).count }
+    /// Badge: matches in the file or folder while searching.
+    private var searchCount: Int? {
+        guard !model.trimmedFilter.isEmpty, model.searchIsCurrent else { return nil }
+        let n = item.isFolder ? model.folderMatchCounts[item.rel] ?? 0 : hitCount
+        return n > 0 ? n : nil
     }
 
     var body: some View {
@@ -226,32 +415,36 @@ private struct ProjectOutlineRowView: View {
                 .font(.ui(size: 9, weight: .semibold))
                 .foregroundStyle(.tertiary)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                .frame(width: 12)
-                .opacity(item.isFolder ? 1 : 0)
+                .frame(width: 12, height: 22)
+                .opacity(item.isFolder || hitCount > 0 ? 1 : 0)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if hitCount > 0 { model.toggleHitsCollapsed(item.rel) } else { select(); toggleFolder() }
+                }
             Image(systemName: ProjectStyle.symbol(item))
                 .font(.ui(size: 12.5))
                 .foregroundStyle(item.isFolder ? Color.accentColor.opacity(0.8) : .secondary)
                 .frame(width: 16)
             let status = model.git.fileStatus[item.rel]
-            let hit = item.isFolder ? nil : model.contentHit(item.rel)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name)
-                    .font(.ui(size: 13, weight: isRoot ? .semibold : .regular))
-                    .foregroundStyle(status.map(GitStyle.color) ?? Color.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let hit {
-                    Text("\(hit.line): \(hit.snippet)")
-                        .font(.ui(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(hit.snippet)
-                }
-            }
+            Text(item.name)
+                .font(.ui(size: 13, weight: isRoot ? .semibold : .regular))
+                .foregroundStyle(status.map(GitStyle.color) ?? Color.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
             if model.copied.contains(item.rel) { ProjectBadge(text: "已复制", tint: .green) }
             Spacer(minLength: 4)
-            if let status {
+            if let status, searchCount != nil {
+                GitStatusLetter(kind: status)
+            }
+            if let n = searchCount {
+                Text(n.formatted())
+                    .font(.ui(size: 10.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 18, minHeight: 16)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+                    .lineLimit(1).fixedSize()
+            } else if let status {
                 GitStatusLetter(kind: status)
             } else if item.isFolder, !isRoot, model.git.dirtyFolders.contains(item.rel) {
                 Circle().fill(GitStyle.modified.opacity(0.85)).frame(width: 6, height: 6)
@@ -266,16 +459,16 @@ private struct ProjectOutlineRowView: View {
         .opacity(item.ignored ? 0.45 : 1)
         .padding(.leading, 4 + CGFloat(row.depth) * 16)
         .padding(.trailing, 8)
-        .frame(height: !item.isFolder && model.contentHit(item.rel) != nil ? 42 : 28)
+        .frame(height: 28)
         .background(background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .animation(.easeInOut(duration: 0.35), value: model.flashID == item.rel)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
+            // A file with search results opens at its first match.
+            if let first = model.contentMatches(item.rel).first { model.reveal(first, in: item.rel); return }
             select()
-            if item.isFolder && model.trimmedFilter.isEmpty {
-                model.toggleExpanded(item.rel)
-            }
+            toggleFolder()
         }
         .onDrag { NSItemProvider(object: item.url as NSURL) }
         .contextMenu { menu }
@@ -292,6 +485,10 @@ private struct ProjectOutlineRowView: View {
     private func select() {
         if item.isFolder { model.ensureChildren(item.rel) }
         workspace.selectInProject(isRoot ? nil : item.url)
+    }
+
+    private func toggleFolder() {
+        if item.isFolder && model.trimmedFilter.isEmpty { model.toggleExpanded(item.rel) }
     }
 
     @ViewBuilder
