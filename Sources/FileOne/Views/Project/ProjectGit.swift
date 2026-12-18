@@ -91,8 +91,9 @@ final class ProjectGit {
     private func detect() async {
         guard let root else { return }
         if gitURL == nil { gitURL = await Task.detached { GitService.locateGit() }.value }
-        guard let git = gitURL else { availability = .missingTool; return }
+        guard let git = gitURL else { availability = .missingTool; KingLog.warn("git", "git not found"); return }
         guard let repo = await GitService.repo(git: git, projectRoot: root) else {
+            KingLog.info("git", "no repository at \(root.path)")
             availability = .none
             watch?.stop(); watch = nil
             return
@@ -253,12 +254,14 @@ final class ProjectGit {
         switching = true
         defer { switching = false }
         let target = branch.isRemote ? branch.localName : branch.name
+        KingLog.info("git", "switch branch → \(target) stash=\(stash) carried=\(carried)")
         do {
             if stash {
                 try await GitService.stash(git: git, repo: repo, message: "King: 切换到 \(target) 前自动储藏")
             }
             try await GitService.switchBranch(git: git, repo: repo, to: branch)
         } catch {
+            KingLog.warn("git", "switch to \(target) failed: \(error.localizedDescription)")
             Dialogs.inform("无法切换到 \(target)", info: error.localizedDescription)
             await refreshNow()
             return

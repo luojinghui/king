@@ -308,7 +308,7 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
         case "files.importDropped":
             break   // Finder drops are handled natively (KingWebView.performDragOperation).
         case "log":
-            if let m = BridgeJSON.decode(LogMessage.self, from: body) { NSLog("King board [\(m.level)]: \(m.message)") }
+            if let m = BridgeJSON.decode(LogMessage.self, from: body) { KingLog.info("web.board", "[\(m.level)] \(m.message)") }
         default:
             break
         }

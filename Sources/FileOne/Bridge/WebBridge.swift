@@ -1,5 +1,6 @@
 import Foundation
 import WebKit
+import KingServices
 
 /// Receives web -> native messages for one surface. Returning a value replies to the page's
 /// `postMessage` promise (must be JSON-compatible; nil for fire-and-forget).
@@ -25,7 +26,7 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(nil, nil); return
         }
         if (body["v"] as? NSNumber)?.intValue ?? Bridge.version != Bridge.version {
-            NSLog("King bridge: unsupported message version in \(type)")
+            KingLog.warn("bridge", "unsupported message version in \(type)")
         }
         if type == "ready" {
             onReady?(body["surface"] as? String ?? "")
@@ -47,7 +48,7 @@ final class WebBridge: NSObject, WKScriptMessageHandlerWithReply {
             return try await webView.callAsyncJavaScript("return await window.king.receive(msg)",
                                                          arguments: ["msg": obj], in: nil, contentWorld: .page)
         } catch {
-            NSLog("King bridge: send failed: \(error.localizedDescription)")
+            KingLog.warn("bridge", "send failed: \(error.localizedDescription)")
             return nil
         }
     }

@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import KingServices
 
 /// The web surfaces in Resources/Web (PROTOCOL.md "Surfaces").
 enum WebSurfaceKind: String {
@@ -147,6 +148,7 @@ final class KingWebView: WKWebView, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        KingLog.warn("web", "web content process terminated, reloading \(surface.pageURL.lastPathComponent)")
         isReady = false
         load(URLRequest(url: surface.pageURL))
     }

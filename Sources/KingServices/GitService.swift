@@ -86,7 +86,12 @@ public enum GitService {
         p.standardOutput = out
         p.standardError = err
         p.standardInput = FileHandle.nullDevice
-        try p.run()
+        let started = Date()
+        let command = (exe.lastPathComponent + " " + args.filter { $0 != "-c" && !$0.hasPrefix("core.quotepath") && !$0.hasPrefix("color.ui") }.prefix(6).joined(separator: " "))
+        do { try p.run() } catch {
+            KingLog.error("process", "\(command): failed to launch: \(error.localizedDescription)")
+            throw error
+        }
         // Drain both pipes concurrently so a full buffer never blocks the child.
         var stdoutData = Data(), stderrData = Data()
         let group = DispatchGroup()
@@ -99,7 +104,12 @@ public enum GitService {
         p.waitUntilExit()
         timer.cancel()
         group.wait()
-        if p.terminationReason == .uncaughtSignal { throw GitError("Git 状态读取超时") }
+        let ms = Int(Date().timeIntervalSince(started) * 1000)
+        if p.terminationReason == .uncaughtSignal {
+            KingLog.warn("process", "\(command) timed out after \(ms)ms in \(cwd?.path ?? "-")")
+            throw GitError("Git 状态读取超时")
+        }
+        KingLog.info("process", "\(command) → \(p.terminationStatus) (\(ms)ms, \(stdoutData.count)B)")
         return Output(status: p.terminationStatus, stdout: stdoutData, stderr: String(decoding: stderrData, as: UTF8.self))
     }
 

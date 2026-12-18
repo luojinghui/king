@@ -63,7 +63,7 @@ final class GitDiffController: WebSurfaceOwner, WebBridgeClient {
             if r.index != index { index = r.index }
             if r.total != total { total = r.total }
         } else if type == "log", let m = BridgeJSON.decode(LogMessage.self, from: body) {
-            NSLog("King diff-view [\(m.level)]: \(m.message)")
+            KingLog.info("web.diff", "[\(m.level)] \(m.message)")
         }
         return nil
     }

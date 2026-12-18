@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import Sparkle
+import KingServices
 
 /// Sparkle-backed self-update with King's own UI. The feed (`SUFeedURL`) and public key (`SUPublicEDKey`)
 /// live in Info.plist; releases are published by `.github/workflows/release.yml`. See spec/release-update.md.
@@ -79,7 +80,7 @@ final class AppUpdater: NSObject {
         do {
             try updater.start()
         } catch {
-            NSLog("King updater failed to start: \(error.localizedDescription)")
+            KingLog.error("update", "updater failed to start: \(error.localizedDescription)")
         }
         // Downloads are driven by this class (always in the background, then a prompt).
         updater.automaticallyDownloadsUpdates = false
@@ -170,7 +171,7 @@ final class AppUpdater: NSObject {
 
     @ObservationIgnored private let debug = ProcessInfo.processInfo.environment["KING_CHECK_UPDATES_ON_LAUNCH"] == "1"
     fileprivate func trace(_ message: @autoclosure () -> String) {
-        if debug { NSLog("[KingUpdater] %@", message()) }
+        KingLog.shared.log(debug ? .info : .debug, "update", message())
     }
 
     private var currentVersion: String {

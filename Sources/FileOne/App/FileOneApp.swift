@@ -1,8 +1,10 @@
 import SwiftUI
 import AppKit
+import KingServices
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated { AppDiagnostics.start() }
         // SwiftPM executables launched outside a bundle still need a regular Dock presence.
         NSApp.setActivationPolicy(.regular)
         UserDefaults.standard.set(false, forKey: "NSFullScreenMenuItemEverywhere")
@@ -36,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ws.saveSession()
             return .terminateNow
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { AppDiagnostics.stop() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -76,6 +82,11 @@ struct FileOneCommands: Commands {
             Button("About King") { AboutPanel.show() }
             Button("检查更新…") { AppUpdater.shared.checkForUpdates() }
                 .disabled(AppUpdater.shared.isAvailable && !AppUpdater.shared.canCheckForUpdates)
+        }
+        CommandGroup(after: .help) {
+            Button("导出诊断日志…") { AppDiagnostics.exportWithPanel() }
+            Button("发送诊断日志…") { AppDiagnostics.sendWithPrompt() }
+            Button("打开日志文件夹") { AppDiagnostics.revealLogFolder() }
         }
         CommandGroup(replacing: .newItem) {
             Button("新建文档…") { workspace.newItem(.document, in: workspace.newItemFolder) }
