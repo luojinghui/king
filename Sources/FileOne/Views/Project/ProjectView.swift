@@ -1,12 +1,17 @@
 import SwiftUI
 import KingServices
 
-/// Project view (spec 03 §2): header, 300 pt outline and preview. Selecting changes
+/// Project view (spec 03 §2): header, resizable outline (default 300 pt) and preview. Selecting changes
 /// `Location.project.selection` without history.
 struct ProjectView: View {
     @Bindable var workspace: Workspace
     let project: Project
     let selection: URL?
+    @AppStorage("king.project.outlineWidth") private var outlineWidth: Double = 300
+
+    static let outlineWidthRange: ClosedRange<CGFloat> = 220...640
+    /// Room always left for the preview when the outline is dragged wide.
+    private static let minPreviewWidth: CGFloat = 360
 
     var body: some View {
         @Bindable var m = ProjectModels.shared.model(project.id, workspace: workspace)
@@ -49,16 +54,23 @@ struct ProjectView: View {
 
     private func content(_ m: ProjectModel) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                if m.outlineCollapsed {
-                    CollapsedOutlineRail(model: m)
-                } else {
-                    ProjectOutlinePanel(workspace: workspace, model: m, selection: selection)
-                        .frame(width: 300)
+            GeometryReader { geo in
+                let range = outlineRange(available: geo.size.width)
+                let width = min(max(CGFloat(outlineWidth), range.lowerBound), range.upperBound)
+                HStack(spacing: 0) {
+                    if m.outlineCollapsed {
+                        CollapsedOutlineRail(model: m)
+                        Rectangle().fill(Color.chromeLine).frame(width: 1)
+                    } else {
+                        ProjectOutlinePanel(workspace: workspace, model: m, selection: selection)
+                            .frame(width: width)
+                        ColumnDivider(label: "目录大纲宽度", currentWidth: width, range: range) {
+                            outlineWidth = Double($0)
+                        }
+                    }
+                    ProjectPreviewPanel(workspace: workspace, model: m, project: project, selection: selection)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                Rectangle().fill(Color.chromeLine).frame(width: 1)
-                ProjectPreviewPanel(workspace: workspace, model: m, project: project, selection: selection)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .overlay(alignment: .bottom) {
                 if !m.checked.isEmpty {
@@ -73,6 +85,13 @@ struct ProjectView: View {
             .animation(.easeOut(duration: 0.18), value: m.checked.isEmpty)
         }
         .background { shortcuts(m) }
+    }
+
+    /// Outline width limits, with the upper bound shrunk so the preview keeps `minPreviewWidth`.
+    private func outlineRange(available: CGFloat) -> ClosedRange<CGFloat> {
+        let r = Self.outlineWidthRange
+        let upper = min(r.upperBound, max(r.lowerBound, available - Self.minPreviewWidth - 1))
+        return r.lowerBound...upper
     }
 
     /// ⌥⌘L, ⌥⌘0 and esc (clear checks) while the project is on screen.
@@ -134,6 +153,11 @@ struct ProjectBadge: View {
 private struct ProjectMultiSelectBar: View {
     let model: ProjectModel
     let selection: URL?
+    @AppStorage("king.project.outlineWidth") private var outlineWidth: Double = 300
+
+    static let outlineWidthRange: ClosedRange<CGFloat> = 220...640
+    /// Room always left for the preview when the outline is dragged wide.
+    private static let minPreviewWidth: CGFloat = 360
 
     var body: some View {
         HStack(spacing: 10) {
