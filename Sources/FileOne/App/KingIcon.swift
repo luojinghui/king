@@ -7,10 +7,10 @@ enum KingIcon: String, CaseIterable {
     private var palette: (name: String, tile: Int, base: Int) {
         switch self {
         case .ink:    ("曜黑", 0x0B0B0B, 0x0B0B0B)
-        case .type:   ("活字", 0xFFFAEE, 0xEADBC1)
-        case .summit: ("雪峰", 0x295DBA, 0x93DFFF)
-        case .pages:  ("松间", 0x279481, 0x094338)
-        case .moon:   ("星夜", 0x171730, 0x625199)
+        case .type:   ("墨锋", 0xFFFFFF, 0xF1F1F3)
+        case .summit: ("折峰", 0x4A7BFF, 0x162ADF)
+        case .pages:  ("旋叶", 0xC4FFE6, 0x73E1C1)
+        case .moon:   ("星轨", 0x3D2C69, 0x100E1C)
         }
     }
 
@@ -57,57 +57,68 @@ enum KingIcon: String, CaseIterable {
                 .draw(in: tile, angle: -90)
         }
         tile.addClip()
-        switch self {
-        case .ink: drawCrown()
-        case .type:
-            // Slab-serif K with a vermilion upper arm.
-            polygon(0x252326, [(244, 758), (494, 758), (494, 702), (435, 702),
-                               (435, 322), (494, 322), (494, 266), (244, 266),
-                               (244, 322), (303, 322), (303, 702), (244, 702)])
-            polygon(0x252326, [(435, 501), (568, 501), (748, 322), (792, 322),
-                               (792, 266), (607, 266), (435, 468)])
-            polygon(0xE5532E, [(455, 538), (627, 758), (794, 758), (574, 538)])
-        case .summit:
-            disc(0xFFF4CB, x: 708, y: 696, radius: 88)
-            polygon(0xB6E1FB, [(90, 378), (310, 618), (590, 312), (90, 90)])
-            polygon(0xF8FDFF, [(90, 180), (484, 737), (934, 178), (934, 90), (90, 90)])
-            polygon(0x609DE4, [(484, 737), (934, 178), (934, 90), (410, 90), (570, 414), (461, 479)])
-            polygon(0x173E89, [(90, 90), (90, 224), (425, 362), (934, 216), (934, 90)])
-            polygon(0x102C68, [(90, 90), (934, 423), (934, 90)])
-        case .pages:
-            // Two folded leaves meet at the book spine.
-            polygon(0x70CEB2, [(220, 650), (512, 547), (804, 650), (804, 330),
-                               (512, 248), (220, 330)])
-            polygon(0xFFFCDF, [(282, 750), (512, 613), (512, 248), (282, 388)])
-            polygon(0xC2F5D8, [(742, 750), (512, 613), (512, 248), (742, 388)])
-        case .moon:
-            let crescent = NSBezierPath()
-            crescent.appendArc(withCenter: NSPoint(x: 500, y: 506), radius: 260,
-                               startAngle: 90, endAngle: 360)
-            crescent.curve(to: NSPoint(x: 500, y: 766), controlPoint1: NSPoint(x: 561, y: 426),
-                           controlPoint2: NSPoint(x: 420, y: 567))
-            color(0xFFF1CC).setFill()
-            crescent.fill()
-            polygon(0xF8E4FF, [(673, 798), (704, 701), (800, 670), (704, 639),
-                               (673, 542), (642, 639), (546, 670), (642, 701)])
-        }
+        drawMark(in: ctx)
 
         NSGraphicsContext.restoreGraphicsState()
         return rep
     }
 
-    private func polygon(_ rgb: Int, _ points: [(CGFloat, CGFloat)]) {
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: points[0].0, y: points[0].1))
-        for (x, y) in points.dropFirst() { path.line(to: NSPoint(x: x, y: y)) }
-        path.close()
-        color(rgb).setFill()
-        path.fill()
-    }
+    private func drawMark(in ctx: CGContext) {
+        // The alternate marks rotate about the tile centre.
+        if self != .ink { ctx.translateBy(x: 512, y: 512) }
 
-    private func disc(_ rgb: Int, x: CGFloat, y: CGFloat, radius: CGFloat) {
-        color(rgb).setFill()
-        NSBezierPath(ovalIn: NSRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius)).fill()
+        func polygon(_ points: [(CGFloat, CGFloat)]) {
+            ctx.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) })
+            ctx.closePath()
+            ctx.fillPath()
+        }
+
+        switch self {
+        case .ink: drawCrown()
+        case .type:
+            // A double-ended nib between two tapered arcs.
+            ctx.setFillColor(color(0x111114).cgColor)
+            polygon([(-270, -270), (-62, 38), (270, 270), (62, -38)])
+            for _ in 0..<2 {
+                ctx.move(to: CGPoint(x: -226, y: -114))
+                ctx.addCurve(to: CGPoint(x: 141, y: 214), control1: CGPoint(x: -350, y: 132), control2: CGPoint(x: -62, y: 350))
+                ctx.addCurve(to: CGPoint(x: -154, y: -24), control1: CGPoint(x: -59, y: 252), control2: CGPoint(x: -192, y: 80))
+                ctx.closePath()
+                ctx.fillPath()
+                ctx.rotate(by: .pi)
+            }
+        case .summit:
+            // The diagonal gap separates the lower leg of the K.
+            ctx.setFillColor(NSColor.white.cgColor)
+            polygon([(-251, -224), (-158, 233), (-13, 233), (-59, 6), (303, 233), (-86, -224)])
+            polygon([(-26, -224), (129, -41), (268, -224)])
+        case .pages:
+            ctx.setFillColor(color(0x072E2A).cgColor)
+            ctx.rotate(by: 0.16)
+            for _ in 0..<5 {
+                ctx.move(to: CGPoint(x: -14, y: 47))
+                ctx.addCurve(to: CGPoint(x: 225, y: 215), control1: CGPoint(x: -55, y: 231), control2: CGPoint(x: 27, y: 298))
+                ctx.addCurve(to: CGPoint(x: -14, y: 47), control1: CGPoint(x: 132, y: 193), control2: CGPoint(x: 156, y: 120))
+                ctx.fillPath()
+                ctx.rotate(by: 2 * .pi / 5)
+            }
+        case .moon:
+            ctx.setFillColor(NSColor.white.cgColor)
+            ctx.rotate(by: 0.28)
+            ctx.move(to: CGPoint(x: 0, y: 294))
+            ctx.addCurve(to: CGPoint(x: 197, y: 0), control1: CGPoint(x: 33, y: 90), control2: CGPoint(x: 61, y: 58))
+            ctx.addCurve(to: CGPoint(x: 0, y: -294), control1: CGPoint(x: 61, y: -58), control2: CGPoint(x: 33, y: -90))
+            ctx.addCurve(to: CGPoint(x: -197, y: 0), control1: CGPoint(x: -33, y: -90), control2: CGPoint(x: -61, y: -58))
+            ctx.addCurve(to: CGPoint(x: 0, y: 294), control1: CGPoint(x: -61, y: 58), control2: CGPoint(x: -33, y: 90))
+            ctx.fillPath()
+            for _ in 0..<2 {
+                ctx.move(to: CGPoint(x: -99, y: 130))
+                ctx.addCurve(to: CGPoint(x: -87, y: -104), control1: CGPoint(x: -320, y: 53), control2: CGPoint(x: -275, y: -100))
+                ctx.addCurve(to: CGPoint(x: -99, y: 130), control1: CGPoint(x: -381, y: -179), control2: CGPoint(x: -377, y: 90))
+                ctx.fillPath()
+                ctx.rotate(by: .pi)
+            }
+        }
     }
 
     private func drawCrown() {
