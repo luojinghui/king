@@ -8,6 +8,7 @@ enum KingIcon: String, CaseIterable {
     case wisp = "summit"
     case cat = "pages"
     case planet = "moon"
+    case bunny, headphones, sprout, bloom
 
     private var palette: (name: String, tile: Int, mark: Int) {
         switch self {
@@ -16,6 +17,10 @@ enum KingIcon: String, CaseIterable {
         case .wisp:   ("游灵", 0x1F1F20, 0xFAFAF9)
         case .cat:    ("机甲猫", 0xE1E2E4, 0x101011)
         case .planet: ("小行星", 0x09090A, 0xFFFFFF)
+        case .bunny:  ("垂耳兔", 0xFF713D, 0x281410)
+        case .headphones: ("随身听", 0x3556F4, 0xFFFEF8)
+        case .sprout: ("豆芽", 0x0B392F, 0xCDFF83)
+        case .bloom:  ("心花", 0xFFB6D6, 0x4D1845)
         }
     }
 
@@ -175,6 +180,91 @@ enum KingIcon: String, CaseIterable {
                 ctx.addLine(to: CGPoint(x: x, y: 28))
             }
             ctx.strokePath()
+
+        case .bunny:
+            ctx.rotate(by: -0.14)
+            ctx.setStrokeColor(color(palette.mark).cgColor)
+            ctx.setLineWidth(113)
+            ctx.move(to: CGPoint(x: -89, y: 58))
+            ctx.addLine(to: CGPoint(x: -140, y: 226))
+            ctx.strokePath()
+            ctx.setLineWidth(104)
+            ctx.move(to: CGPoint(x: 74, y: 57))
+            ctx.addCurve(to: CGPoint(x: 215, y: 218), control1: CGPoint(x: 75, y: 198), control2: CGPoint(x: 124, y: 260))
+            ctx.strokePath()
+
+            capsule(x: 0, y: -82, width: 532, height: 355)
+            ctx.fillPath()
+            ctx.setFillColor(color(palette.tile).cgColor)
+            capsule(x: 0, y: -82, width: 403, height: 220)
+            for x: CGFloat in [-79, 79] {
+                capsule(x: x, y: -82, width: 62, height: 116)
+            }
+            ctx.fillPath(using: .evenOdd)
+
+        case .headphones:
+            ctx.rotate(by: 0.16)
+            ctx.setStrokeColor(color(palette.mark).cgColor)
+            ctx.setLineWidth(52)
+            ctx.move(to: CGPoint(x: -270, y: -50))
+            ctx.addCurve(to: CGPoint(x: 270, y: -50), control1: CGPoint(x: -270, y: 335), control2: CGPoint(x: 270, y: 335))
+            ctx.strokePath()
+            for x: CGFloat in [-280, 280] {
+                capsule(x: x, y: -61, width: 78, height: 210)
+            }
+            capsule(x: 0, y: -53, width: 410, height: 329)
+            ctx.fillPath()
+
+            ctx.setStrokeColor(color(palette.tile).cgColor)
+            ctx.setLineWidth(41)
+            for x: CGFloat in [-77, 77] {
+                ctx.move(to: CGPoint(x: x - 38, y: -40))
+                ctx.addCurve(to: CGPoint(x: x + 38, y: -40), control1: CGPoint(x: x - 30, y: -97), control2: CGPoint(x: x + 30, y: -97))
+            }
+            ctx.strokePath()
+
+        case .sprout:
+            ctx.move(to: CGPoint(x: 0, y: 168))
+            ctx.addCurve(to: CGPoint(x: 195, y: 287), control1: CGPoint(x: 12, y: 270), control2: CGPoint(x: 95, y: 313))
+            ctx.addCurve(to: CGPoint(x: 0, y: 168), control1: CGPoint(x: 183, y: 187), control2: CGPoint(x: 109, y: 145))
+            ctx.closePath()
+            ctx.move(to: CGPoint(x: -41, y: 166))
+            ctx.addCurve(to: CGPoint(x: -201, y: 259), control1: CGPoint(x: -123, y: 146), control2: CGPoint(x: -189, y: 190))
+            ctx.addCurve(to: CGPoint(x: -41, y: 166), control1: CGPoint(x: -110, y: 275), control2: CGPoint(x: -60, y: 254))
+            ctx.closePath()
+
+            ctx.move(to: CGPoint(x: -270, y: -116))
+            ctx.addCurve(to: CGPoint(x: 0, y: 118), control1: CGPoint(x: -270, y: 24), control2: CGPoint(x: -164, y: 118))
+            ctx.addCurve(to: CGPoint(x: 270, y: -116), control1: CGPoint(x: 164, y: 118), control2: CGPoint(x: 270, y: 24))
+            ctx.addCurve(to: CGPoint(x: 0, y: -244), control1: CGPoint(x: 270, y: -222), control2: CGPoint(x: 179, y: -244))
+            ctx.addCurve(to: CGPoint(x: -270, y: -116), control1: CGPoint(x: -179, y: -244), control2: CGPoint(x: -270, y: -222))
+            ctx.closePath()
+            for x: CGFloat in [-88, 88] {
+                capsule(x: x, y: -68, width: 102, height: 52)
+            }
+            ctx.fillPath(using: .evenOdd)
+
+        case .bloom:
+            ctx.rotate(by: -0.2)
+            for _ in 0..<6 {
+                ctx.addEllipse(in: CGRect(x: -120.5, y: 43.5, width: 241, height: 241))
+                ctx.rotate(by: .pi / 3)
+            }
+            ctx.fillPath()
+            ctx.setFillColor(color(palette.tile).cgColor)
+            capsule(x: 0, y: 0, width: 415, height: 214)
+            ctx.fillPath()
+
+            ctx.setFillColor(color(palette.mark).cgColor)
+            for x: CGFloat in [-84, 84] {
+                ctx.move(to: CGPoint(x: x, y: 36))
+                ctx.addCurve(to: CGPoint(x: x + 52, y: -5), control1: CGPoint(x: x + 28, y: 76), control2: CGPoint(x: x + 79, y: 37))
+                ctx.addLine(to: CGPoint(x: x, y: -58))
+                ctx.addLine(to: CGPoint(x: x - 52, y: -5))
+                ctx.addCurve(to: CGPoint(x: x, y: 36), control1: CGPoint(x: x - 79, y: 37), control2: CGPoint(x: x - 28, y: 76))
+                ctx.closePath()
+            }
+            ctx.fillPath()
         }
     }
 
