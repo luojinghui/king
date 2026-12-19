@@ -73,14 +73,14 @@ The page needs only `<div id="board"></div>` and `<script src="board.js">` (styl
 
 | Direction | Message | Notes / reply |
 | --- | --- | --- |
-| native → web | `doc.load {kind:'board', text, fileName, readOnly, cards}` | `text` = BoardDocument JSON; legacy `.kflow` file names parse as `kind:'flow'` (opened like any board; no longer created). `cards` keyed by `refKey(ref)`. Node kinds include `todo {title, items:[{id, t, done?}], w?, color?}`; flowcharts are created as a `frame` + `shape`s + edges, legacy `flow` regions render read-only until converted |
+| native → web | `doc.load {kind:'board', text, fileName, readOnly, cards}` | `text` = BoardDocument JSON; legacy `.kflow` file names parse as `kind:'flow'` (opened like any board; no longer created). `cards` keyed by `refKey(ref)`. Node kinds include `ink {brush, color, width, opacity, points: [number, number][]}` with samples relative to the node origin, and `todo {title, items:[{id, t, done?}], w?, color?}`; flowcharts are created as a `frame` + `shape`s + edges, legacy `flow` regions render read-only until converted |
 | | `theme.set`, `find.run` → `FindResult`, `find.clear`, `doc.requestText` → `{text}` | as above |
 | | `board.refUpdated {key, card}` · `board.insertRefs {cards, at?}` · `board.command {command}` | native pushes `refUpdated` whenever a referenced file changes (saved in the app or on disk); `thumbURL`/`htmlURL` carry `?v=<mtime>` so embeds reload |
 | | `board.refMoved {from, to, card}` | referenced file renamed/moved: every node with `refKey(from)` now points at `to` (not an undo step; history snapshots are rewritten too) |
 | | `board.drop {cards, clientX, clientY}` | after native copied Finder drops (into sibling `附件/`); coordinates are WebView client coords |
 | | `board.select {ids, fit?}` | layers panel click |
-| | `board.updateNode {id, patch: BoardNodePatch}` | inspector edit (`title, color, dir, t, sub, w, h, collapsed`), undoable |
-| | `board.setTool {tool}` · `board.drawer {open, scope?, query?}` | `tool` adds `todo`; `query:'.html'` (former 「嵌入网页」) opens the drawer on its 网页 filter |
+| | `board.updateNode {id, patch: BoardNodePatch}` | inspector edit (`title, color, dir, t, sub, w, h, collapsed` or ink `brush, color, width, opacity`), undoable |
+| | `board.setTool {tool}` · `board.drawer {open, scope?, query?}` | `tool` includes `todo` and, for editable canvases, `brush` and `eraser`; `query:'.html'` (former 「嵌入网页」) opens the drawer on its 网页 filter |
 | web → native | `board.changed {id, doc}` | debounced full document; native writes the file (≈1 s) |
 | | `nav.open {ref, from?}` | open referenced file; `from` is the back snapshot |
 | | `asset.resolve {refs}` | reply `Record<refKey, CardData>` |

@@ -1,5 +1,6 @@
 // Board-local types and bridge extensions (additive to src/bridge/schema.ts, see report / PROTOCOL notes).
-import type { Accent, BoardNode, CardData, FileRef, MindDir, ShapeKind, StickyColor, TodoItem } from '../bridge/schema';
+import { isInkPoint } from './engine/ink';
+import type { BoardNodePatch, BoardTool, BoardNode, CardData, FileRef, TodoItem } from '../bridge/schema';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Pt { x: number; y: number }
@@ -9,22 +10,21 @@ export type NodeOf<K extends NodeKind> = Extract<BoardNode, { k: K }>;
 export type RegionNode = NodeOf<'mind'> | NodeOf<'flow'> | NodeOf<'seq'>;
 export type RefNode = NodeOf<'card'> | NodeOf<'html'>;
 
-export const KNOWN_KINDS: readonly NodeKind[] = ['frame', 'idea', 'text', 'sticky', 'card', 'html', 'mind', 'flow', 'seq', 'shape', 'todo'];
-export const isKnown = (n: { k: string }): n is BoardNode => (KNOWN_KINDS as readonly string[]).includes(n.k);
+export const KNOWN_KINDS: readonly NodeKind[] = ['ink', 'frame', 'idea', 'text', 'sticky', 'card', 'html', 'mind', 'flow', 'seq', 'shape', 'todo'];
+export const isKnown = (n: { k: string; points?: unknown }): n is BoardNode =>
+  n.k === 'ink' ? Array.isArray(n.points) && isInkPoint(n.points[0]) : (KNOWN_KINDS as readonly string[]).includes(n.k);
 export const isRegion = (n: BoardNode): n is RegionNode => n.k === 'mind' || n.k === 'flow' || n.k === 'seq';
 export const isRef = (n: BoardNode): n is RefNode => n.k === 'card' || n.k === 'html';
 /** Nodes that show as navigation chips and count as "groups" (frames + diagram regions). */
 export const isGroup = (n: BoardNode) => n.k === 'frame' || isRegion(n);
 
-export type Tool = 'select' | 'hand' | 'frame' | 'sticky' | 'text' | 'link' | 'mind' | 'flow' | 'seq' | 'shape' | 'todo';
+export type Tool = BoardTool;
+export const isInkTool = (t: Tool) => t === 'brush' || t === 'eraser';
 export const PLACE_TOOLS: readonly Tool[] = ['frame', 'sticky', 'text', 'mind', 'flow', 'seq', 'shape', 'todo'];
 /** Nodes whose text is edited in place (double click, ↩ / F2). */
 export const TEXT_KINDS: readonly NodeKind[] = ['sticky', 'text', 'idea', 'shape'];
 
-export type NodePatch = Partial<{
-  title: string; color: Accent | StickyColor; dir: MindDir; t: string; sub: string; w: number; h: number; collapsed: boolean;
-  shape: ShapeKind; items: TodoItem[]; size: number; bold: boolean;
-}>;
+export type NodePatch = BoardNodePatch & Partial<{ items: TodoItem[]; size: number; bold: boolean }>;
 
 // ---------- extensions (native -> web) ----------
 export type BoardExtIn =

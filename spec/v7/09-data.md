@@ -61,6 +61,7 @@
     { "id": "c6", "k": "card",   "x": 1540, "y": 455, "ref": { "scope": "project", "project": "P-xy-web", "path": "docs/设计规范.md" } },
     { "id": "h1", "k": "html",   "x": 390, "y": 450, "w": 380, "h": 280, "ref": { "scope": "library", "id": "…", "path": "产品设计/2026/landing.html" } },
     { "id": "s1", "k": "sticky", "x": 900, "y": 60, "t": "目录是空间，\n文档是卡片。", "color": "yellow" },
+    { "id": "p1", "k": "ink",    "x": 900, "y": 88, "brush": "pen", "color": "blue", "width": 4, "opacity": 1, "points": [[0, 0], [68, -2], [120, 1]] },
     { "id": "m1", "k": "mind",   "x": 0, "y": 0, "title": "v7 范围", "dir": "right", "color": "blue",
       "tree": { "id": "r", "t": "King v7", "c": [ { "id": "a", "t": "文库", "c": [] } ] } },
     { "id": "f1", "k": "flow",   "x": 600, "y": 0, "title": "拖入文件",
@@ -73,6 +74,7 @@
 }
 ```
 
+- [画笔](16-canvas-brush.md)的 `ink` 笔迹存在 `nodes` 中。`points` 是相对节点原点的画板坐标，允许负值和单点。
 - 引用中的 `path` 是相对路径：文库引用相对于文库根目录，项目引用相对于项目根目录。文库引用以 `id` 为主、`path` 为辅；`path` 用于跨设备打开，以及 `id` 失效时的找回。
 - 移动整个文库后，引用无需改写。
 - 每次写盘时更新 `camera`（同时记录在会话中，以会话为准）。

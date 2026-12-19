@@ -49,6 +49,17 @@ import Foundation
         #expect(raw["k"] == .string("shape") && flow.nodes.last?.id == "x1")
     }
 
+    @Test func inkRoundTripAndMalformedSamples() throws {
+        let json = #"{"format":"king.board","version":1,"kind":"canvas","nodes":[{"id":"i1","k":"ink","x":-15.5,"y":5,"brush":"marker","color":"yellow","width":20,"opacity":0.4,"points":[[0,0],[12.5,-2]]},{"id":"label","k":"text","t":"Title","x":0,"y":0,"size":38,"bold":true,"color":"blue"},{"id":"bad","k":"ink","x":0,"y":0,"brush":"pen","color":"ink","width":4,"opacity":1,"points":[[1]]}],"edges":[]}"#
+        let data = Data(json.utf8)
+        let board = try BoardCodec.decode(data)
+        guard case .ink(let ink) = board.nodes.first else { Issue.record("missing ink"); return }
+        #expect(ink.points == [[0, 0], [12.5, -2]])
+        #expect(ink.opacity == 0.4 && board.references.isEmpty)
+        guard case .unknown = board.nodes.last else { Issue.record("invalid ink should be preserved"); return }
+        #expect(try Self.sameJSON(data, BoardCodec.encode(board)))
+    }
+
     @Test func resizedStickyKeepsItsSize() throws {
         let json = #"{"format":"king.board","version":1,"kind":"canvas","nodes":[{"id":"s","k":"sticky","x":0,"y":0,"t":"a","color":"blue","w":260,"h":180}],"edges":[]}"#
         let board = try BoardCodec.decode(Data(json.utf8))

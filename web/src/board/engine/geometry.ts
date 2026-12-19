@@ -1,6 +1,7 @@
 // Node boxes, frame membership, bounds and edge geometry (pure).
 import type { BoardNode, EdgeStyle } from '../../bridge/schema';
 import type { Box, RegionNode } from '../model';
+import { inkBox } from './ink';
 import { isKnown } from '../model';
 import { mindSize } from '../diagrams/mind';
 import { flowGeom } from '../diagrams/flow';
@@ -36,6 +37,7 @@ export function regionFit(n: RegionNode): { s: number; ox: number; oy: number; c
 export function boxOf(n: BoardNode): Box | null {
   if (!isKnown(n)) return null;
   switch (n.k) {
+    case 'ink': return inkBox(n);
     case 'frame': return { x: n.x, y: n.y, w: n.w, h: n.h };
     case 'text': return { x: n.x, y: n.y, ...textBox(n) };
     case 'card': return { x: n.x, y: n.y, w: n.w || BOX.card[0], h: n.h || BOX.card[1] };

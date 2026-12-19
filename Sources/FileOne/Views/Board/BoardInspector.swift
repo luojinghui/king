@@ -51,6 +51,9 @@ private struct BoardLayers: View {
                         Button { controller.select(layer.id) } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: Self.symbol(layer.kind)).frame(width: 14).foregroundStyle(.secondary)
+                                if layer.kind == "ink" {
+                                    Circle().fill(Self.inkColor(layer.color)).frame(width: 8, height: 8)
+                                }
                                 Text(layer.label.isEmpty ? layer.kind : layer.label).lineLimit(1)
                                 Spacer(minLength: 0)
                             }
@@ -73,8 +76,16 @@ private struct BoardLayers: View {
         }
     }
 
+    static func inkColor(_ name: String?) -> Color {
+        let colors = ["blue": "#366bfa", "violet": "#9054ed", "green": "#12a779",
+                      "red": "#f24f50", "orange": "#ff922f", "yellow": "#ffce35", "pink": "#ed6baa"]
+        guard let hex = colors[name ?? ""] else { return .primary }
+        return Color(css: hex)
+    }
+
     static func symbol(_ kind: String) -> String {
         switch kind {
+        case "ink": return "pencil.tip"
         case "frame": return "rectangle.dashed"
         case "idea": return "lightbulb"
         case "text": return "textformat"
@@ -108,6 +119,11 @@ private struct BoardProperties: View {
         VStack(alignment: .leading, spacing: 0) {
             if let id = string("id"), let kind = string("k") {
                 InspectorHeading(Self.kindName(kind)).padding(.top, -2)
+                if kind == "ink", let width = node?["width"]?.doubleValue, let opacity = node?["opacity"]?.doubleValue {
+                    InspectorInfoRow(label: "画笔", value: string("brush") == "marker" ? "荧光笔" : "钢笔")
+                    InspectorInfoRow(label: "粗细", value: "\(Int(width)) pt")
+                    InspectorInfoRow(label: "透明度", value: "\(Int((opacity * 100).rounded()))%")
+                }
                 if let key = Self.textKey(kind) {
                     TextField("标题", text: $text)
                         .textFieldStyle(.roundedBorder)
@@ -157,7 +173,7 @@ private struct BoardProperties: View {
     }
 
     static func kindName(_ k: String) -> String {
-        ["frame": "分组框", "idea": "想法", "text": "文本", "sticky": "便签", "card": "文件卡片", "html": "网页嵌入",
+        ["ink": "笔迹", "frame": "分组框", "idea": "想法", "text": "文本", "sticky": "便签", "card": "文件卡片", "html": "网页嵌入",
          "mind": "思维导图", "flow": "流程图（旧版）", "seq": "时序图", "shape": "图形", "todo": "待办清单"][k] ?? k
     }
 

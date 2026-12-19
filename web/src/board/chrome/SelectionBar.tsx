@@ -56,7 +56,7 @@ function context(ctl: Controller): Ctx | null {
   }
   const n = s.node(sel[0])?.value;
   const nb = n && boxOf(n);
-  if (!n || !nb || !isKnown(n)) return null;
+  if (!n || !nb || !isKnown(n) || n.k === 'ink') return null;
   const ms = s.mindSel.value;
   if (ms && ms.region === n.id && n.k === 'mind') {
     const t = topicBox(n.tree, n.dir, ms.topic);

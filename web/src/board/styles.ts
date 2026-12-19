@@ -221,6 +221,80 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .cv-zoom{display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;background:var(--menu);box-shadow:0 0 0 1px var(--line),var(--shadow)}
 .cv-zoom .pct{font-size:11.5px;color:var(--text2);width:44px;height:28px;text-align:center;border-radius:7px}
 .cv-zoom .pct:hover{background:var(--hover);color:var(--text)}
+/* Ink: only the stroked path receives selection events. The input surface shields live web embeds. */
+.ink-node,.ink-draft{position:absolute;z-index:4;overflow:visible;pointer-events:none}
+.ink-draft{left:0;top:0;width:1px;height:1px}
+.ink-node.erasing{visibility:hidden}
+.ink-node.sel{border-radius:5px}
+.canvas[data-tool-mode=select] .ink-hit{pointer-events:stroke;cursor:move}
+.ink-surface{position:absolute;inset:0;z-index:3;cursor:crosshair}
+.canvas:not([data-tool-mode=brush],[data-tool-mode=eraser]) .ink-cursor{display:none}
+.ink-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 1px #fff,0 0 0 2px #0005;z-index:4}
+.canvas:has(.ink-cursor:not([hidden])) .ink-surface{cursor:none}
+.canvas:is(.space,.panning) .ink-surface{cursor:grab}
+.canvas:is(.space,.panning) .ink-surface:active{cursor:grabbing}
+.ink-panel{position:absolute;left:16px;top:calc(50% - 14px);transform:translateY(-50%);width:214px;padding:14px 17px 18px;z-index:6;border-radius:16px;background:var(--menu);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 0 0 1px var(--line),0 6px 24px #28231814}
+.ink-head,.ink-types,.ink-label,.ink-widths,.ink-panel button{display:flex;align-items:center}
+.ink-panel button{justify-content:center;cursor:pointer}
+.ink-panel button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.ink-head{margin-right:-6px}
+.ink-head strong{margin-right:auto;font-size:15px}
+.ink-head .ink-delete{color:#e34a46}
+.ink-types{gap:3px;padding:3px;background:var(--hover);border-radius:9px;margin-top:12px}
+.ink-types button{flex:1;gap:5px;height:31px;color:var(--text2);border-radius:6px}
+.ink-types button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 4px #16172b1f;color:var(--text);font-weight:550}
+.ink-sample{display:block;width:100%;height:64px;margin-top:12px;border-radius:10px;border:1px solid var(--line);background:radial-gradient(circle,var(--line2) .7px,transparent .95px) var(--win);background-size:12px 12px}
+.ink-label{justify-content:space-between;font-weight:500;margin:17px 0 10px}
+.ink-label span{font-size:12px;color:var(--text2);font-weight:400;font-variant-numeric:tabular-nums}
+.ink-colors{display:grid;grid-template-columns:repeat(4,28px);justify-content:space-between;row-gap:11px;padding:2px 3px}
+.ink-colors button{border-radius:50%;background:var(--ink);height:28px;width:28px;color:white}
+.ink-colors button:first-child{color:var(--win)}
+.ink-colors button:nth-child(7){color:#594500}
+.ink-colors button[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.ink-colors button:hover{transform:scale(1.06)}
+.ink-colors .i{stroke-width:2.8}
+.ink-widths{gap:6px}
+.ink-widths button{flex:1;height:32px;border:1px solid var(--line2);border-radius:8px}
+.ink-widths button:hover,.ink-types button:hover{background-color:var(--hover)}
+.ink-widths button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--sel)}
+.ink-widths i{width:20px;border-radius:8px;background:currentColor}
+.ink-panel input{display:block;appearance:none;-webkit-appearance:none;background:transparent;width:100%;height:16px;margin:0;cursor:pointer}
+.ink-panel input::-webkit-slider-runnable-track{height:5px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--percent),var(--line2) var(--percent))}
+.ink-panel input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;height:16px;width:16px;margin-top:-5.5px;background:white;border:1px solid #0001;border-radius:50%;box-shadow:0 1px 5px #0003}
+
+/* Keep the dock and zoom controls clear of one another, including the expanded diagram tray. */
+.canvas[data-kind=canvas] .cv-br{bottom:27px}
+.canvas[data-kind=canvas] .menu{max-height:calc(100% - 85px);overflow-y:auto}
+@media(max-width:1040px){
+  .canvas[data-kind=canvas] .cv-br{bottom:80px}
+}
+@media(max-width:760px),(max-height:580px){
+  .canvas[data-kind=canvas] .cv-br{top:11px;bottom:auto;right:16px}
+  .canvas[data-kind=canvas] .cv-top{right:188px}
+  .canvas[data-kind=canvas] .cv-hint{display:none}
+  .canvas[data-kind=canvas] .cv-tips{top:calc(100% + 8px);bottom:auto}
+  .canvas[data-kind=canvas] .chips{overflow-x:auto;scrollbar-width:none}
+  .canvas[data-kind=canvas] .chips::-webkit-scrollbar{display:none}
+  .ink-panel{top:auto;bottom:78px;left:50%;transform:translateX(-50%);width:min(526px,calc(100% - 24px));padding:11px 14px;display:grid;grid-template-columns:154px 1fr auto;gap:10px 13px;align-items:center}
+  .ink-label,.ink-head strong,.ink-sample{display:none}
+  .ink-head{grid-area:1/3}
+  .ink-types{margin-top:0;grid-area:1/1}
+  .ink-colors{grid-area:1/2;display:flex;padding:0}
+  .ink-colors button{width:22px;height:22px}
+  .ink-widths{grid-area:2/1}
+  .ink-panel input{grid-area:2/2/3/4}
+}
+@media(max-width:360px){
+  .canvas[data-kind=canvas] .dock .tb{width:30px}
+}
+@media(max-width:540px){
+  .ink-panel{grid-template-columns:1fr 1fr auto}
+  .ink-types{grid-area:1/1/2/3}
+  .ink-colors{grid-area:2/1/3/4;padding:1px 3px}
+  .ink-widths{grid-area:3/1}
+  .ink-panel input{grid-area:3/2/4/4}
+  .ink-widths i{width:16px}
+}
 .cv-drawer{position:absolute;left:16px;top:56px;bottom:88px;width:264px;z-index:7;background:var(--menu);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-radius:14px;box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 14px 40px rgba(0,0,0,.16);display:flex;flex-direction:column;animation:pop .15s}
 .cv-drawer .dh{display:flex;align-items:center;gap:6px;padding:12px 12px 8px;font-weight:600}
 .cv-drawer .dh span{flex:1}

@@ -19,7 +19,7 @@ export function ConnectHandles() {
     const sel = s.selection.value;
     const id = c?.from ?? s.hover.value ?? (sel.length === 1 ? sel[0] : null);
     const n = id ? s.node(id)?.value : undefined;
-    return n && n.k !== 'frame' ? n : null;
+    return n && n.k !== 'ink' && n.k !== 'frame' ? n : null;
   });
   const z = useComputed(() => s.camera.value.z);
   const n = target.value;

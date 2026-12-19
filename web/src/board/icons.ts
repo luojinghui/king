@@ -1,5 +1,9 @@
 // SVG icon paths ported from design/v7/index.html (24x24, stroke icons).
 export const ICONS = {
+  more: '<path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/>',
+  brush: '<path d="M4 15L15.5 3.5Q17 2 18.5 3.5L20.5 5.5Q22 7 20.5 8.5L9 20L3 21Z M14 5L19 10M4 15L9 20"/>',
+  eraser: '<path d="M4 17Q2 15 4 13L13 4Q15 2 17 4L21 8Q22 9 20 11L11 20H7ZM8 9L16 16M10 20H21"/>',
+  nib: '<path d="M3 21L6 9L14 6L18 10L15 18ZM13 6L16 3L21 8L18 11M3 21L10 14"/><circle cx="11" cy="13" r="1.4"/>',
   cursor: "<path d=\"M6 4l12.5 6.5-5.5 1.8-2 5.7z\"/>",
   hand: "<path d=\"M8 11V6a1.5 1.5 0 0 1 3 0v4.5M11 10V4.5a1.5 1.5 0 0 1 3 0V10M14 10V6a1.5 1.5 0 0 1 3 0v6.5a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-2.2-4a1.5 1.5 0 0 1 2.5-1.6L8 13\"/>",
   frame: "<path d=\"M7.5 3.5v17M16.5 3.5v17M3.5 7.5h17M3.5 16.5h17\"/>",

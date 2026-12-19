@@ -2,6 +2,7 @@
 import type { BoardEdge, BoardNode, CardData, FileRef, LayerItem } from '../../bridge/schema';
 import { refKey } from '../../bridge/schema';
 import { isGroup, isKnown, isRef } from '../model';
+import { PENS } from './ink';
 import { membersOf } from './geometry';
 import { plainText } from '../nodes/richMarkdown';
 
@@ -9,6 +10,7 @@ export const SHAPE_LABEL = { rect: '矩形', round: '圆角矩形', ellipse: '�
 
 export function nodeLabel(n: BoardNode, cards: (key: string) => CardData | undefined): string {
   switch (n.k) {
+    case 'ink': return PENS[n.brush].label;
     case 'card': case 'html': return cards(refKey(n.ref))?.name ?? n.ref.path.split('/').pop() ?? '';
     case 'frame': case 'mind': case 'flow': case 'seq': case 'todo': return n.title;
     case 'text': return plainText(n.t).replace(/\s+/g, ' ');
@@ -23,8 +25,10 @@ export function layers(nodes: readonly BoardNode[], cards: (key: string) => Card
   const frames = known.filter((n) => n.k === 'frame');
   const inFrame = new Set<string>();
   const out: LayerItem[] = [];
+  const serial = new Map(known.filter((n) => n.k === 'ink').map((n, i) => [n.id, i + 1]));
   const item = (n: BoardNode, depth: number): LayerItem => {
     const it: LayerItem = { id: n.id, kind: n.k, label: nodeLabel(n, cards).slice(0, 22), depth };
+    if (n.k === 'ink') it.label += ' ' + serial.get(n.id);
     const color = 'color' in n ? n.color : undefined;
     if (color && n.k !== 'sticky') it.color = color as LayerItem['color'];
     return it;

@@ -25,10 +25,12 @@ export function handle(ctl: Controller, msg: Incoming): unknown {
         return undefined;
       }
       parsed.warnings.forEach((w) => log('warn', `board: ${w}`));
+      ctl.cancelInk?.();
+      ctl.flushSave();
       s.readOnly.value = msg.readOnly;
       s.setCards(msg.cards);
       s.load(parsed.doc, msg.id);
-      if (!parsed.doc.camera) requestAnimationFrame(() => ctl.fitAll(0.9));
+      if (!parsed.doc.camera) requestAnimationFrame(() => { if (!ctl.cancelInk && s.docId === msg.id) ctl.fitAll(0.9); });
       return undefined;
     }
     case 'theme.set': applyTheme(msg.theme, msg.dark); return undefined;
@@ -45,10 +47,11 @@ export function handle(ctl: Controller, msg: Incoming): unknown {
       return undefined;
     }
     case 'board.command': {
+      if (ctl.cancelInk) return undefined;
       // Native forwards ⌘Z / ⇧⌘Z / ⌘A / ⌘⌫ (the menu would otherwise swallow them). While text is being
       // edited they act on the text field instead of the board.
       const el = document.activeElement as HTMLElement | null;
-      const typing = !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+      const typing = !!el && (el.isContentEditable || (el instanceof HTMLInputElement && el.type !== 'range') || el.tagName === 'TEXTAREA');
       if (typing && (msg.command === 'undo' || msg.command === 'redo' || msg.command === 'selectAll')) {
         document.execCommand(msg.command);
         return undefined;
@@ -75,6 +78,7 @@ export function handle(ctl: Controller, msg: Incoming): unknown {
       return undefined;
     case 'board.setTool': ctl.setTool(msg.tool); return undefined;
     case 'board.magnify': {
+      if (ctl.cancelInk) return undefined;
       // Native sends web-view coordinates; the canvas may be offset inside the page.
       const r = ctl.canvasEl?.getBoundingClientRect() ?? { left: 0, top: 0 };
       ctl.magnify(msg.scale, msg.x - r.left, msg.y - r.top);
@@ -100,7 +104,7 @@ export function boot() {
   const dev = !transport();
   if (dev) installMock(() => applyDevParams(ctl));
   render(<BoardContext.Provider value={ctl}><Board /></BoardContext.Provider>, root);
-  addEventListener('pagehide', () => ctl.flushSave());
+  addEventListener('pagehide', () => { ctl.cancelInk?.(); ctl.flushSave(); });
   post({ v: 1, type: 'ready', surface: 'board' });
   (window as unknown as { __board: Controller }).__board = ctl;
 }

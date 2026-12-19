@@ -34,6 +34,10 @@
 
 随处可用的 AI、后台任务与左栏 Agents 的设计稿见 [agents/](agents/README.md)，需求见 [spec/v7/14-agents.md](../../spec/v7/14-agents.md)。
 
+## 无限画板 · 画笔（r1）
+
+[打开 H5](brush/index.html) · [试用说明与截图](brush/README.md) · [需求与验收](../../spec/v7/16-canvas-brush.md)
+
 ## 截图
 
 | 稿 | 内容 |

@@ -149,6 +149,7 @@ public struct SeqDiagram: Codable, Hashable, Sendable {
 
 /// A board node. `k` is the discriminator; unknown kinds are kept verbatim (`.unknown`) and skipped by renderers.
 public enum BoardNode: Codable, Hashable, Sendable {
+    case ink(Ink)
     case frame(Frame)
     case idea(Idea)
     case text(Text)
@@ -161,6 +162,17 @@ public enum BoardNode: Codable, Hashable, Sendable {
     /// Node of a kind this version doesn't know; round-trips unchanged.
     case unknown(JSONValue)
 
+    /// Freehand samples are local to (x, y), in board units. Colors belong to the ink palette.
+    public struct Ink: Codable, Hashable, Sendable {
+        public var id: String
+        public var x: Double
+        public var y: Double
+        public var brush: String
+        public var color: String
+        public var width: Double
+        public var opacity: Double
+        public var points: [[Double]]
+    }
     public struct Frame: Codable, Hashable, Sendable {
         public var id: String; public var x: Double; public var y: Double
         public var w: Double; public var h: Double; public var title: String; public var color: Accent
@@ -172,6 +184,8 @@ public enum BoardNode: Codable, Hashable, Sendable {
     public struct Text: Codable, Hashable, Sendable {
         public var id: String; public var x: Double; public var y: Double; public var t: String
         public var sub: String?; public var w: Double?
+        // Keep the original lettering aligned with overlaid annotations after a save.
+        public var size: Double?; public var bold: Bool?; public var color: String?
     }
     public struct Sticky: Codable, Hashable, Sendable {
         public var id: String; public var x: Double; public var y: Double; public var t: String; public var color: StickyColor
@@ -214,6 +228,13 @@ public enum BoardNode: Codable, Hashable, Sendable {
         let kind = raw["k"]?.stringValue ?? ""
         do {
             switch kind {
+            case "ink":
+                let ink = try raw.decode(Ink.self)
+                guard !ink.points.isEmpty, ink.points.allSatisfy({ $0.count == 2 }) else {
+                    self = .unknown(raw)
+                    return
+                }
+                self = .ink(ink)
             case "frame": self = .frame(try raw.decode(Frame.self))
             case "idea": self = .idea(try raw.decode(Idea.self))
             case "text": self = .text(try raw.decode(Text.self))
@@ -238,6 +259,7 @@ public enum BoardNode: Codable, Hashable, Sendable {
             try JSONValue.object(o).encode(to: encoder)
         }
         switch self {
+        case .ink(let v): try put(v, "ink")
         case .frame(let v): try put(v, "frame")
         case .idea(let v): try put(v, "idea")
         case .text(let v): try put(v, "text")
@@ -254,6 +276,7 @@ public enum BoardNode: Codable, Hashable, Sendable {
     /// Node id (unknown nodes: their `id` field or "").
     public var id: String {
         switch self {
+        case .ink(let v): return v.id
         case .frame(let v): return v.id
         case .idea(let v): return v.id
         case .text(let v): return v.id
@@ -270,6 +293,7 @@ public enum BoardNode: Codable, Hashable, Sendable {
     /// The `k` discriminator.
     public var kind: String {
         switch self {
+        case .ink: return "ink"
         case .frame: return "frame"
         case .idea: return "idea"
         case .text: return "text"

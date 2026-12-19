@@ -1,5 +1,6 @@
 // Board file validation & migration (spec/v7/09-data.md §4). Unknown node kinds are preserved untouched.
 import type { Accent, BoardDocument, BoardEdge, BoardNode, Camera } from '../../bridge/schema';
+import { inkStyle, isInkPoint } from '../engine/ink';
 import { isKnown } from '../model';
 import { fallbackTint } from '../diagrams/seq';
 
@@ -46,6 +47,16 @@ function normalizeNode(n: unknown, i: number, warn: (s: string) => void, seen: S
   if (seen.has(id)) { const nid = `${id}_${i}`; warn(`duplicate node id ${id} → ${nid}`); id = nid; }
   seen.add(id);
   const out = { ...n, id, x: num(n.x), y: num(n.y) } as Raw;
+  if (out.k === 'ink') {
+    const samples = Array.isArray(n.points) ? n.points : [];
+    const points = samples.filter(isInkPoint);
+    if (!points.length) {
+      warn(`node ${id}: no usable ink points; kept but not rendered`);
+      return out as unknown as BoardNode;
+    }
+    if (points.length !== samples.length) warn(`node ${id}: invalid ink samples skipped`);
+    return { ...out, id, k: 'ink', x: num(n.x), y: num(n.y), ...inkStyle(n), points };
+  }
   if (!isKnown(out as { k: string })) return out as unknown as BoardNode; // preserved verbatim, not rendered
   switch (out.k) {
     case 'frame': out.w = num(out.w, 440); out.h = num(out.h, 300); out.title = String(out.title ?? ''); out.color = out.color || 'slate'; break;

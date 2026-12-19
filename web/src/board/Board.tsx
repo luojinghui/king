@@ -2,6 +2,8 @@
 // node/edge layers and floating chrome.
 import { effect, useComputed, useSignal } from '@preact/signals';
 import { useContext, useEffect, useRef } from 'preact/hooks';
+import { InkPalette } from './chrome/InkPalette';
+import { isInkTool } from './model';
 import type { Box } from './model';
 import { BoardContext } from './engine/controller';
 import { attachInteraction } from './engine/interaction';
@@ -50,8 +52,12 @@ export function Board() {
     const ro = new ResizeObserver(() => { s.viewport.value = { w: el.clientWidth, h: el.clientHeight }; });
     ro.observe(el);
     s.viewport.value = { w: el.clientWidth, h: el.clientHeight };
+    let inkHit = 0;
     const stopCam = effect(() => {
       const c = s.camera.value;
+      // Quantize the hit slop so a smooth pinch doesn't restyle every descendant on every frame.
+      const hit = Math.round(20 / c.z) / 2;
+      if (hit !== inkHit) { inkHit = hit; inn.style.setProperty('--ink-hit', hit + 'px'); }
       inn.style.transform = `translate(${c.x}px,${c.y}px) scale(${c.z})`;
       // Dot grid stays 22pt on screen but pans with the content.
       el.style.backgroundPosition = `${c.x}px ${c.y}px`;
@@ -63,15 +69,19 @@ export function Board() {
   const tool = s.tool.value;
   const m = marquee.value;
   return (
-    <div ref={cv} class={`canvas${isPlaceTool(tool) ? ' tool-add' : ''}${tool === 'hand' ? ' panning' : ''}`} data-kind={s.kind.value} data-grid={boardPrefs.value.grid}>
+    <div ref={cv} class={`canvas${isPlaceTool(tool) ? ' tool-add' : ''}${tool === 'hand' ? ' panning' : ''}`} data-tool-mode={tool} data-kind={s.kind.value} data-grid={boardPrefs.value.grid}>
       <div ref={inner} class="cv-inner">
         <EdgePaths />
         <NodeLayer />
         <EdgeLabels />
+        <svg class="ink-draft" aria-hidden="true"><path fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
         <ConnectPreview />
         <ResizeHandles />
         <ConnectHandles />
       </div>
+      {isInkTool(tool) && <div class="ink-surface" aria-hidden="true" />}
+      <div class="ink-cursor" hidden />
+      <InkPalette />
       <Empty />
       <SelectionBar />
       <TopicGhost />

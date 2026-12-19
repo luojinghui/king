@@ -1,9 +1,10 @@
 // Pointer, wheel, gesture, keyboard and drag-and-drop handling for the canvas (imperative, no re-render
 // on camera moves: the camera signal is applied as one CSS transform by Board.tsx).
-import { batch, type Signal } from '@preact/signals';
+import { batch, effect, type Signal } from '@preact/signals';
 import type { FileListItem } from '../../bridge/schema';
 import type { Box, Tool } from '../model';
-import { PLACE_TOOLS, TEXT_KINDS } from '../model';
+import { inkGesture } from './inkGesture';
+import { isInkTool, PLACE_TOOLS, TEXT_KINDS } from '../model';
 import { post } from '../port';
 import { DRAG_MIME } from '../chrome/Drawer';
 import { clampZ, screenToWorld, zoomAt } from './camera';
@@ -29,18 +30,27 @@ type Drag =
 type Side = 'l' | 'r' | 't' | 'b';
 
 const isPlace = (t: Tool) => (PLACE_TOOLS as readonly Tool[]).includes(t);
-const CHROME = '.dock,.cv-br,.cv-top,.cv-drawer,.menu,.editing,button,input,select,.miss,.cv-prompt,.node-bar,.selbar';
+const CHROME = '.ink-panel,.dock,.cv-br,.cv-top,.cv-drawer,.menu,.editing,button,input,select,.miss,.cv-prompt,.node-bar,.selbar';
 const DRAG_THRESHOLD = 3;
 
 export function attachInteraction(ctl: Controller, el: HTMLElement, ui: InteractionUI): () => void {
   const s = ctl.store;
+  const ink = inkGesture(ctl, el);
+  const stopInk = effect(() => {
+    const tool = s.tool.value;
+    ink.hide();
+    if (isInkTool(tool) && (s.readOnly.value || s.kind.value !== 'canvas')) {
+      ctl.cancelInk?.();
+      ctl.setTool('select');
+    }
+  });
   let drag: Drag | null = null;
   let space = false;
   let gestureZ = 1;
   const local = (e: { clientX: number; clientY: number }) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
   function down(e: PointerEvent) {
-    if (e.button !== 0 && e.button !== 1) return;
+    if (ctl.cancelInk || drag || (e.button !== 0 && e.button !== 1)) return;
     const t = e.target as Element;
     if (ctl.menu.peek() && !t.closest('.menu')) ctl.menu.value = null;
     if (t.closest(CHROME)) return;
@@ -50,9 +60,11 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
     if (e.button === 1 || tool === 'hand' || space) {
       const c = s.camera.peek();
       drag = { type: 'pan', ...base, cx: c.x, cy: c.y };
+      ink.hide();
       el.classList.add('panning');
       return;
     }
+    if (isInkTool(tool)) { ink.start(e); return; }
     if (isPlace(tool)) { drag = { type: 'place', tool, ...base }; return; }
     const edgeEl = t.closest('[data-eid]');
     if (edgeEl && tool === 'select') {
@@ -114,12 +126,13 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
       const id = hit.closest('[data-nid]')?.getAttribute('data-nid');
       if (!id || id === except) continue;
       const n = s.get(id);
-      if (n && n.k !== 'frame') return id;
+      if (n && n.k !== 'frame' && n.k !== 'ink') return id;
     }
     return null;
   }
 
   function hoverTrack(e: PointerEvent) {
+    if (isInkTool(s.tool.peek())) { ink.hover(e); return; }
     if (drag || s.dragging.peek()) return;
     const t = e.target as Element;
     if (t.closest('[data-ch]')) return;   // keep handles while reaching for them
@@ -262,7 +275,8 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
 
   function wheel(e: WheelEvent) {
     const t = e.target as Element;
-    if (t.closest('.cv-drawer,.menu')) return;
+    if (t.closest('.cv-drawer,.menu,.ink-panel')) return;
+    if (ctl.cancelInk) { e.preventDefault(); return; }
     e.preventDefault();
     const c = s.camera.peek();
     if (e.ctrlKey || e.metaKey) {
@@ -278,11 +292,13 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
   function gstart(e: Event) { e.preventDefault(); gestureZ = s.camera.peek().z; }
   function gchange(e: Event) {
     e.preventDefault();
+    if (ctl.cancelInk) return;
     const g = e as GE, p = local(g);
     s.camera.value = zoomAt(s.camera.peek(), clampZ(gestureZ * g.scale), p.x, p.y);
   }
 
   function dbl(e: MouseEvent) {
+    if (isInkTool(s.tool.peek())) return;
     const t = e.target as Element;
     if (t.closest(CHROME)) return;
     const topicEl = t.closest('[data-mid]');
@@ -312,10 +328,15 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
 
   function key(e: KeyboardEvent) {
     const t = e.target as Element | null;
-    if (t && (t.closest?.('input,textarea,select,.editing,[contenteditable="true"]'))) return;
+    if (ctl.cancelInk) {
+      if (e.key === 'Escape') ctl.cancelInk();
+      if (e.key === 'Escape' || e.key === ' ' || e.metaKey || e.ctrlKey) e.preventDefault();
+      return;
+    }
+    if (t && (t.closest?.('input:not([type="range"]),textarea,select,.editing,[contenteditable="true"]'))) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key;
-    if (k === ' ' && !mod) { if (!space) { space = true; el.classList.add('space'); } e.preventDefault(); return; }
+    if (k === ' ' && !mod) { if (!space) { ink.hide(); space = true; el.classList.add('space'); } e.preventDefault(); return; }
     if (mod && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? s.redo() : s.undo(); return; }
     if (mod && k.toLowerCase() === 'y') { e.preventDefault(); s.redo(); return; }
     if (mod && k.toLowerCase() === 'a') { e.preventDefault(); ctl.selectAll(); return; }
@@ -361,7 +382,7 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
     if (!mod && k === 'Process' && ctl.editSelection('')) return;
     if (k === 'Backspace' || k === 'Delete') { e.preventDefault(); ctl.deleteSelection(); return; }
     if ((k === 'Enter' || k === 'F2') && !mod && ctl.editSelection()) { e.preventDefault(); return; }
-    if (!mod && !e.altKey && !e.shiftKey) {
+    if (!mod && !e.altKey && !e.shiftKey && !e.isComposing && !drag) {
       const tk = TOOL_KEYS[k.toLowerCase()];
       if (tk) { ctl.setTool(tk); return; }
     }
@@ -401,6 +422,20 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
     }
   }
 
+  function blur() {
+    ctl.cancelInk?.();
+    if (!drag) ctl.flushSave();
+    ink.hide();
+    space = false;
+    el.classList.remove('space');
+  }
+  function lock(e: Event) {
+    if (ctl.cancelInk) { e.preventDefault(); e.stopPropagation(); }
+  }
+  window.addEventListener('blur', blur);
+  el.addEventListener('pointerleave', ink.hide);
+  el.addEventListener('pointerdown', lock, true);
+  el.addEventListener('click', lock, true);
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointermove', hoverTrack);
   window.addEventListener('pointermove', move);
@@ -416,6 +451,12 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
   document.addEventListener('keydown', key);
   document.addEventListener('keyup', keyUp);
   return () => {
+    stopInk();
+    blur();
+    window.removeEventListener('blur', blur);
+    el.removeEventListener('pointerleave', ink.hide);
+    el.removeEventListener('pointerdown', lock, true);
+    el.removeEventListener('click', lock, true);
     el.removeEventListener('pointerdown', down);
     el.removeEventListener('pointermove', hoverTrack);
     window.removeEventListener('pointermove', move);

@@ -7,7 +7,9 @@ import type { NodeOf, RegionNode } from '../model';
 import type { ShapeKind } from '../../bridge/schema';
 import { isKnown } from '../model';
 import { BoardContext, type Controller } from '../engine/controller';
-import { membersOf, regionFit } from '../engine/geometry';
+import { inkBox, inkGeometry, INKS } from '../engine/ink';
+import { viewRect } from '../engine/camera';
+import { intersects, membersOf, regionFit } from '../engine/geometry';
 import { accentHex, STICKY } from '../theme';
 import { Icon } from '../chrome/Icon';
 import { Card } from '../card/Card';
@@ -35,6 +37,7 @@ export function NodeView({ id }: { id: string }) {
   const cls = `${sel.value ? ' sel' : ''}${hit.value ? ' hit' : ''}${linkFrom.value ? ' linkfrom' : ''}`;
   const pos = { left: n.x, top: n.y };
   switch (n.k) {
+    case 'ink': return <InkView n={n} cls={cls} ctl={ctl} />;
     case 'frame': return <FrameNode n={n} cls={cls} ctl={ctl} />;
     case 'idea': return (
       <div class={`cv-node idea${cls}`} data-nid={n.id} style={pos}>
@@ -60,6 +63,29 @@ export function NodeView({ id }: { id: string }) {
     case 'todo': return <TodoNode n={n} cls={cls} ctl={ctl} />;
     default: return <RegionView n={n} cls={cls} ctl={ctl} />;
   }
+}
+
+/** Retain a small margin to avoid mounting and unmounting paths at the viewport edge. */
+function InkView({ n, cls, ctl }: { n: NodeOf<'ink'>; cls: string; ctl: Controller }) {
+  const s = ctl.store;
+  const visible = useComputed(() => {
+    const node = s.node(n.id)?.value;
+    const v = s.viewport.value, camera = s.camera.value;
+    const rect = viewRect(camera, v.w, v.h), pad = 96 / camera.z;
+    return node?.k === 'ink' && isKnown(node) && intersects(inkBox(node), {
+      x: rect.x - pad, y: rect.y - pad, w: rect.w + 2 * pad, h: rect.h + 2 * pad,
+    });
+  });
+  if (!visible.value) return null;
+  const b = inkBox(n), { d } = inkGeometry(n.points);
+  return (
+    <svg class={`cv-node ink-node${cls}`} data-nid={n.id} style={{ left: b.x, top: b.y }} width={b.w} height={b.h}>
+      <g transform={`translate(${n.x - b.x} ${n.y - b.y})`} fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d={d} stroke={INKS[n.color][1]} stroke-width={n.width} opacity={n.opacity} />
+        <path d={d} class="ink-hit" stroke="transparent" style={{ strokeWidth: `calc(${n.width}px + var(--ink-hit))` }} />
+      </g>
+    </svg>
+  );
 }
 
 function TextField({ ctl, n, tag = 'span' }: { ctl: Controller; n: NodeOf<'idea'> | NodeOf<'text'> | NodeOf<'sticky'> | NodeOf<'shape'>; tag?: 'span' | 'div' }) {

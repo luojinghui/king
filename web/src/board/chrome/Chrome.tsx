@@ -2,8 +2,8 @@
 import { useComputed } from '@preact/signals';
 import { useContext } from 'preact/hooks';
 import { BoardContext, type MenuItem, type MenuSpec } from '../engine/controller';
-import { DIAGRAM_TRAY, DOCK, hintFor, type DockItem } from '../engine/tools';
-import { isGroup, isKnown, PLACE_TOOLS } from '../model';
+import { DIAGRAM_TRAY, dockItems, hintFor, type DockItem } from '../engine/tools';
+import { isInkTool, isGroup, isKnown, PLACE_TOOLS } from '../model';
 import { accentHex } from '../theme';
 import { Icon } from './Icon';
 
@@ -34,12 +34,14 @@ export function Dock() {
   const ctl = useContext(BoardContext);
   const s = ctl.store;
   const tool = s.tool.value, dr = s.drawer.value, tray = ctl.diagramTray.value;
+  const canvas = s.kind.value === 'canvas';
+  const compact = canvas && s.viewport.value.w < 560;
   const armedShape = tool === 'shape' ? s.shapeKind.value : null;
   const ro = s.readOnly.value;
   /** Popover above the dock button `el`, horizontally centered on it. */
   const above = (el: HTMLElement, spec: MenuSpec, h: number, w: number): MenuSpec => {
     const r = el.getBoundingClientRect(), c = ctl.canvasEl!.getBoundingClientRect();
-    return { ...spec, x: r.left - c.left + r.width / 2 - w / 2, y: r.top - c.top - 10 - h };
+    return { ...spec, x: Math.min(c.width - w - 8, r.left - c.left + r.width / 2 - w / 2), y: r.top - c.top - 10 - h };
   };
   const click = (t: NonNullable<DockItem>) => (e: MouseEvent) => {
     const el = e.currentTarget as HTMLElement;
@@ -51,15 +53,30 @@ export function Dock() {
       }
       case 'new': { const m = ctl.newFileMenu(0, 0); ctl.menu.value = above(el, m, 4 * 28 - 4, 210); return; }
       case 'drawer': s.drawer.value = { ...dr, open: !dr.open, query: '' }; return;
-      case 'diagrams': ctl.toggleDiagramTray(); return;
+      case 'diagrams':
+        if (canvas && s.viewport.peek().w < 670) {
+          const items = DIAGRAM_TRAY.map((t) => ({ label: t.title, icon: t.icon, run: () => ctl.setTool(t.tool) }));
+          ctl.menu.value = above(el, { x: 0, y: 0, items }, 94, 210);
+        } else ctl.toggleDiagramTray();
+        return;
       default: ctl.setTool(t.tool);
     }
   };
+  const more = (e: MouseEvent) => {
+    const items: MenuItem[] = [
+      { label: '分组', icon: 'frame', sc: 'F', run: () => ctl.setTool('frame') },
+      { label: '连线', icon: 'link', sc: 'L', run: () => ctl.setTool('link') },
+      { label: '待办清单', icon: 'todo', sc: 'D', run: () => ctl.setTool('todo') },
+      { label: '引入文件', icon: 'import', run: () => { s.drawer.value = { ...dr, open: true, query: '' }; } },
+      'sep', ...DIAGRAM_TRAY.map((t) => ({ label: t.title, icon: t.icon, run: () => ctl.setTool(t.tool) })),
+      'sep', ...ctl.newFileMenu(0, 0).items,
+    ];
+    ctl.menu.value = above(e.currentTarget as HTMLElement, { x: 0, y: 0, items }, 338, 210);
+  };
   return (
     <div class="dock">
-      {DOCK.map((t, i) => {
+      {dockItems(canvas, ro, compact).map((t, i) => {
         if (!t) return <span key={i} class="dsep" />;
-        if (ro && t.tool !== 'select' && t.tool !== 'hand') return null;
         if (t.tool === 'diagrams') {
           return (
             <button key={t.tool} class={`tb tray-t${tray ? ' open' : ''}`} title={tray ? '收起图解' : t.title} data-tool={t.tool} onClick={click(t)}>
@@ -70,12 +87,13 @@ export function Dock() {
         const on = t.tool === 'drawer' ? dr.open : t.tool === tool;
         const icon = t.tool === 'shape' && armedShape ? armedShape : t.icon;
         return (
-          <button key={t.tool} class={`tb${on ? ' on' : ''}${t.tool === 'shape' ? ' more' : ''}`} title={t.title} data-tool={t.tool} onClick={click(t)}>
+          <button key={t.tool} class={`tb${on ? ' on' : ''}${t.tool === 'shape' ? ' more' : ''}`} title={t.title} data-tool={t.tool} aria-label={t.title} aria-pressed={on} onClick={click(t)}>
             <Icon n={icon} />
           </button>
         );
       })}
-      {!ro && (
+      {!ro && compact && <button class="tb" aria-label="更多工具" title="更多工具" onClick={more}><Icon n="more" /></button>}
+      {!ro && (!canvas || s.viewport.value.w >= 670) && (
         <div class={`dock-tray${tray ? ' open' : ''}`} aria-hidden={!tray}>
           {DIAGRAM_TRAY.map((t) => (
             <button key={t.tool} class={`tb${tool === t.tool ? ' on' : ''}`} title={t.title} data-tool={t.tool} tabIndex={tray ? 0 : -1}
@@ -101,7 +119,7 @@ export function ZoomControl() {
   const openMenu = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), c = ctl.canvasEl!.getBoundingClientRect();
     ctl.menu.value = {
-      x: r.right - c.left - 210, y: r.top - c.top - 6 - 3 * 28 - 10, items: [
+      x: r.right - c.left - 210, y: r.top - c.top < 110 ? r.bottom - c.top + 8 : r.top - c.top - 6 - 3 * 28 - 10, items: [
         { label: '适配全部', icon: 'fit', sc: '⇧1', run: () => ctl.fitAll() },
         { label: '适配选中', sc: '⇧2', run: () => ctl.fitSelection(), disabled: !ctl.store.selection.peek().length },
         { label: '100%', sc: '⌘0', run: () => ctl.zoomTo(1) },
@@ -163,7 +181,7 @@ export function Menu() {
 export function Empty() {
   const ctl = useContext(BoardContext);
   const s = ctl.store;
-  if (!s.loaded.value || s.order.value.length) return null;
+  if (!s.loaded.value || s.order.value.length || isInkTool(s.tool.value)) return null;
   return (
     <div class="cv-empty">
       <b>空白画板</b>双击空白处快速新建图形、待办或图解；从「引入文件」放入文档或网页<br />拖动空白处框选 · 双指滑动或按住空格拖动平移 · 拖动节点边上的 ＋ 连线

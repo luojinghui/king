@@ -10,9 +10,13 @@ import { boardPrefs } from './prefs';
 export type DockAction = Tool | 'drawer' | 'new' | 'diagrams';
 export type DockItem = { tool: DockAction; icon: IconName; title: string } | null;
 
-/** Bottom dock (one layout for every board). 「图解」 toggles the diagram tray. */
-export const DOCK: DockItem[] = [
-  { tool: 'select', icon: 'cursor', title: '选择 V' }, { tool: 'hand', icon: 'hand', title: '平移 H' }, null,
+const NAV: DockItem[] = [
+  { tool: 'select', icon: 'cursor', title: '选择 V' }, { tool: 'hand', icon: 'hand', title: '平移 H' },
+];
+const INK: DockItem[] = [
+  { tool: 'brush', icon: 'brush', title: '画笔 B' }, { tool: 'eraser', icon: 'eraser', title: '橡皮擦 E' },
+];
+const CONTENT: DockItem[] = [
   { tool: 'frame', icon: 'frame', title: '分组 F' }, { tool: 'sticky', icon: 'sticky', title: '便签 S' },
   { tool: 'text', icon: 'text', title: '文本 T' }, { tool: 'shape', icon: 'shape', title: '图形 R' },
   { tool: 'link', icon: 'link', title: '连线 L' }, { tool: 'todo', icon: 'todo', title: '待办清单 D' }, null,
@@ -20,6 +24,16 @@ export const DOCK: DockItem[] = [
   { tool: 'drawer', icon: 'import', title: '引入文件（文档 / 网页 / PDF / 图片）' }, null,
   { tool: 'diagrams', icon: 'diagram', title: '图解：思维导图 / 流程图 / 时序图' },
 ];
+
+export const DOCK = [...NAV, null, ...INK, null, ...CONTENT];
+const FLOW_DOCK = [...NAV, null, ...CONTENT];
+const SMALL_DOCK = [...NAV, null, ...INK, null, ...CONTENT.filter((i) => i && ['sticky', 'text', 'shape'].includes(i.tool))];
+
+export function dockItems(canvas: boolean, readOnly: boolean, compact: boolean) {
+  if (readOnly) return NAV;
+  if (!canvas) return FLOW_DOCK;
+  return compact ? SMALL_DOCK : DOCK;
+}
 
 /** Diagram tray revealed by 「图解」. */
 export const DIAGRAM_TRAY: { tool: Tool; icon: IconName; title: string }[] = [
@@ -33,7 +47,7 @@ export const SHAPES: { k: ShapeKind; title: string }[] = [
   { k: 'rect', title: '矩形' }, { k: 'round', title: '圆角矩形' }, { k: 'ellipse', title: '椭圆' }, { k: 'diamond', title: '菱形' },
 ];
 
-export const TOOL_KEYS: Record<string, Tool> = { v: 'select', h: 'hand', f: 'frame', s: 'sticky', t: 'text', l: 'link', r: 'shape', d: 'todo' };
+export const TOOL_KEYS: Record<string, Tool> = { b: 'brush', e: 'eraser', v: 'select', h: 'hand', f: 'frame', s: 'sticky', t: 'text', l: 'link', r: 'shape', d: 'todo' };
 
 /** Default shape sizes (world units). */
 export const SHAPE_SIZE: Record<ShapeKind, [number, number]> = { rect: [160, 90], round: [160, 90], ellipse: [150, 100], diamond: [150, 110] };
@@ -68,6 +82,8 @@ export function refNode(card: Pick<CardData, 'ref' | 'type'>, x: number, y: numb
 }
 
 export const hintFor = (tool: Tool, linkFrom: string | null) =>
-  tool === 'link' ? (linkFrom ? '选择终点节点' : '选择起点节点')
+  tool === 'brush' ? '拖动绘制 · 空格拖动平移 · Esc 退出画笔'
+    : tool === 'eraser' ? '扫过整笔擦除 · B 返回画笔 · Esc 退出'
+    : tool === 'link' ? (linkFrom ? '选择终点节点' : '选择起点节点')
     : (PLACE_TOOLS as readonly Tool[]).includes(tool) ? '点击画布放置 · esc 取消'
       : '拖动空白处框选 · 双指滑动 / 空格+拖动平移 · 双击空白处新建 · 选中后直接打字编辑';

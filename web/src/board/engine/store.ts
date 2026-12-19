@@ -100,8 +100,14 @@ export class BoardStore {
   load(doc: BoardDocument, id = this.docId) {
     batch(() => {
       this.docId = id;
-      this.sigs.clear();
-      for (const n of doc.nodes) this.sigs.set(n.id, signal(n));
+      // Keyed node views can survive a reload. Keep their signal subscribed to the new data.
+      const previous = this.sigs;
+      this.sigs = new Map();
+      for (const n of doc.nodes) {
+        const sig = previous.get(n.id) ?? signal(n);
+        sig.value = n;
+        this.sigs.set(n.id, sig);
+      }
       this.kind.value = doc.kind;
       this.order.value = doc.nodes.map((n) => n.id);
       this.edges.value = doc.edges;
@@ -230,7 +236,8 @@ export class BoardStore {
       for (const [id, p] of origin) {
         const n = this.get(id);
         if (!n) continue;
-        const x = Math.round(p.x + dx), y = Math.round(p.y + dy);
+        const x = n.k === 'ink' ? p.x + dx : Math.round(p.x + dx);
+        const y = n.k === 'ink' ? p.y + dy : Math.round(p.y + dy);
         if (n.x !== x || n.y !== y) this.setNode({ ...n, x, y } as BoardNode);
       }
     });
@@ -263,7 +270,7 @@ export class BoardStore {
   undo() { this.step(true); }
   redo() { this.step(false); }
   private step(undo: boolean) {
-    if (this.open) return;
+    if (this.open || this.readOnly.peek()) return;
     const from = undo ? this.undoStack : this.redoStack, to = undo ? this.redoStack : this.undoStack;
     const st = from.peek();
     const e = st[st.length - 1];

@@ -5,7 +5,8 @@ import type { Accent, BoardNode, CardData, FileListItem, FileRef, FindResult, Mi
 import { refKey } from '../../bridge/schema';
 import type { Box, NodePatch, Pt, Tool } from '../model';
 import type { IconName } from '../icons';
-import { isGroup, isKnown, TEXT_KINDS } from '../model';
+import { inkStyle } from './ink';
+import { isInkTool, isGroup, isKnown, TEXT_KINDS } from '../model';
 import { post, request } from '../port';
 import { addChild, addSibling, findTopic, moveTopic, neighbour, removeTopic, renameTopic, toggleCollapse, topic } from '../diagrams/mind';
 import { flowToShapes, flowTemplate, mindToShapes, type ShapeGroup } from '../diagrams/shapes';
@@ -33,6 +34,11 @@ const readTray = () => { try { return localStorage.getItem(TRAY_KEY) === '1'; } 
 
 export class Controller {
   readonly store = new BoardStore();
+  readonly ink = signal({ pen: inkStyle({}), marker: inkStyle({ brush: 'marker' }) });
+  readonly brush = signal<'pen' | 'marker'>('pen');
+  readonly paletteClosed = signal(false);
+  /** While drawing, hold the camera fixed and keep the draft out of history and saves. */
+  cancelInk: (() => void) | null = null;
   canvasEl: HTMLElement | null = null;
   /** Popup menu (screen coords relative to the canvas). */
   readonly menu = signal<MenuSpec | null>(null);
@@ -88,7 +94,10 @@ export class Controller {
 
   // ---------- selection & tools ----------
   select(ids: string[], opts: { fit?: boolean } = {}) {
+    if (this.cancelInk) return;
     batch(() => {
+      if (ids.length && isInkTool(this.store.tool.peek())) this.setTool('select');
+      this.paletteClosed.value = false;
       this.store.selection.value = ids.filter((id) => this.store.get(id));
       this.store.selEdge.value = null;
       const ms = this.store.mindSel.peek();
@@ -109,7 +118,21 @@ export class Controller {
     this.diagramTray.value = open;
     try { localStorage.setItem(TRAY_KEY, open ? '1' : '0'); } catch { /* storage unavailable */ }
   }
-  setTool(t: Tool) { batch(() => { this.store.tool.value = t; this.store.linkFrom.value = null; }); }
+  setTool(t: Tool) {
+    const s = this.store;
+    if (this.cancelInk || (isInkTool(t) && (s.readOnly.peek() || s.kind.peek() !== 'canvas'))) return;
+    batch(() => {
+      if (isInkTool(t)) {
+        this.clearSelection();
+        s.hover.value = null;
+        s.drawer.value = { ...s.drawer.peek(), open: false };
+        this.menu.value = null;
+        this.paletteClosed.value = false;
+      }
+      s.tool.value = t;
+      s.linkFrom.value = null;
+    });
+  }
 
   deleteSelection() {
     const s = this.store;
@@ -131,7 +154,7 @@ export class Controller {
     const s = this.store;
     for (const id of ids) {
       const n = s.get(id), b = n && boxOf(n);
-      if (!n || !b || n.k === 'frame') continue;
+      if (!n || !b || n.k === 'frame' || n.k === 'ink') continue;
       const all = s.peekAll();
       if (all.some((f) => f.k === 'frame' && inside(b, boxOf(f)!))) continue;
       const f = hostFrame(all, n);
@@ -215,7 +238,7 @@ export class Controller {
 
   /** Quick connect: edge to an existing node. */
   connect(from: string, to: string) {
-    if (from === to || !this.store.get(to)) return;
+    if (from === to || !this.store.get(to) || this.store.get(from)?.k === 'ink' || this.store.get(to)?.k === 'ink') return;
     const dup = this.store.edges.peek().some((e) => (e.a === from && e.b === to));
     if (!dup) this.store.addEdge({ id: newId('e'), a: from, b: to });
     this.select([to]);
@@ -227,7 +250,7 @@ export class Controller {
    */
   connectNew(from: string, at: Pt | 'l' | 'r' | 't' | 'b') {
     const src = this.store.get(from), sb = src && boxOf(src);
-    if (!src || !sb) return;
+    if (!src || !sb || src.k === 'ink') return;
     const kind: ShapeKind = src.k === 'shape' ? src.shape : 'rect';
     const [w, h] = src.k === 'shape' ? [src.w, src.h] : SHAPE_SIZE[kind];
     let c: Pt;
@@ -311,7 +334,7 @@ export class Controller {
   }
 
   link(a: string, b: string) {
-    if (a === b) return;
+    if (a === b || this.store.get(a)?.k === 'ink' || this.store.get(b)?.k === 'ink') return;
     this.store.addEdge({ id: newId('e'), a, b });
     batch(() => { this.setTool('select'); this.select([b]); });
   }
@@ -364,10 +387,18 @@ export class Controller {
 
   // ---------- node edits ----------
   patchNode(id: string, patch: NodePatch) {
-    this.store.update(id, (n) => ({ ...n, ...patch } as BoardNode));
+    if (this.cancelInk) return;
+    this.store.update(id, (n) => {
+      if (n.k !== 'ink') return { ...n, ...patch } as BoardNode;
+      if (!isKnown(n) || this.store.kind.peek() !== 'canvas') return n;
+      const style = inkStyle({ ...n, ...patch });
+      return style.brush === n.brush && style.color === n.color && style.width === n.width && style.opacity === n.opacity
+        ? n : { ...n, ...style };
+    });
   }
 
   openRef(ref: FileRef) {
+    this.flushSave();
     const s = this.store;
     post({ v: 1, type: 'nav.open', ref, from: { camera: s.camera.peek(), selection: s.selection.peek() } });
   }

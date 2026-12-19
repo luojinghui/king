@@ -56,7 +56,13 @@ export type FlowEdge = [string, Side, string, Side, string?];
 export type SeqMsg = [number, number, string, boolean?];
 
 interface NodeBase { id: string; x: number; y: number }
+export type InkColor = 'ink' | 'blue' | 'violet' | 'green' | 'red' | 'orange' | 'yellow' | 'pink';
+export type InkPoint = [number, number];
+export interface InkStyle { brush: 'pen' | 'marker'; color: InkColor; width: number; opacity: number }
+export interface InkNode extends NodeBase, InkStyle { k: 'ink'; points: InkPoint[] }
+
 export type BoardNode =
+  | InkNode
   | (NodeBase & { k: 'frame'; w: number; h: number; title: string; color: Accent; collapsed?: boolean })
   | (NodeBase & { k: 'idea'; t: string; sub?: string })
   | (NodeBase & { k: 'text'; t: string; sub?: string; w?: number; size?: number; bold?: boolean; color?: Accent })
@@ -138,9 +144,9 @@ export type EdgeStyle = 'curve' | 'elbow' | 'straight';
 /** Board preferences: canvas grid, edge routing, default direction of new mind maps. */
 export interface BoardPrefs { grid: BoardGrid; edge: EdgeStyle; mindDir: MindDir }
 
-export type BoardTool = 'select' | 'hand' | 'frame' | 'sticky' | 'text' | 'link' | 'mind' | 'flow' | 'seq' | 'shape' | 'todo';
+export type BoardTool = 'brush' | 'eraser' | 'select' | 'hand' | 'frame' | 'sticky' | 'text' | 'link' | 'mind' | 'flow' | 'seq' | 'shape' | 'todo';
 export type BoardNodePatch = Partial<{
-  shape: ShapeKind; title: string; color: Accent | StickyColor; dir: MindDir; t: string; sub: string; w: number; h: number; collapsed: boolean;
+  shape: ShapeKind; title: string; color: Accent | StickyColor | InkColor; brush: InkStyle['brush']; width: number; opacity: number; dir: MindDir; t: string; sub: string; w: number; h: number; collapsed: boolean;
 }>;
 
 export interface FindResult { count: number; index: number }
@@ -154,7 +160,7 @@ export interface SaveResult { ok: boolean; rev?: string; error?: string }
 // ---------- web -> native ----------
 
 export interface OutlineItem { level: number; text: string; index: number }
-export interface LayerItem { id: string; kind: BoardNode['k']; label: string; depth: number; color?: Accent }
+export interface LayerItem { id: string; kind: BoardNode['k']; label: string; depth: number; color?: Accent | InkColor }
 
 export type WebToNative =
   | { v: 1; type: 'ready'; surface: 'md-editor' | 'code-editor' | 'board' | 'diff-view' }
