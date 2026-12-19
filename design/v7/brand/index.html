@@ -201,7 +201,7 @@ body.reduce .pop{display:none}
   <div class="grp"><span>找 King 玩</span>
     <button class="pill" data-play="bump">顶一下</button>
     <button class="pill" data-play="push">推一推</button>
-    <button class="pill" data-play="flip">顶飞 g</button>
+    <button class="pill" data-play="flip">顶起 g</button>
   </div>
   <div class="grp"><span>主题</span><span id="themes" style="display:flex;gap:6px"></span></div>
   <div class="grp">
@@ -241,7 +241,7 @@ body.reduce .pop{display:none}
     <tr><td>找 King 玩</td><td>跑到「King」旁边，转身面向它，随机做一件事：<br>
       <b>顶一下</b>：后缩蓄力、向前一顶，g → n → i → K 像多米诺一样依次被撞得歪一下再弹回；<br>
       <b>推一推</b>：身体前倾、小脚倒腾、咬牙使劲，字母被慢慢挤歪，松手时整排弹回、自己往后一仰，冒出一滴汗；<br>
-      <b>顶飞 g</b>：起跳用头顶 g，g 转着飞起再弹回原位，其他字母跟着轻轻一颤。<br>
+      <b>顶起 g</b>：起跳用头顶 g，g 保持正立，轻轻弹起再落回原位，其他字母跟着轻轻一颤。<br>
       结束后眯眼笑着跳一下。平时每次停留后约有 15% 的机率自己去玩。</td></tr>
     <tr><td>AI 执行中</td><td>小跑回到「King」旁边，小芽变成旋转的强调色 ✦，眼睛眯成专注的样子，原地小步颠。</td></tr>
     <tr><td>AI 完成</td><td>连跳两下，冒出一颗 ✦，随后回到平时。</td></tr>
@@ -333,9 +333,9 @@ class Mascot{
         at(D+250,()=>{c.remove('push','strain');c.add('tumble');L.forEach(l=>{l.tx=0;l.tr=0;l.vx+=12});this.x=0;this.pop('sweat','💧')});
         at(D+560,()=>c.remove('tumble'));
         at(D+800,()=>this.cheer(id));
-      }else{ // flip：顶飞 g
+      }else{ // flip：顶起 g
         this.hop();
-        at(250,()=>{L[3].vy-=230;L[3].vr+=720;L[3].vx-=10;this.pop('dust','·');
+        at(250,()=>{L[3].vy-=180;this.pop('dust','·');
           [2,1,0].forEach((i,k)=>at(60+k*50,()=>{L[i].vy-=40-k*10;L[i].vr+=k%2?-40:50}))});
         at(900,()=>this.cheer(id));
       }
@@ -438,7 +438,7 @@ if(SHOT&&PLAY){mascots.forEach(m=>{m.x=PLAY==='push'?-3.5:0;m.until=Infinity;m.a
   const set=(i,x,y,r)=>L[i].el.style.transform=`translate(${x}px,${y}px) rotate(${r}deg)`;
   if(PLAY==='push'){c.add('push','strain');[[3,-3.6,0,-7],[2,-2.5,0,-4],[1,-1.5,0,-2.5],[0,-.7,0,-1]].forEach(a=>set(...a))}
   if(PLAY==='bump'){c.add('lunge');[[3,-3,-1,-12],[2,-2,0,-7],[1,-1,0,-3]].forEach(a=>set(...a))}
-  if(PLAY==='flip'){c.add('hop');set(3,-1,-9,40);set(2,0,-1.5,3)}
+  if(PLAY==='flip'){c.add('hop');set(3,0,-6,0);set(2,0,-1.5,3)}
   m.apply()})}
 else requestAnimationFrame(loop);
 if(q.get('auto'))setTimeout(()=>mascots.forEach(m=>m.play(q.get('auto'))),100); // 调试：?auto=bump|push|flip

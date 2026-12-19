@@ -10,7 +10,7 @@ import AppKit
 final class MascotModel {
     enum Mode { case idle, busy, done, sleep }
     enum Action { case rest, walk, play }
-    enum Play: CaseIterable { case bump, push, flip }
+    enum Play: CaseIterable { case bump, push, bounce }
     enum Pose { case none, windup, lunge, tumble }
     enum Face { case normal, happy, focus, sleep, strain }
     enum ParticleKind { case heart, star, z, sweat, dust }
@@ -22,13 +22,8 @@ final class MascotModel {
     }
     struct Letter {
         var x = Spring(), y = Spring(), r = Spring()
-        /// Ballistic flight (顶飞): vertical motion under gravity, one full turn, then a couple of small bounces.
-        var airborne = false
-        var launched = 0.0
-        var isAtRest: Bool { !airborne && x.isAtRest && y.isAtRest && r.isAtRest }
+        var isAtRest: Bool { x.isAtRest && y.isAtRest && r.isAtRest }
     }
-    static let gravity = 700.0
-    static let flipLaunch = 135.0
 
     /// Geometry, in points.
     static let size = CGSize(width: 26, height: 28)
@@ -265,11 +260,10 @@ final class MascotModel {
             }
             at(1.86) { $0.setPose(.none) }
             at(2.1) { $0.cheer() }
-        case .flip:
+        case .bounce:
             hop()
             at(0.25) { m in
-                m.letters[3] = Letter(y: Spring(velocity: -Self.flipLaunch), airborne: true, launched: m.now)
-                m.letters[3].x.velocity -= 10
+                m.letters[3].y.velocity -= 180
                 m.spawn(.dust)
                 for (k, i) in [2, 1, 0].enumerated() {
                     m.at(0.06 + Double(k) * 0.05) { m in
@@ -331,28 +325,11 @@ final class MascotModel {
         for _ in 0..<3 {
             for i in letters.indices {
                 s(&letters[i].x)
-                if letters[i].airborne { fly(&letters[i], h) } else { s(&letters[i].y); s(&letters[i].r) }
+                s(&letters[i].y)
+                s(&letters[i].r)
             }
         }
         for i in letters.indices where letters[i].isAtRest { letters[i] = Letter() }
-    }
-
-    private func fly(_ l: inout Letter, _ h: Double) {
-        l.y.velocity += Self.gravity * h
-        l.y.value += l.y.velocity * h
-        let flight = 2 * Self.flipLaunch / Self.gravity
-        l.r.value = min(1, (now - l.launched) / flight) * 360
-        guard l.y.value >= 0, l.y.velocity > 0 else { return }
-        l.y.value = 0
-        l.r.value = 0
-        l.y.velocity = -l.y.velocity * 0.32
-        if abs(l.y.velocity) < 30 {
-            l.airborne = false
-            l.y.velocity = 0
-            l.r.velocity = 90
-        } else {
-            l.launched = now - 1e3   // later bounces don't spin
-        }
     }
 
     // MARK: Frame output
@@ -536,7 +513,7 @@ struct BrandHeader: View {
                 Text(String(ch))
                     .font(.ui(size: 20, weight: .semibold))
                     .kerning(-0.2)
-                    .rotationEffect(.degrees(l.r.value), anchor: l.airborne ? .center : UnitPoint(x: 0.5, y: 0.88))
+                    .rotationEffect(.degrees(l.r.value), anchor: UnitPoint(x: 0.5, y: 0.88))
                     .offset(x: l.x.value, y: l.y.value)
             }
         }
