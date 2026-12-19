@@ -8,6 +8,7 @@ struct ToolbarView: View {
     @Bindable var settings: AppSettings
     @Environment(\.kingColors) private var kingColors
     let layout: ShellLayout
+    let showsKeyboardFocus: Bool
 
     var body: some View {
         HStack(spacing: 2) {
@@ -16,6 +17,8 @@ struct ToolbarView: View {
             ToolbarButton(symbol: "sidebar.left", help: layout.showSidebar ? "隐藏左栏 ⌘\\" : "显示左栏 ⌘\\") {
                 workspace.toggleSidebar(fits: layout.sidebarFits)
             }
+            // macOS can give the first button focus at launch, before any keyboard navigation.
+            .focusEffectDisabled(!showsKeyboardFocus)
             .padding(.trailing, 4)
             ToolbarButton(symbol: "chevron.left", help: "后退 ⌘[", disabled: !workspace.canGoBackInContext) {
                 workspace.goBackInContext()

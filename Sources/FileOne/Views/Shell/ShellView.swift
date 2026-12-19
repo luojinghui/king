@@ -25,6 +25,7 @@ struct ShellLayout: Equatable {
 struct ShellView: View {
     @Bindable var workspace: Workspace
     @Bindable var settings: AppSettings
+    @State private var showsKeyboardFocus = false
     @State private var renameText = ""
     @State private var aiInputHeight: CGFloat = 96
     var theme = ThemeService.shared
@@ -35,7 +36,8 @@ struct ShellView: View {
             let focus = workspace.isFocusMode
             VStack(spacing: 0) {
                 if !focus {
-                    ToolbarView(workspace: workspace, settings: settings, layout: layout)
+                    ToolbarView(workspace: workspace, settings: settings, layout: layout,
+                                showsKeyboardFocus: showsKeyboardFocus)
                 }
                 HStack(spacing: 0) {
                     if !focus && layout.showSidebar {
@@ -61,7 +63,7 @@ struct ShellView: View {
             }
         }
         .background(WindowAccessor(workspace: workspace, focusMode: workspace.isFocusMode))
-        .background(ShellKeyMonitor { workspace.handleEscape() })
+        .background(ShellEventMonitor(handle: handleShellEvent))
         .ignoresSafeArea()
         .background(theme.colors.win)
         .environment(\.kingColors, theme.colors)
@@ -114,6 +116,17 @@ struct ShellView: View {
         } message: {
             Text(workspace.errorMessage ?? "")
         }
+    }
+
+    private func handleShellEvent(_ event: NSEvent) -> Bool {
+        if event.type != .keyDown {
+            showsKeyboardFocus = false
+        } else if event.keyCode == 48 { // Tab or Shift-Tab
+            showsKeyboardFocus = true
+        } else if event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
+            return workspace.handleEscape()
+        }
+        return false
     }
 
     private var mainArea: some View {
@@ -215,21 +228,20 @@ struct ColumnDivider: View {
     private func clamp(_ w: CGFloat) -> CGFloat { min(max(w, range.lowerBound), range.upperBound) }
 }
 
-/// esc for the shell (close quick open / find, leave focus mode) even when a web view or text
-/// view has keyboard focus. Unhandled presses pass through.
-struct ShellKeyMonitor: NSViewRepresentable {
-    let onEscape: () -> Bool
+/// Observe navigation and handle Escape even when a web view or text view has focus.
+struct ShellEventMonitor: NSViewRepresentable {
+    let handle: (NSEvent) -> Bool
 
     func makeNSView(context: Context) -> MonitorView {
         let v = MonitorView()
-        v.onEscape = onEscape
+        v.handle = handle
         return v
     }
 
-    func updateNSView(_ v: MonitorView, context: Context) { v.onEscape = onEscape }
+    func updateNSView(_ v: MonitorView, context: Context) { v.handle = handle }
 
     final class MonitorView: NSView {
-        var onEscape: (() -> Bool)?
+        var handle: ((NSEvent) -> Bool)?
         private var monitor: Any?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -238,11 +250,9 @@ struct ShellKeyMonitor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
-                      event.keyCode == 53,
-                      event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return event }
-                let handled = MainActor.assumeIsolated { self.onEscape?() ?? false }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+                guard let self, let window = self.window, event.window === window, window.attachedSheet == nil else { return event }
+                let handled = MainActor.assumeIsolated { self.handle?(event) ?? false }
                 return handled ? nil : event
             }
         }
