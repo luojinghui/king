@@ -7,6 +7,8 @@ King 的版本变更记录。新改动写在 `## [Unreleased]` 下；执行 `scr
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-19
+
 ### 新增
 
 - 「设置 → AI」新增自定义 API。填写服务地址、模型 ID 和 API Key，即可测试连接并使用兼容 OpenAI Chat Completions 的服务，无需安装 CLI。配置保存在 macOS 钥匙串中。
