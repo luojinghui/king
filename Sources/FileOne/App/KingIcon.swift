@@ -2,15 +2,20 @@ import AppKit
 
 // Shared by the settings previews, the running app and scripts/make-icon.sh.
 enum KingIcon: String, CaseIterable {
-    case ink, type, summit, pages, moon
+    // Preserve the raw values stored in the appIcon preference.
+    case ink
+    case prince = "type"
+    case wisp = "summit"
+    case cat = "pages"
+    case planet = "moon"
 
-    private var palette: (name: String, tile: Int, base: Int) {
+    private var palette: (name: String, tile: Int, mark: Int) {
         switch self {
-        case .ink:    ("曜黑", 0x0B0B0B, 0x0B0B0B)
-        case .type:   ("墨锋", 0xFFFFFF, 0xF1F1F3)
-        case .summit: ("折峰", 0x4A7BFF, 0x162ADF)
-        case .pages:  ("旋叶", 0xC4FFE6, 0x73E1C1)
-        case .moon:   ("星轨", 0x3D2C69, 0x100E1C)
+        case .ink:    ("曜黑", 0x0B0B0B, 0xFFFFFF)
+        case .prince: ("小王子", 0xF4F3F0, 0x0A0A09)
+        case .wisp:   ("游灵", 0x1F1F20, 0xFAFAF9)
+        case .cat:    ("机甲猫", 0xE1E2E4, 0x101011)
+        case .planet: ("小行星", 0x09090A, 0xFFFFFF)
         }
     }
 
@@ -52,10 +57,6 @@ enum KingIcon: String, CaseIterable {
         tile.fill()
         ctx.restoreGState()
 
-        if self != .ink {
-            NSGradient(starting: color(palette.tile), ending: color(palette.base))?
-                .draw(in: tile, angle: -90)
-        }
         tile.addClip()
         drawMark(in: ctx)
 
@@ -64,60 +65,116 @@ enum KingIcon: String, CaseIterable {
     }
 
     private func drawMark(in ctx: CGContext) {
-        // The alternate marks rotate about the tile centre.
-        if self != .ink { ctx.translateBy(x: 512, y: 512) }
-
-        func polygon(_ points: [(CGFloat, CGFloat)]) {
-            ctx.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) })
-            ctx.closePath()
-            ctx.fillPath()
+        func capsule(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {
+            let rect = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
+            let radius = min(width, height) / 2
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
         }
 
+        if self != .ink { ctx.translateBy(x: 512, y: 512) }
+        ctx.setFillColor(color(palette.mark).cgColor)
+        ctx.setStrokeColor(color(palette.tile).cgColor)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+
         switch self {
-        case .ink: drawCrown()
-        case .type:
-            // A double-ended nib between two tapered arcs.
-            ctx.setFillColor(color(0x111114).cgColor)
-            polygon([(-270, -270), (-62, 38), (270, 270), (62, -38)])
-            for _ in 0..<2 {
-                ctx.move(to: CGPoint(x: -226, y: -114))
-                ctx.addCurve(to: CGPoint(x: 141, y: 214), control1: CGPoint(x: -350, y: 132), control2: CGPoint(x: -62, y: 350))
-                ctx.addCurve(to: CGPoint(x: -154, y: -24), control1: CGPoint(x: -59, y: 252), control2: CGPoint(x: -192, y: 80))
-                ctx.closePath()
-                ctx.fillPath()
-                ctx.rotate(by: .pi)
-            }
-        case .summit:
-            // The diagonal gap separates the lower leg of the K.
-            ctx.setFillColor(NSColor.white.cgColor)
-            polygon([(-251, -224), (-158, 233), (-13, 233), (-59, 6), (303, 233), (-86, -224)])
-            polygon([(-26, -224), (129, -41), (268, -224)])
-        case .pages:
-            ctx.setFillColor(color(0x072E2A).cgColor)
-            ctx.rotate(by: 0.16)
-            for _ in 0..<5 {
-                ctx.move(to: CGPoint(x: -14, y: 47))
-                ctx.addCurve(to: CGPoint(x: 225, y: 215), control1: CGPoint(x: -55, y: 231), control2: CGPoint(x: 27, y: 298))
-                ctx.addCurve(to: CGPoint(x: -14, y: 47), control1: CGPoint(x: 132, y: 193), control2: CGPoint(x: 156, y: 120))
-                ctx.fillPath()
-                ctx.rotate(by: 2 * .pi / 5)
-            }
-        case .moon:
-            ctx.setFillColor(NSColor.white.cgColor)
-            ctx.rotate(by: 0.28)
-            ctx.move(to: CGPoint(x: 0, y: 294))
-            ctx.addCurve(to: CGPoint(x: 197, y: 0), control1: CGPoint(x: 33, y: 90), control2: CGPoint(x: 61, y: 58))
-            ctx.addCurve(to: CGPoint(x: 0, y: -294), control1: CGPoint(x: 61, y: -58), control2: CGPoint(x: 33, y: -90))
-            ctx.addCurve(to: CGPoint(x: -197, y: 0), control1: CGPoint(x: -33, y: -90), control2: CGPoint(x: -61, y: -58))
-            ctx.addCurve(to: CGPoint(x: 0, y: 294), control1: CGPoint(x: -61, y: 58), control2: CGPoint(x: -33, y: 90))
+        case .ink:
+            drawCrown()
+        case .prince:
+            ctx.rotate(by: 0.14)
+            capsule(x: 0, y: -61, width: 546, height: 362)
+            capsule(x: -95, y: -61, width: 74, height: 141)
+            ctx.move(to: CGPoint(x: -137, y: 168))
+            ctx.addLine(to: CGPoint(x: -160, y: 242))
+            ctx.addCurve(to: CGPoint(x: -136, y: 261), control1: CGPoint(x: -166, y: 260), control2: CGPoint(x: -153, y: 270))
+            ctx.addLine(to: CGPoint(x: -79, y: 231))
+            ctx.addCurve(to: CGPoint(x: -54, y: 238), control1: CGPoint(x: -69, y: 226), control2: CGPoint(x: -61, y: 230))
+            ctx.addLine(to: CGPoint(x: -16, y: 285))
+            ctx.addCurve(to: CGPoint(x: 16, y: 285), control1: CGPoint(x: -8, y: 295), control2: CGPoint(x: 8, y: 295))
+            ctx.addLine(to: CGPoint(x: 54, y: 238))
+            ctx.addCurve(to: CGPoint(x: 79, y: 231), control1: CGPoint(x: 61, y: 230), control2: CGPoint(x: 69, y: 226))
+            ctx.addLine(to: CGPoint(x: 136, y: 261))
+            ctx.addCurve(to: CGPoint(x: 160, y: 242), control1: CGPoint(x: 153, y: 270), control2: CGPoint(x: 166, y: 260))
+            ctx.addLine(to: CGPoint(x: 137, y: 168))
+            ctx.closePath()
+            ctx.fillPath(using: .evenOdd)
+
+            ctx.setLineWidth(41)
+            ctx.move(to: CGPoint(x: 135, y: -26))
+            ctx.addLine(to: CGPoint(x: 57, y: -65))
+            ctx.addLine(to: CGPoint(x: 135, y: -97))
+            ctx.strokePath()
+
+        case .wisp:
+            ctx.rotate(by: 0.15)
+            ctx.move(to: CGPoint(x: -315, y: -132))
+            ctx.addCurve(to: CGPoint(x: -233, y: 9), control1: CGPoint(x: -275, y: -105), control2: CGPoint(x: -251, y: -69))
+            ctx.addCurve(to: CGPoint(x: 41, y: 224), control1: CGPoint(x: -202, y: 152), control2: CGPoint(x: -104, y: 224))
+            ctx.addCurve(to: CGPoint(x: 290, y: -10), control1: CGPoint(x: 186, y: 224), control2: CGPoint(x: 290, y: 126))
+            ctx.addCurve(to: CGPoint(x: 52, y: -213), control1: CGPoint(x: 290, y: -144), control2: CGPoint(x: 189, y: -213))
+            ctx.addLine(to: CGPoint(x: -218, y: -213))
+            ctx.addCurve(to: CGPoint(x: -117, y: -114), control1: CGPoint(x: -164, y: -191), control2: CGPoint(x: -117, y: -152))
+            ctx.addCurve(to: CGPoint(x: -315, y: -132), control1: CGPoint(x: -159, y: -154), control2: CGPoint(x: -266, y: -169))
+            ctx.closePath()
             ctx.fillPath()
-            for _ in 0..<2 {
-                ctx.move(to: CGPoint(x: -99, y: 130))
-                ctx.addCurve(to: CGPoint(x: -87, y: -104), control1: CGPoint(x: -320, y: 53), control2: CGPoint(x: -275, y: -100))
-                ctx.addCurve(to: CGPoint(x: -99, y: 130), control1: CGPoint(x: -381, y: -179), control2: CGPoint(x: -377, y: 90))
-                ctx.fillPath()
-                ctx.rotate(by: .pi)
+
+            ctx.setLineWidth(43)
+            for x: CGFloat in [0, 163] {
+                ctx.move(to: CGPoint(x: x - 44, y: 6))
+                ctx.addCurve(to: CGPoint(x: x + 44, y: 6), control1: CGPoint(x: x - 34, y: 66), control2: CGPoint(x: x + 34, y: 66))
             }
+            ctx.strokePath()
+
+        case .cat:
+            ctx.move(to: CGPoint(x: -221, y: 117))
+            ctx.addLine(to: CGPoint(x: -221, y: 227))
+            ctx.addCurve(to: CGPoint(x: -178, y: 247), control1: CGPoint(x: -221, y: 253), control2: CGPoint(x: -199, y: 262))
+            ctx.addLine(to: CGPoint(x: -63, y: 171))
+            ctx.addLine(to: CGPoint(x: 63, y: 171))
+            ctx.addLine(to: CGPoint(x: 178, y: 247))
+            ctx.addCurve(to: CGPoint(x: 221, y: 227), control1: CGPoint(x: 199, y: 262), control2: CGPoint(x: 221, y: 253))
+            ctx.addLine(to: CGPoint(x: 221, y: 117))
+            ctx.addCurve(to: CGPoint(x: 79, y: -221), control1: CGPoint(x: 336, y: 12), control2: CGPoint(x: 297, y: -221))
+            ctx.addLine(to: CGPoint(x: -79, y: -221))
+            ctx.addCurve(to: CGPoint(x: -221, y: 117), control1: CGPoint(x: -297, y: -221), control2: CGPoint(x: -336, y: 12))
+            ctx.closePath()
+            capsule(x: 0, y: -34, width: 433, height: 225)
+            ctx.fillPath(using: .evenOdd)
+
+            ctx.setStrokeColor(color(palette.mark).cgColor)
+            ctx.setLineWidth(58)
+            for side: CGFloat in [-1, 1] {
+                ctx.move(to: CGPoint(x: side * 133, y: -9))
+                ctx.addLine(to: CGPoint(x: side * 72, y: -55))
+            }
+            ctx.strokePath()
+
+        case .planet:
+            ctx.rotate(by: -0.35)
+            ctx.move(to: CGPoint(x: -227, y: 3))
+            ctx.addCurve(to: CGPoint(x: 0, y: 241), control1: CGPoint(x: -226, y: 128), control2: CGPoint(x: -132, y: 241))
+            ctx.addCurve(to: CGPoint(x: 227, y: 3), control1: CGPoint(x: 132, y: 241), control2: CGPoint(x: 226, y: 128))
+            ctx.addCurve(to: CGPoint(x: -227, y: 3), control1: CGPoint(x: 142, y: -44), control2: CGPoint(x: -142, y: -44))
+            ctx.closePath()
+            ctx.move(to: CGPoint(x: -176, y: -150))
+            ctx.addCurve(to: CGPoint(x: 176, y: -150), control1: CGPoint(x: -60, y: -175), control2: CGPoint(x: 60, y: -175))
+            ctx.addCurve(to: CGPoint(x: -176, y: -150), control1: CGPoint(x: 89, y: -267), control2: CGPoint(x: -89, y: -267))
+            ctx.closePath()
+            ctx.move(to: CGPoint(x: -252, y: 102))
+            ctx.addCurve(to: CGPoint(x: 252, y: 102), control1: CGPoint(x: -452, y: -139), control2: CGPoint(x: 452, y: -139))
+            ctx.addCurve(to: CGPoint(x: -252, y: 102), control1: CGPoint(x: 562, y: -199), control2: CGPoint(x: -562, y: -199))
+            ctx.closePath()
+            ctx.fillPath()
+
+            // Keep the gaze more upright than the ring.
+            ctx.translateBy(x: 0, y: 74)
+            ctx.rotate(by: 0.19)
+            ctx.setLineWidth(62)
+            for x: CGFloat in [-76, 76] {
+                ctx.move(to: CGPoint(x: x, y: -28))
+                ctx.addLine(to: CGPoint(x: x, y: 28))
+            }
+            ctx.strokePath()
         }
     }
 
