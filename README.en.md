@@ -19,7 +19,9 @@
 - **Connect ideas.** Link project files and screenshots on a canvas. Add sticky notes, draw connections, or sketch a flowchart. Double-click a card to open the original file right where it lives.
 - **Review changes.** Fold unchanged sections in the Git diff viewer and step through edits one at a time.
 
-Once you've configured an AI assistant, press `⌘J` to ask about the current document. The tool may modify files or send content to a model provider.
+Under Settings → AI, choose a local CLI or configure an OpenAI-compatible Chat Completions API. Enter the base URL (such as `https://api.openai.com/v1`), model ID and API key. You can test the connection before saving. King stores the configuration in macOS Keychain.
+
+Press `⌘J` to open the assistant and switch providers. API mode sends your message, recent chat history and explicit attachments. Use `@` to include a text file. King leaves the current document out by default. Local CLIs can also edit files and run commands.
 
 ## Browsing and search performance
 

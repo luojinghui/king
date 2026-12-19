@@ -29,7 +29,7 @@ public struct AIAgentSession: Sendable, Equatable {
     }
 }
 
-/// A running agent CLI, whatever protocol it speaks (spec/v7/13-ai.md §6). Updates use the ACP vocabulary.
+/// A running AI client, whatever protocol it speaks (spec/v7/13-ai.md §6). Updates use the ACP vocabulary.
 public protocol AIAgentClient: AnyObject, Sendable {
     var agent: AIAgentID { get }
     var isRunning: Bool { get }
@@ -48,9 +48,13 @@ public protocol AIAgentClient: AnyObject, Sendable {
 }
 
 public enum AIAgentClients {
-    /// Starts the detected CLI with the protocol it speaks.
-    public static func start(_ status: AIAgentStatus, cwd: URL, path: [String], handlers: AIAgentHandlers) async throws -> any AIAgentClient {
+    /// Starts a local CLI or connects to the configured API.
+    public static func start(_ status: AIAgentStatus, cwd: URL, path: [String], handlers: AIAgentHandlers,
+                             configuration: ChatAPIConfiguration? = nil) async throws -> any AIAgentClient {
         switch status.protocol {
+        case .chatCompletions:
+            guard let configuration else { throw AIError.notInstalled(AIAgentSpec.spec(.api).installHint) }
+            return ChatAPIClient(configuration: configuration, handlers: handlers)
         case .acp: return try await ACPClient.start(status, cwd: cwd, path: path, handlers: handlers)
         case .codexAppServer: return try await CodexAppServerClient.start(status, cwd: cwd, path: path, handlers: handlers)
         }

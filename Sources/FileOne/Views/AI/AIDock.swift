@@ -169,8 +169,9 @@ struct AIInputBar: View {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { assistant.panelExpanded = true }
                 }
             }
-            if ready {
+            if ready || !assistant.readyAgents.isEmpty {
                 AIModelMenu(assistant: assistant, conversation: conversation)
+                    .disabled(conversation.isBusy)
             } else if !loading {
                 SettingsLink { Text("前往设置").font(.ui(size: 11.5)) }
                     .buttonStyle(.link)
@@ -182,9 +183,10 @@ struct AIInputBar: View {
     }
 
     private var placeholder: String {
-        if loading { return "正在加载本地 AI…" }
-        guard ready else { return "未检测到可用的 AI CLI" }
+        if !ready && loading { return "正在加载 AI…" }
+        guard ready else { return assistant.readyAgents.isEmpty ? "请配置 API 或本机 CLI" : "请选择可用的 AI 服务" }
         if conversation.isBusy { return "继续输入，回复完成后发送…" }
+        if conversation.agent == .api { return "问点什么，@ 可发送文本文件内容" }
         return style == .page && conversation.hasOutput ? "继续对话…" : "问点什么，@ 可以引用文件"
     }
 
@@ -246,7 +248,8 @@ struct AIInputBar: View {
 
     private var mentionMatches: [AIMention] {
         guard let q = mentionQuery else { return [] }
-        return AIMention.search(q, workspace: Workspace.shared)
+        let matches = AIMention.search(q, workspace: Workspace.shared)
+        return conversation.agent == .api ? matches.filter { $0.anchor.kind == .document } : matches
     }
 
     private func pick(_ c: ACPCommand, run: Bool) {
@@ -345,14 +348,20 @@ struct AIModelMenu: View {
 
     var body: some View {
         Menu {
-            Section("AI CLI") {
+            Section("AI 服务") {
                 ForEach(assistant.readyAgents) { a in
                     Button { conversation.selectAgent(a.id); assistant.selectedAgent = a.id } label: {
                         if a.id == conversation.agent { Label(a.id.title, systemImage: "checkmark") } else { Text(a.id.title) }
                     }
                 }
             }
-            if let m = conversation.modelOption {
+            if conversation.agent == .api {
+                if let config = assistant.apiConfiguration {
+                    Text("\(config.model) · \(config.endpoint.host ?? config.baseURL)")
+                }
+                SettingsLink { Text("配置 API…") }
+                    .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("ai", forKey: "settingsPane") })
+            } else if let m = conversation.modelOption {
                 Section("模型") {
                     ForEach(m.choices, id: \.value) { c in
                         Button { conversation.choose(c.value, for: m) } label: {
@@ -376,7 +385,7 @@ struct AIModelMenu: View {
         } label: {
             HStack(spacing: 3) {
                 if conversation.warming && conversation.options.isEmpty { ProgressView().controlSize(.mini) }
-                Text(conversation.modelLabel).lineLimit(1)
+                Text(conversation.modelLabel).lineLimit(1).truncationMode(.middle).frame(maxWidth: 200)
                 Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .semibold))
             }
             .font(.ui(size: 12))

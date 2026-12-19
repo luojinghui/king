@@ -36,10 +36,15 @@ final class AIAssistant {
     // MARK: Agents
 
     private(set) var statuses: [AIAgentStatus] = []
+    private(set) var apiConfiguration: ChatAPIConfiguration?
+    private(set) var apiLoadError: String?
+    private(set) var loadedAPI = false
+    private(set) var savingAPI = false
+    @ObservationIgnored private let keychain = ChatAPIKeychain()
     private(set) var detecting = false
     private(set) var detectedOnce = false
     private(set) var searchPath: [String] = []
-    /// CLI for new conversations (the last one picked).
+    /// Provider for new conversations (the last one picked).
     var selectedAgent: AIAgentID { didSet { defaults.set(selectedAgent.rawValue, forKey: "ai.agent") } }
     private(set) var overrides: [AIAgentID: AIAgentOverride]
     /// Options the user picked, per agent (option id → value), re-applied to new sessions.
@@ -191,7 +196,7 @@ final class AIAssistant {
     func newDockConversation() {
         guard let anchor = workspace.aiAnchor ?? dock?.anchor else { return }
         diffVisible = false
-        let c = AgentConversation(anchor: anchor, agent: dock?.agent ?? selectedAgent)
+        let c = AgentConversation(anchor: anchor, agent: selectedAgent)
         dock = c
         panelExpanded = false
         focusRequest += 1
@@ -415,9 +420,45 @@ final class AIAssistant {
 
     // MARK: Detection
 
-    var readyAgents: [AIAgentStatus] { statuses.filter(\.isReady) }
+    private var apiStatus: AIAgentStatus {
+        AIAgentStatus(id: .api, state: apiConfiguration == nil ? .missing : .ready, protocol: .chatCompletions)
+    }
+
+    var readyAgents: [AIAgentStatus] { (statuses + [apiStatus]).filter(\.isReady) }
     var currentStatus: AIAgentStatus? { status(selectedAgent) }
-    func status(_ id: AIAgentID) -> AIAgentStatus? { statuses.first { $0.id == id } }
+    func status(_ id: AIAgentID) -> AIAgentStatus? {
+        id == .api ? apiStatus : statuses.first { $0.id == id }
+    }
+
+    func saveAPI(_ configuration: ChatAPIConfiguration?) async throws {
+        guard !savingAPI, !busyConversations.contains(where: { $0.agent == .api }) else {
+            throw AIError.rpc(code: -1, message: "请等待 API 请求结束或停止生成后再修改配置。")
+        }
+        savingAPI = true
+        defer { savingAPI = false }
+        try await keychain.save(configuration)
+        restartClient(.api)
+        apiConfiguration = configuration
+        apiLoadError = nil
+        if configuration != nil {
+            selectedAgent = .api
+        } else if selectedAgent == .api {
+            selectedAgent = readyAgents.first?.id ?? .codex
+        }
+        for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && (configuration != nil || c.agent == .api) {
+            c.selectAgent(selectedAgent)
+        }
+    }
+
+    /// Explicit connection check. Never sends any conversation content or changes the active client.
+    func testAPI(_ configuration: ChatAPIConfiguration) async throws {
+        let client = ChatAPIClient(configuration: configuration, handlers: handlers(for: .api))
+        defer { client.shutdown() }
+        let stop = try await client.prompt(session: UUID().uuidString, blocks: [
+            .object(["type": .string("text"), "text": .string("Reply with OK.")])
+        ])
+        guard stop == "end_turn" else { throw AIError.rpc(code: -1, message: "测试请求未成功完成。") }
+    }
 
     func detectIfNeeded() {
         if !detectedOnce && !detecting { detect() }
@@ -431,6 +472,18 @@ final class AIAssistant {
         let cached = shellPathFresh ? searchPath : defaults.stringArray(forKey: "ai.searchPath")
         detectTask?.cancel()
         detectTask = Task {
+            if !loadedAPI || apiLoadError != nil {
+                do {
+                    let saved = try await keychain.load()
+                    guard !Task.isCancelled else { return }
+                    apiConfiguration = saved
+                    apiLoadError = nil
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    apiLoadError = error.localizedDescription
+                }
+                loadedAPI = true
+            }
             let result = await Task.detached(priority: .userInitiated) {
                 AIDiscoveryService.detectAll(path: cached, overrides: overrides)
             }.value
@@ -468,7 +521,7 @@ final class AIAssistant {
             c.selectAgent(selectedAgent)
         }
         // Executables may have changed: restart clients on next use.
-        for (id, c) in clients where statuses.first(where: { $0.id == id })?.executable == nil { c.shutdown(); clients[id] = nil }
+        for (id, c) in clients where id != .api && statuses.first(where: { $0.id == id })?.executable == nil { c.shutdown(); clients[id] = nil }
         if isOpen { dock?.prewarm() }
         newPage?.prewarm()
     }
@@ -530,7 +583,8 @@ final class AIAssistant {
         let path = searchPath
         let id = status.id
         let task = Task<any AIAgentClient, Error> {
-            try await AIAgentClients.start(status, cwd: cwd, path: path, handlers: self.handlers(for: id))
+            try await AIAgentClients.start(status, cwd: cwd, path: path, handlers: self.handlers(for: id),
+                                           configuration: id == .api ? self.apiConfiguration : nil)
         }
         connecting[id] = task
         defer { connecting[id] = nil }

@@ -513,8 +513,8 @@ struct AgentInspector: View {
                 InspectorHeading("任务", top: 14)
                 row("状态", status)
                 if conversation.anchor.kind != .none { row("发起位置", conversation.anchor.name) }
-                if let cwd = conversation.cwd { row("工作目录", AIToolRow.abbreviate(cwd.path)) }
-                row("CLI", conversation.agent.title)
+                if conversation.agent != .api, let cwd = conversation.cwd { row("工作目录", AIToolRow.abbreviate(cwd.path)) }
+                row("AI 服务", conversation.agent.title)
                 row("创建", conversation.created.formatted(date: .abbreviated, time: .shortened))
                 if !conversation.changes.isEmpty {
                     InspectorHeading("改动的文件")

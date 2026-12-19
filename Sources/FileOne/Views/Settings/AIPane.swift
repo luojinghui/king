@@ -2,16 +2,28 @@ import SwiftUI
 import AppKit
 import KingServices
 
-/// 设置 → AI (spec/v7/13-ai.md §5, r4): local ACP CLI detection only (King MCP is out of scope).
+/// 设置 → AI (spec/v7/13-ai.md §5).
 struct AIPane: View {
     @Bindable var assistant = AIAssistant.shared
     @State private var editing: AIAgentID?
-    @Environment(\.kingColors) private var colors
+    @State private var editingAPI = false
 
     var body: some View {
-        PaneHeader(title: "AI 助手", subtitle: "只探测并通过 ACP 协议调用本机已有的 CLI，不内置模型与额度。")
+        PaneHeader(title: "AI 助手", subtitle: "可直接连接模型服务，也可使用本机的 CLI。在对话输入框中切换。")
+        SettingsGroup(title: "自定义 API") {
+            SettingRow(title: "OpenAI 兼容接口", detail: apiDetail) {
+                Button("配置…") { editingAPI = true }
+                    .controlSize(.small)
+                    .disabled(!assistant.loadedAPI)
+            }
+        }
+        .sheet(isPresented: $editingAPI) { ChatAPIConfigSheet() }
+        Text("API 会收到当前消息、近期对话、@ 引用的文本文件及附件。不会自动上传当前文档，不能直接修改本机文件。")
+            .font(.ui(size: 11.5)).foregroundStyle(.secondary)
+            .padding(.horizontal, 4).padding(.top, 10)
+
         HStack {
-            Text("本机 ACP CLI 检测").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            Text("本机 CLI 检测").font(.ui(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
             Spacer()
             if assistant.detecting {
                 ProgressView().controlSize(.mini)
@@ -23,7 +35,7 @@ struct AIPane: View {
         .padding(.horizontal, 4)
         .padding(.top, 16)
         SettingsGroup {
-            ForEach(AIAgentID.allCases) { id in
+            ForEach(AIAgentID.localCLIs) { id in
                 row(id, status: assistant.statuses.first { $0.id == id })
             }
         }
@@ -33,6 +45,14 @@ struct AIPane: View {
             .padding(.horizontal, 4).padding(.top, 10)
         .onAppear { if !assistant.detecting { assistant.detect() } }
         .sheet(item: $editing) { id in AIAgentConfigSheet(id: id) }
+    }
+
+    private var apiDetail: String {
+        if let error = assistant.apiLoadError { return error }
+        if let config = assistant.apiConfiguration {
+            return "\(config.model) · \(config.endpoint.host ?? config.baseURL)"
+        }
+        return assistant.loadedAPI ? "填写服务地址、模型 ID 和 API Key 即可使用，无需安装 CLI。" : "正在读取配置…"
     }
 
     private func row(_ id: AIAgentID, status: AIAgentStatus?) -> some View {
@@ -134,6 +154,101 @@ struct AIAgentConfigSheet: View {
             let o = AIAssistant.shared.override(for: id)
             path = o.path
             args = o.arguments
+        }
+    }
+}
+
+private struct ChatAPIConfigSheet: View {
+    @Bindable private var assistant = AIAssistant.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var model = ""
+    @State private var key = ""
+    @State private var error: String?
+    @State private var tested = false
+    @State private var testTask: Task<Void, Never>?
+    @State private var confirmRemoval = false
+
+    private var busy: Bool { testTask != nil || assistant.savingAPI }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("配置自定义 API").font(.ui(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("服务地址（Base URL）")
+                TextField("https://api.openai.com/v1", text: $address)
+                hint("使用 HTTPS 地址，自动补全 /chat/completions。本机服务可用 HTTP。")
+                Text("模型 ID").padding(.top, 6)
+                TextField("填写服务商提供的模型 ID", text: $model)
+                Text("API Key").padding(.top, 6)
+                SecureField(assistant.apiConfiguration?.apiKey.isEmpty == false ? "留空沿用原密钥，更改地址后请重新输入" : "本机服务可留空", text: $key)
+                hint("配置保存在 macOS 钥匙串中。测试会发送一条简短消息，可能产生费用。")
+            }
+            .font(.ui(size: 12, weight: .medium))
+            .textFieldStyle(.roundedBorder)
+            .disabled(busy)
+            .onChange(of: [address, model, key]) { tested = false; error = nil }
+            if let error {
+                Text(error).font(.ui(size: 12)).foregroundStyle(.red)
+            } else if tested {
+                Label("连接成功", systemImage: "checkmark.circle").font(.ui(size: 12)).foregroundStyle(.green)
+            }
+            HStack {
+                if assistant.apiConfiguration != nil {
+                    Button("移除…", role: .destructive) { confirmRemoval = true }.disabled(busy)
+                }
+                Button("测试连接") { test() }.disabled(busy)
+                if busy { ProgressView().controlSize(.small) }
+                Spacer()
+                Button("取消") { testTask?.cancel(); dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(assistant.savingAPI)
+                Button("保存并使用") { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 490)
+        .onAppear {
+            address = assistant.apiConfiguration?.baseURL ?? "https://api.openai.com/v1"
+            model = assistant.apiConfiguration?.model ?? ""
+        }
+        .onDisappear { testTask?.cancel() }
+        .alert("移除 API 配置？", isPresented: $confirmRemoval) {
+            Button("取消", role: .cancel) {}
+            Button("移除", role: .destructive) { save(remove: true) }
+        } message: {
+            Text("服务地址、模型和密钥将从钥匙串中删除。已有对话仍会保留。")
+        }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.ui(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func configuration() throws -> ChatAPIConfiguration {
+        try ChatAPIConfiguration(baseURL: address, model: model, apiKey: key, previous: assistant.apiConfiguration)
+    }
+
+    private func test() {
+        error = nil
+        tested = false
+        testTask = Task {
+            defer { testTask = nil }
+            do {
+                try await assistant.testAPI(configuration())
+                tested = true
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func save(remove: Bool = false) {
+        Task {
+            do {
+                try await assistant.saveAPI(remove ? nil : configuration())
+                dismiss()
+            } catch { self.error = error.localizedDescription }
         }
     }
 }

@@ -73,6 +73,7 @@ public enum AIDiscoveryService {
 
     /// Detects one agent. An override path replaces the search; override arguments replace the launcher's.
     public static func detect(_ id: AIAgentID, path: [String], override: AIAgentOverride? = nil) -> AIAgentStatus {
+        guard id != .api else { return AIAgentStatus(id: id, state: .missing, protocol: .chatCompletions) }
         let spec = AIAgentSpec.spec(id)
         let customArgs = override?.argumentList
         if let p = override?.path.trimmingCharacters(in: .whitespaces), !p.isEmpty {
@@ -92,12 +93,12 @@ public enum AIDiscoveryService {
         return AIAgentStatus(id: id, state: .missing)
     }
 
-    /// Detects every agent. `path` skips the (slow) login-shell lookup, e.g. a PATH cached from an earlier run.
+    /// Detects every local CLI. `path` skips the (slow) login-shell lookup, e.g. a PATH cached from an earlier run.
     public static func detectAll(path: [String]? = nil, overrides: [AIAgentID: AIAgentOverride] = [:]) -> (path: [String], agents: [AIAgentStatus]) {
         let path = path.map { merge($0, fallbackFolders) } ?? searchPath()
-        let agents = Locked([AIAgentStatus?](repeating: nil, count: AIAgentID.allCases.count))
-        DispatchQueue.concurrentPerform(iterations: AIAgentID.allCases.count) { i in
-            let s = detect(AIAgentID.allCases[i], path: path, override: overrides[AIAgentID.allCases[i]])
+        let agents = Locked([AIAgentStatus?](repeating: nil, count: AIAgentID.localCLIs.count))
+        DispatchQueue.concurrentPerform(iterations: AIAgentID.localCLIs.count) { i in
+            let s = detect(AIAgentID.localCLIs[i], path: path, override: overrides[AIAgentID.localCLIs[i]])
             agents.withLock { $0[i] = s }
         }
         return (path, agents.current.compactMap { $0 })

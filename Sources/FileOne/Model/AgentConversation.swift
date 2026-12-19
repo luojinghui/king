@@ -54,7 +54,7 @@ final class AgentConversation: Identifiable {
     /// Attachments still being written to disk.
     private(set) var attachmentsLoading = 0
 
-    /// The CLI this conversation talks to.
+    /// The provider this conversation talks to.
     private(set) var agent: AIAgentID
     private(set) var options: [ACPConfigOption] = []
     private(set) var commands: [ACPCommand] = []
@@ -166,8 +166,7 @@ final class AgentConversation: Identifiable {
     // MARK: Agent & options
 
     func selectAgent(_ id: AIAgentID) {
-        guard id != agent else { return }
-        if phase != .idle { stop() }
+        guard id != agent, phase == .idle else { return }
         agent = id
         dropSession()
         options = []
@@ -182,6 +181,7 @@ final class AgentConversation: Identifiable {
 
     /// 「GPT-5.5 · 中」, or the CLI name before connecting.
     var modelLabel: String {
+        if agent == .api { return hub.apiConfiguration.map { "API · \($0.model)" } ?? agent.title }
         let name = modelOption?.currentChoice?.name ?? agent.title
         return [name, thoughtLabel].compactMap { $0 }.joined(separator: " · ")
     }
@@ -209,7 +209,7 @@ final class AgentConversation: Identifiable {
 
     /// Starts the CLI and a session in the background so `/` commands and the model list are ready.
     func prewarm() {
-        guard sessionID == nil, sessionTask == nil, hub.detectedOnce, hub.status(agent)?.isReady == true else { return }
+        guard agent != .api, sessionID == nil, sessionTask == nil, hub.detectedOnce, hub.status(agent)?.isReady == true else { return }
         warming = true
         Task {
             _ = try? await ensureSession()
@@ -228,10 +228,11 @@ final class AgentConversation: Identifiable {
     @discardableResult
     private func ensureSession() async throws -> (any AIAgentClient, String) {
         guard let status = hub.status(agent), status.isReady else {
-            throw AIError.notInstalled(hub.status(agent).map { AIAgentSpec.spec($0.id).installHint } ?? "未检测到可用的 AI CLI")
+            throw AIError.notInstalled(hub.status(agent).map { AIAgentSpec.spec($0.id).installHint } ?? "请在「设置 → AI」中配置 API 或本机 CLI")
         }
         let cwd = self.cwd ?? hub.workingDirectory(anchor: anchor, references: references)
         let c = try await hub.client(for: status, cwd: cwd)
+        guard agent == status.id else { throw CancellationError() }
         if let sid = sessionID, sessionClient == ObjectIdentifier(c), c.isRunning { return (c, sid) }
         if let t = sessionTask {
             try await t.value
@@ -259,12 +260,13 @@ final class AgentConversation: Identifiable {
             sessionTurns = resumed ? 1 : 0
             options = s.options
             if commands.isEmpty || !s.commands.isEmpty { commands = s.commands }
-            options = await hub.applyPreferences(client: c, session: s.id, agent: agentID, options: options)
+            let updated = await hub.applyPreferences(client: c, session: s.id, agent: agentID, options: options)
+            if sessionID == s.id { options = updated }
         }
         sessionTask = task
-        defer { sessionTask = nil }
+        defer { if sessionTask == task { sessionTask = nil } }
         try await task.value
-        guard let sid = sessionID else { throw CancellationError() }
+        guard let sid = sessionID, sessionClient == ObjectIdentifier(c) else { throw CancellationError() }
         return (c, sid)
     }
 
@@ -303,30 +305,30 @@ final class AgentConversation: Identifiable {
     // MARK: Sending
 
     var canSend: Bool {
-        phase == .idle && attachmentsLoading == 0 && hub.status(agent)?.isReady == true
+        phase == .idle && attachmentsLoading == 0 && (agent != .api || !hub.savingAPI) && hub.status(agent)?.isReady == true
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
     func send() {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Drop `@name` references whose mention was deleted from the text.
         let refs = references
         let atts = attachments
-        // AI 优先: unsaved drafts of the files involved go to disk first, so the agent reads what the user sees.
-        var involved = refs.compactMap(\.url)
-        if let u = anchor.url { involved.append(u) }
-        // The file on screen at this place (e.g. the selected project file) counts too.
-        if let a = workspace.active, workspace.aiAnchor?.placeKey == anchor.placeKey { involved.append(a.url) }
-        workspace.flushDraftsForAI(involved)
-        for u in involved where !FileService.isDirectory(u) && anchor.kind != .webPage { captureBaseline(u.path) }
+        // Only local agents edit files. API mode reads explicit attachments and references from disk.
+        if agent != .api {
+            var involved = refs.compactMap(\.url)
+            if let u = anchor.url { involved.append(u) }
+            if let a = workspace.active, workspace.aiAnchor?.placeKey == anchor.placeKey { involved.append(a.url) }
+            workspace.flushDraftsForAI(involved)
+            for u in involved where !FileService.isDirectory(u) && anchor.kind != .webPage { captureBaseline(u.path) }
+        }
 
         let earlier = transcript()
         draft = ""
         references = []
         attachments = []
         var meta = agent.title
-        if let m = modelOption?.currentChoice?.name { meta += " · \(m)" }
+        if let m = agent == .api ? hub.apiConfiguration?.model : modelOption?.currentChoice?.name { meta += " · \(m)" }
         if let t = thoughtLabel { meta += " · 思考：\(t)" }
         appendItem(AIItem(kind: .user(meta: meta), text: text, attachments: atts, references: refs))
         if title.isEmpty {
@@ -343,7 +345,7 @@ final class AgentConversation: Identifiable {
 
         let gen = generation
         let prompt = text.isEmpty ? "请看附件。" : text
-        let page = anchor.kind == .webPage ? anchor.pageID.flatMap(workspace.browser.page) : nil
+        let page = agent != .api && anchor.kind == .webPage ? anchor.pageID.flatMap(workspace.browser.page) : nil
         turnTask = Task {
             var failed = false
             await hub.acquireSlot()
@@ -357,9 +359,17 @@ final class AgentConversation: Identifiable {
                 phase = .running
                 let ctx = AgentContext(anchor: hub.place(for: anchor), references: refs.compactMap { hub.place(for: $0) },
                                        attachments: atts, supportsImages: c.supportsImages)
-                let carried = sessionTurns == 0 ? earlier : nil
-                sessionTurns += 1
-                let stop = try await c.prompt(session: sid, blocks: ctx.promptBlocks(userText: prompt, earlierConversation: carried))
+                let blocks: [JSONValue]
+                if agent == .api {
+                    blocks = try await Task.detached(priority: .userInitiated) {
+                        try ctx.apiPromptBlocks(userText: prompt, earlierConversation: earlier)
+                    }.value
+                    try Task.checkCancellation()
+                } else {
+                    blocks = ctx.promptBlocks(userText: prompt, earlierConversation: sessionTurns == 0 ? earlier : nil)
+                    sessionTurns += 1
+                }
+                let stop = try await c.prompt(session: sid, blocks: blocks)
                 guard gen == generation else { return }
                 if stop == "cancelled" {
                     appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
@@ -369,9 +379,13 @@ final class AgentConversation: Identifiable {
                     appendItem(AIItem(kind: .notice(isError: true), text: "AI 拒绝了这个请求。"))
                 }
             } catch {
-                guard gen == generation, !(error is CancellationError) else { return }
-                appendItem(AIItem(kind: .notice(isError: true), text: describe(error)))
-                failed = true
+                guard gen == generation else { return }
+                if error is CancellationError || phase == .cancelling {
+                    appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
+                } else {
+                    appendItem(AIItem(kind: .notice(isError: true), text: describe(error)))
+                    failed = true
+                }
             }
             guard gen == generation else { return }
             finishTurn(failed: failed)
@@ -403,12 +417,13 @@ final class AgentConversation: Identifiable {
         }
         phase = .cancelling
         c.cancel(session: sid)
+        if agent == .api { turnTask?.cancel() }
         let gen = generation
         cancelWatchdog = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard gen == generation, phase == .cancelling else { return }
             // The agent ignored the cancel: stop the process; it restarts on the next message.
-            hub.restartClient(agent)
+            if agent != .api { hub.restartClient(agent) }
             generation += 1
             appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
             finishTurn(failed: false)
@@ -447,6 +462,7 @@ final class AgentConversation: Identifiable {
 
     private func describe(_ error: Error) -> String {
         let msg = error.localizedDescription
+        if agent == .api { return msg }
         if msg.lowercased().contains("auth") || msg.contains("登录") {
             return "\(agent.title) 需要先登录：在终端运行 \(AIAgentSpec.spec(agent).loginCommand)"
         }

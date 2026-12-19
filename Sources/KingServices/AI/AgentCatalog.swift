@@ -1,8 +1,9 @@
 import Foundation
 
-/// The local CLIs King can drive over ACP (spec/v7/13-ai.md §1). Data only: how each is found and started.
+/// AI providers available in the composer. Only local CLIs participate in executable discovery.
 public enum AIAgentID: String, CaseIterable, Codable, Sendable, Identifiable {
-    case codex, grok, google
+    case codex, grok, google, api
+    public static let localCLIs: [Self] = [.codex, .grok, .google]
     public var id: String { rawValue }
 
     public var title: String {
@@ -10,6 +11,7 @@ public enum AIAgentID: String, CaseIterable, Codable, Sendable, Identifiable {
         case .codex: return "Codex"
         case .grok: return "Grok"
         case .google: return "Google"
+        case .api: return "自定义 API"
         }
     }
 
@@ -23,6 +25,7 @@ public enum AIAgentProtocol: Sendable, Equatable {
     case acp
     /// Codex's own JSON-RPC app server (`codex app-server`), so plain `codex` installs work without an adapter.
     case codexAppServer
+    case chatCompletions
 }
 
 public struct AIAgentLauncher: Sendable, Equatable {
@@ -48,6 +51,8 @@ public struct AIAgentSpec: Sendable {
 
     public static func spec(_ id: AIAgentID) -> AIAgentSpec {
         switch id {
+        case .api:
+            return AIAgentSpec(id: id, launchers: [], installHint: "请先在「设置 → AI」中配置 API。", loginCommand: "")
         case .codex:
             return AIAgentSpec(id: id, launchers: [AIAgentLauncher(executable: "codex", arguments: ["app-server"], protocol: .codexAppServer),
                                                    AIAgentLauncher(executable: "codex-acp", arguments: [])],
