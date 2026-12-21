@@ -13,40 +13,10 @@ struct ProjectOutlinePanel: View {
     var body: some View {
         let selectedRel = model.rel(for: selection) ?? ""
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
-                if model.git.isRepo {
-                    ModeSwitch(model: model, selection: selection)
-                    Spacer(minLength: 4)
-                } else {
-                    Text("目录大纲")
-                        .font(.ui(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if model.showsChanges {
-                    ToolbarButton(symbol: "list.bullet", help: "列表", isOn: changesLayout == "list") { changesLayout = "list" }
-                    ToolbarButton(symbol: "list.bullet.indent", help: "按目录", isOn: changesLayout == "tree") { changesLayout = "tree" }
-                    ToolbarButton(symbol: "arrow.clockwise", help: "刷新") { model.refresh() }
-                } else {
-                    let anyExpanded = model.expanded.contains { !$0.isEmpty }
-                    ToolbarButton(symbol: "scope", help: "聚焦当前文件 ⌥⌘L", disabled: selectedRel.isEmpty) {
-                        model.focus(on: selection)
-                    }
-                    ToolbarButton(symbol: anyExpanded ? FoldChevronsIcon.collapse : FoldChevronsIcon.expand,
-                                  help: anyExpanded ? "全部折叠" : "全部展开") {
-                        if anyExpanded { model.collapseAll() } else { model.expandAll() }
-                    }
-                    ToolbarButton(symbol: "arrow.clockwise", help: "刷新（重新扫描目录）") { model.refresh() }
-                    ToolbarButton(symbol: "folder", help: "在 Finder 中显示") {
-                        if let root = model.root { FileService.revealInFinder(root) }
-                    }
-                }
-                Rectangle()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(width: 1, height: 14)
-                    .padding(.horizontal, 3)
-                    .accessibilityHidden(true)
-                ToolbarButton(symbol: "sidebar.left", help: "收起目录大纲 ⌥⌘0") { model.setOutlineCollapsed(true) }
+            // Narrow panel: the secondary tools fold into a ⋯ menu instead of overflowing.
+            ViewThatFits(in: .horizontal) {
+                header(compact: false, selectedRel: selectedRel)
+                header(compact: true, selectedRel: selectedRel)
             }
             .padding(EdgeInsets(top: 10, leading: model.git.isRepo ? 10 : 14, bottom: 6, trailing: 10))
             filterField
@@ -75,6 +45,76 @@ struct ProjectOutlinePanel: View {
             model.wantsSearchFocus = false
             // Next runloop: the panel may have just been expanded from the collapsed rail.
             DispatchQueue.main.async { filterFocused = true }
+        }
+    }
+
+    private func header(compact: Bool, selectedRel: String) -> some View {
+        HStack(spacing: 2) {
+            if model.git.isRepo {
+                ModeSwitch(model: model, selection: selection)
+                Spacer(minLength: 4)
+            } else {
+                Text("目录大纲")
+                    .font(.ui(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if compact { compactTools(selectedRel: selectedRel) } else { tools(selectedRel: selectedRel) }
+            Rectangle()
+                .fill(Color.primary.opacity(0.12))
+                .frame(width: 1, height: 14)
+                .padding(.horizontal, 3)
+                .accessibilityHidden(true)
+            ToolbarButton(symbol: "sidebar.left", help: "收起目录大纲 ⌥⌘0") { model.setOutlineCollapsed(true) }
+        }
+    }
+
+    @ViewBuilder private func tools(selectedRel: String) -> some View {
+        if model.showsChanges {
+            ToolbarButton(symbol: "list.bullet", help: "列表", isOn: changesLayout == "list") { changesLayout = "list" }
+            ToolbarButton(symbol: "list.bullet.indent", help: "按目录", isOn: changesLayout == "tree") { changesLayout = "tree" }
+            ToolbarButton(symbol: "arrow.clockwise", help: "刷新") { model.refresh() }
+        } else {
+            let anyExpanded = model.expanded.contains { !$0.isEmpty }
+            ToolbarButton(symbol: "scope", help: "聚焦当前文件 ⌥⌘L", disabled: selectedRel.isEmpty) {
+                model.focus(on: selection)
+            }
+            ToolbarButton(symbol: anyExpanded ? FoldChevronsIcon.collapse : FoldChevronsIcon.expand,
+                          help: anyExpanded ? "全部折叠" : "全部展开") {
+                if anyExpanded { model.collapseAll() } else { model.expandAll() }
+            }
+            ToolbarButton(symbol: "arrow.clockwise", help: "刷新（重新扫描目录）") { model.refresh() }
+            ToolbarButton(symbol: "folder", help: "在 Finder 中显示") {
+                if let root = model.root { FileService.revealInFinder(root) }
+            }
+        }
+    }
+
+    /// The same tools as `tools`, behind one ⋯ menu.
+    private func compactTools(selectedRel: String) -> some View {
+        ToolbarMenu(symbol: "ellipsis", help: "更多") {
+            if model.showsChanges {
+                Picker("显示方式", selection: $changesLayout) {
+                    Text("列表").tag("list")
+                    Text("按目录").tag("tree")
+                }
+                .pickerStyle(.inline)
+                Divider()
+                Button("刷新") { model.refresh() }
+            } else {
+                let anyExpanded = model.expanded.contains { !$0.isEmpty }
+                Button("聚焦当前文件") { model.focus(on: selection) }
+                    .disabled(selectedRel.isEmpty)
+                Button(anyExpanded ? "全部折叠" : "全部展开") {
+                    if anyExpanded { model.collapseAll() } else { model.expandAll() }
+                }
+                Button("刷新（重新扫描目录）") { model.refresh() }
+                Divider()
+                Button("在 Finder 中显示") {
+                    if let root = model.root { FileService.revealInFinder(root) }
+                }
+            }
         }
     }
 
@@ -431,12 +471,17 @@ private struct ProjectOutlineRowView: View {
                 .foregroundStyle(status.map(GitStyle.color) ?? Color.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            if model.copied.contains(item.rel) { ProjectBadge(text: "已复制", tint: .green) }
+                .layoutPriority(1)
             Spacer(minLength: 4)
-            if let status, searchCount != nil {
+            if model.copied.contains(item.rel) {
+                // Transient: takes the trailing slot so the name keeps its room.
+                ProjectBadge(text: "已复制", tint: .green)
+            } else if let status, searchCount != nil {
                 GitStatusLetter(kind: status)
             }
-            if let n = searchCount {
+            if model.copied.contains(item.rel) {
+                EmptyView()
+            } else if let n = searchCount {
                 Text(n.formatted())
                     .font(.ui(size: 10.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -454,6 +499,8 @@ private struct ProjectOutlineRowView: View {
                 Text(item.isFolder ? (item.childCount.map(String.init) ?? "") : ProjectStyle.size(item.size))
                     .font(.ui(size: 11).monospacedDigit())
                     .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
         .opacity(item.ignored ? 0.45 : 1)
