@@ -80,9 +80,8 @@ struct ProjectOutlinePanel: View {
             ToolbarButton(symbol: "scope", help: "聚焦当前文件 ⌥⌘L", disabled: selectedRel.isEmpty) {
                 model.focus(on: selection)
             }
-            ToolbarButton(symbol: anyExpanded ? FoldChevronsIcon.collapse : FoldChevronsIcon.expand,
-                          help: anyExpanded ? "全部折叠" : "全部展开") {
-                if anyExpanded { model.collapseAll() } else { model.expandAll() }
+            ToolbarButton(symbol: FoldChevronsIcon.collapse, help: "全部收起", disabled: !anyExpanded) {
+                model.collapseAll()
             }
             ToolbarButton(symbol: "arrow.clockwise", help: "刷新（重新扫描目录）") { model.refresh() }
             ToolbarButton(symbol: "folder", help: "在 Finder 中显示") {
@@ -106,9 +105,8 @@ struct ProjectOutlinePanel: View {
                 let anyExpanded = model.expanded.contains { !$0.isEmpty }
                 Button("聚焦当前文件") { model.focus(on: selection) }
                     .disabled(selectedRel.isEmpty)
-                Button(anyExpanded ? "全部折叠" : "全部展开") {
-                    if anyExpanded { model.collapseAll() } else { model.expandAll() }
-                }
+                Button("全部收起") { model.collapseAll() }
+                    .disabled(!anyExpanded)
                 Button("刷新（重新扫描目录）") { model.refresh() }
                 Divider()
                 Button("在 Finder 中显示") {

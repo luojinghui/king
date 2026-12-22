@@ -584,18 +584,8 @@ final class ProjectModel {
         if expanded.contains(rel) { expanded.remove(rel) } else { ensureChildren(rel); expanded.insert(rel) }
     }
 
-    /// 全部折叠: keeps the root and the first level.
+    /// 全部收起: keeps the root and the first level.
     func collapseAll() { expanded = [""] }
-
-    func expandAll() {
-        let apply = { [weak self] in
-            guard let self, let index = self.index else { return }
-            self.expanded = Set(index.keys)
-        }
-        if index != nil { apply(); return }
-        let task = buildIndex()
-        Task { await task?.value; apply() }
-    }
 
     private func persistExpanded() {
         let list = expanded.filter { !$0.isEmpty }.sorted()
