@@ -13,7 +13,7 @@
   --sel: color-mix(in srgb, var(--accent) 13%, transparent);
   --selring: color-mix(in srgb, var(--accent) 62%, transparent);
   --hl-k: #7a3fb8; --hl-s: #b3541e; --hl-n: #1f7a6d; --hl-b: #2f5fd0; --hl-c: #9a958c;
-  --fh: #ffe58a; --fh-cur: #ff9f1a; --fh-cur-text: #fff;
+  --fh: #ffe58a; --fh-text: #1f1d1a; --fh-cur: #ff9f1a; --fh-cur-text: #1f1d1a;
   color-scheme: light;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -25,9 +25,9 @@ body {
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 
 /* Find highlights (prototype mark.fh / mark.fh.cur) via the CSS Custom Highlight API. */
-::highlight(king-find) { background-color: var(--fh); color: inherit; }
+::highlight(king-find) { background-color: var(--fh); color: var(--fh-text); }
 ::highlight(king-find-cur) { background-color: var(--fh-cur); color: var(--fh-cur-text); }
-mark.fh { background: var(--fh); color: inherit; border-radius: 2px; padding: 0 1px; }
+mark.fh { background: var(--fh); color: var(--fh-text); border-radius: 2px; padding: 0 1px; }
 mark.fh.cur { background: var(--fh-cur); color: var(--fh-cur-text); }
 
 /* Thin, theme-aware scrollbars. */

@@ -12,15 +12,18 @@ export const SYNTAX = {
   dark: { k: '#c79bff', s: '#f0a372', n: '#6fd1c0', b: '#86a8ff', c: '#6f6c67' },
 } as const;
 
-/** Find highlight colors (prototype `mark.fh`, `mark.fh.cur`). */
-export const FIND = { hit: '#ffe58a', cur: '#ff9f1a', curText: '#fff' } as const;
+/** Find highlight colors: every match, and the current one. Text colors replace syntax colors inside a match. */
+export const FIND = {
+  light: { hit: '#ffe58a', text: '#1f1d1a', cur: '#ff9f1a', curText: '#1f1d1a' },
+  dark: { hit: '#6a4b12', text: '#ffe7b0', cur: '#ffb13d', curText: '#1f1d1a' },
+} as const;
 
 /** Every variable `themeVars` produces (without the leading `--`). */
 export const THEME_VAR_NAMES = [
   'stage', 'win', 'toolbar', 'side', 'insp', 'paper', 'card', 'accent', 'on-accent',
   'text', 'text2', 'text3', 'line', 'line2', 'hover', 'press', 'codebg', 'menu', 'sel', 'selring',
   ...ACCENTS.map((a) => `c-${a}`), ...STICKIES.map((s) => `sticky-${s}`),
-  'hl-k', 'hl-s', 'hl-n', 'hl-b', 'hl-c', 'fh', 'fh-cur', 'fh-cur-text',
+  'hl-k', 'hl-s', 'hl-n', 'hl-b', 'hl-c', 'fh', 'fh-text', 'fh-cur', 'fh-cur-text',
 ] as const;
 
 type Palette = Record<string, string>;
@@ -43,7 +46,8 @@ export function themeVars(theme: ThemeKey, dark: boolean): Record<string, string
   for (const s of STICKIES) v[`--sticky-${s}`] = (tokens.sticky as Palette)[s];
   const hl = SYNTAX[dark ? 'dark' : 'light'];
   for (const [k, c] of Object.entries(hl)) v[`--hl-${k}`] = c;
-  v['--fh'] = FIND.hit; v['--fh-cur'] = FIND.cur; v['--fh-cur-text'] = FIND.curText;
+  const fh = FIND[dark ? 'dark' : 'light'];
+  v['--fh'] = fh.hit; v['--fh-text'] = fh.text; v['--fh-cur'] = fh.cur; v['--fh-cur-text'] = fh.curText;
   return v;
 }
 

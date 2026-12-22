@@ -37,6 +37,23 @@ describe('tokens → CSS variables', () => {
     expect(themeVars('ocean', true)['--sticky-yellow']).toBe(tokens.sticky.yellow);
   });
 
+  it('find highlights keep readable text contrast in both appearances', () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    for (const dark of [false, true]) {
+      const v = themeVars('paper', dark);
+      expect(contrast(v['--fh'], v['--fh-text'])).toBeGreaterThan(4.5);
+      expect(contrast(v['--fh-cur'], v['--fh-cur-text'])).toBeGreaterThan(4.5);
+    }
+  });
+
   it('validates theme keys', () => {
     expect(isThemeKey('dusk')).toBe(true);
     expect(isThemeKey('neon')).toBe(false);

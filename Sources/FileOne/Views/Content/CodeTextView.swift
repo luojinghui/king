@@ -338,8 +338,8 @@ struct CodeTextView: NSViewRepresentable {
             guard n > 0 else { return (0, 0) }
             let i = ((index % n) + n) % n
             for (j, r) in findRanges.enumerated() {
-                lm.addTemporaryAttribute(.backgroundColor, value: j == i ? Self.currentMatch : Self.match,
-                                         forCharacterRange: r)
+                // The text color replaces syntax colors, which are unreadable on the highlight.
+                lm.addTemporaryAttributes(j == i ? Self.currentMatch : Self.match, forCharacterRange: r)
             }
             // Current match a third of the way down the viewport.
             let range = findRanges[i]
@@ -360,12 +360,28 @@ struct CodeTextView: NSViewRepresentable {
 
         private func removeHighlights() {
             guard let tv = textView, let lm = tv.layoutManager else { return }
-            lm.removeTemporaryAttribute(.backgroundColor,
-                                        forCharacterRange: NSRange(location: 0, length: (tv.string as NSString).length))
+            let all = NSRange(location: 0, length: (tv.string as NSString).length)
+            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+            lm.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         }
 
-        private static let match = NSColor.systemYellow.withAlphaComponent(0.4)
-        private static let currentMatch = NSColor.systemOrange.withAlphaComponent(0.75)
+        // Same palette as the web surfaces (web/src/tokens/index.ts FIND).
+        private static let match: [NSAttributedString.Key: Any] = [
+            .backgroundColor: dynamic(light: 0xffe58a, dark: 0x6a4b12),
+            .foregroundColor: dynamic(light: 0x1f1d1a, dark: 0xffe7b0),
+        ]
+        private static let currentMatch: [NSAttributedString.Key: Any] = [
+            .backgroundColor: dynamic(light: 0xff9f1a, dark: 0xffb13d),
+            .foregroundColor: dynamic(light: 0x1f1d1a, dark: 0x1f1d1a),
+        ]
+
+        private static func dynamic(light: Int, dark: Int) -> NSColor {
+            NSColor(name: nil) { appearance in
+                let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+                return NSColor(srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255,
+                               blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+            }
+        }
 
         static func ranges(of q: String, in text: NSString) -> [NSRange] {
             guard !q.isEmpty else { return [] }

@@ -37,8 +37,10 @@ enum MarkdownFindScript {
     static let call = #"""
     if (!window.__foFind) {
       var style = document.createElement('style');
-      style.textContent = 'mark.fo-fh{background:rgba(255,214,10,.45);color:inherit;border-radius:2px;padding:0}' +
-        'mark.fo-fh.fo-cur{background:rgba(255,149,0,.8)}';
+      style.textContent = 'mark.fo-fh{background:#ffe58a;color:#1f1d1a;border-radius:2px;padding:0}' +
+        '@media (prefers-color-scheme: dark){mark.fo-fh{background:#6a4b12;color:#ffe7b0}}' +
+        'mark.fo-fh.fo-cur{background:#ff9f1a;color:#1f1d1a}' +
+        '@media (prefers-color-scheme: dark){mark.fo-fh.fo-cur{background:#ffb13d}}';
       document.head.appendChild(style);
       var marks = [], lastQ = null;
       var root = function(){ return document.querySelector('article.markdown-body') || document.body; };

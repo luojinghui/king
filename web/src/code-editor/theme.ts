@@ -43,14 +43,19 @@ export const kingTheme = EditorView.theme({
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--sel)', outline: '1px solid var(--selring)', borderRadius: '2px' },
   '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'color-mix(in srgb, #d64545 20%, transparent)' },
   // Find (native find bar) — prototype mark.fh / mark.fh.cur.
-  '.cm-fh': { backgroundColor: 'var(--fh)', borderRadius: '2px', color: '#1f1d1a' },
-  '.cm-fh.cur': { backgroundColor: 'var(--fh-cur)', color: 'var(--fh-cur-text)' },
+  // Syntax spans nest inside the match, so the text color must reach them too.
+  '.cm-fh': { backgroundColor: 'var(--fh)', borderRadius: '2px' },
+  '.cm-fh, .cm-fh *': { color: 'var(--fh-text)' },
+  '.cm-fh.cur': { backgroundColor: 'var(--fh-cur)' },
+  '.cm-fh.cur, .cm-fh.cur *': { color: 'var(--fh-cur-text)' },
   // Project search reveal: the target line flashes, then fades (find.ts revealMatch).
   '.cm-reveal-line': { animation: 'king-reveal 1.6s ease-out' },
   '@keyframes king-reveal': { from: { backgroundColor: 'color-mix(in srgb, var(--accent) 22%, transparent)' }, to: { backgroundColor: 'transparent' } },
   // Search/replace panel (⌘F / ⌥⌘F inside the editor).
-  '.cm-searchMatch': { backgroundColor: 'var(--fh)', outline: 'none', color: '#1f1d1a' },
-  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--fh-cur)', color: 'var(--fh-cur-text)' },
+  '.cm-searchMatch': { backgroundColor: 'var(--fh)', outline: 'none' },
+  '.cm-searchMatch, .cm-searchMatch *': { color: 'var(--fh-text)' },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--fh-cur)' },
+  '.cm-searchMatch.cm-searchMatch-selected, .cm-searchMatch.cm-searchMatch-selected *': { color: 'var(--fh-cur-text)' },
   '.cm-panels': { backgroundColor: 'var(--toolbar)', color: 'var(--text)' },
   '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--line)' },
   '.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--line)' },
