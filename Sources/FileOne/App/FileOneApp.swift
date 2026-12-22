@@ -106,8 +106,10 @@ struct FileOneCommands: Commands {
                 .keyboardShortcut("t")
         }
         CommandGroup(replacing: .saveItem) {
-            Button("关闭窗口") { workspace.closeWindow() }
+            Button("关闭") { workspace.closeCurrent() }
                 .keyboardShortcut("w")
+            Button("关闭窗口") { workspace.closeWindow() }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
             Button("保存") { workspace.save() }
                 .keyboardShortcut("s")
                 .disabled(!(active?.isEditing ?? false))

@@ -79,7 +79,7 @@ final class PreviewWebView: WKWebView, WKNavigationDelegate {
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch flags {
         case .command: return ["e", "s", "w", "f", "g", "k", "[", "]", "\\", "\r"].contains(key)
-        case [.command, .shift]: return key == "g"
+        case [.command, .shift]: return ["g", "w"].contains(key)
         case [.command, .control]: return key == "f"
         case [.command, .option]: return key == "i"
         default: return false

@@ -197,7 +197,7 @@ extension Workspace {
         }
     }
 
-    /// ⌘W: closes the frontmost window. Other windows (Settings, About…) close directly;
+    /// ⇧⌘W: closes the frontmost window. Other windows (Settings, About…) close directly;
     /// the main window asks about unsaved drafts first.
     func closeWindow() {
         if let key = NSApp.keyWindow, key !== window {

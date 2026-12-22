@@ -109,6 +109,8 @@ struct LocationSnapshot: Equatable {
     /// Project outline page (`OutlineMode.rawValue`) and the change shown in its diff view.
     var projectOutlineMode: String?
     var projectChange: String?
+    /// List this was opened from (最近, 置顶, an AI conversation); ⌘W returns there.
+    var origin: Location?
 }
 
 struct NavigationEntry: Equatable {

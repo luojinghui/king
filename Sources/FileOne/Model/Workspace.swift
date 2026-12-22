@@ -129,15 +129,20 @@ final class Workspace {
     /// The single open flow used by Finder, the open panel, recents, quick open and links.
     func open(_ url: URL) {
         let url = url.standardizedFileURL
+        var snapshot = LocationSnapshot()
+        switch location {
+        case .smart, .agent, .agents: snapshot.origin = location
+        default: break
+        }
         guard FileService.isDirectory(url), !FileService.isPackage(url) else {
-            go(.document(url))
+            go(.document(url), snapshot: snapshot)
             return
         }
         if libraryRoot.contains(url) {
-            go(.folder(url))
+            go(.folder(url), snapshot: snapshot)
         } else {
             let record = projects.add(url)
-            go(.project(id: record.id, selection: nil))
+            go(.project(id: record.id, selection: nil), snapshot: snapshot)
         }
     }
 
@@ -321,10 +326,14 @@ final class Workspace {
         saveSession()
     }
 
-    /// Returning from a document to its folder selects that document (spec 01 §6).
+    /// Returning from a document or subfolder to its folder selects that item (spec 01 §6).
     private func returningSelection(from: Location, into folder: URL) -> URL? {
-        guard let doc = from.documentURL, doc.deletingLastPathComponent().path == folder.path else { return nil }
-        return doc
+        let child: URL
+        switch from {
+        case .document(let url), .folder(let url): child = url
+        default: return nil
+        }
+        return child.deletingLastPathComponent().path == folder.path ? child : nil
     }
 
     private func restore(_ s: DocumentSession, from snap: LocationSnapshot, fresh: Bool) {
