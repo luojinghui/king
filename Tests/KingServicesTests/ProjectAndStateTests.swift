@@ -98,6 +98,15 @@ import Foundation
         #expect(ProjectTree.fileCount(root: root, rules: rules) == 3)
     }
 
+    @Test func placeReordersAndPersists() {
+        let tmp = TempDir()
+        let store = ProjectStore(directories: tmp.directories)
+        let ids = ["a", "b", "c"].map { store.add(tmp.mkdir($0)).id }
+        store.place(ids[2], before: ids[0])
+        store.place(ids[0], before: nil)
+        #expect(ProjectStore(directories: tmp.directories).projects.map(\.name) == ["c", "b", "a"])
+    }
+
         @Test func migratesV6ReadOnly() throws {
         let tmp = TempDir()
         let legacy = tmp.mkdir("FileOne")

@@ -44,6 +44,9 @@ struct SidebarView: View {
                     if !projectsCollapsed {
                         ForEach(workspace.projects.projects) { project in
                             ProjectSidebarRow(workspace: workspace, project: project)
+                                .modifier(SidebarReorderable(kind: .project, id: project.id,
+                                                             ids: workspace.projects.projects.map(\.id),
+                                                             place: workspace.projects.place))
                         }
                     }
                     agentsSection
@@ -55,6 +58,9 @@ struct SidebarView: View {
                     if !browseCollapsed {
                         ForEach(workspace.browser.pages) { page in
                             BrowseSidebarRow(workspace: workspace, page: page)
+                                .modifier(SidebarReorderable(kind: .page, id: page.id,
+                                                             ids: workspace.browser.pages.map(\.id),
+                                                             place: workspace.browser.place))
                         }
                     }
                 }

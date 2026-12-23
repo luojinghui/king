@@ -359,7 +359,20 @@ extension Workspace {
         if !outside.isEmpty { importItems(outside, into: folder) }
     }
 
-    func moveItems(_ urls: [URL], into folder: URL) {
+    /// Puts a library folder right before `sibling` (nil = last) in `parent`, moving it there first when it lives elsewhere.
+    func placeFolder(_ source: URL, before sibling: URL?, in parent: URL) {
+        var url = source.standardizedFileURL
+        let parent = parent.standardizedFileURL
+        if url.deletingLastPathComponent().standardizedFileURL.path != parent.path {
+            guard let moved = moveItems([url], into: parent).first else { return }
+            url = moved
+        }
+        libraryRoot.store.placeFolder(url, before: sibling, in: parent)
+    }
+
+    /// Moves library items into `folder` (toast with 撤销). Returns the new URLs of the items that moved.
+    @discardableResult
+    func moveItems(_ urls: [URL], into folder: URL) -> [URL] {
         let lib = libraryRoot
         var moved: [(from: URL, to: URL)] = []
         for src in urls {
@@ -370,10 +383,10 @@ extension Workspace {
                 moved.append((src, dest))
             } catch {
                 lib.showToast(error.localizedDescription)
-                return
+                return moved.map(\.to)
             }
         }
-        guard !moved.isEmpty else { return }
+        guard !moved.isEmpty else { return [] }
         lib.markFresh(moved.map(\.to))
         let what = moved.count == 1 ? "「\(moved[0].to.lastPathComponent)」" : "\(moved.count) 项"
         lib.showToast("已将\(what)移动到「\(folderTitle(folder))」", action: "撤销") { [weak self] in
@@ -385,6 +398,7 @@ extension Workspace {
             }
             lib.toast = nil
         }
+        return moved.map(\.to)
     }
 
     private func applyRelocation(_ old: URL, _ new: URL) {

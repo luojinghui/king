@@ -1,4 +1,5 @@
 import AppKit
+import KingServices
 import Observation
 import WebKit
 
@@ -243,6 +244,15 @@ final class BrowserStore {
     func remove(_ id: UUID) {
         guard let i = pages.firstIndex(where: { $0.id == id }) else { return }
         pages.remove(at: i).close()
+        save()
+    }
+
+    /// Puts a page right before `target` (nil = last).
+    func place(_ id: UUID, before target: UUID?) {
+        let ids = pages.map(\.id)
+        let placed = ListReorder.place(id, before: target, in: ids)
+        guard placed != ids else { return }
+        pages = placed.compactMap(page)
         save()
     }
 

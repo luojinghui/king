@@ -77,8 +77,9 @@ private struct FolderRow: View {
         }
         .hoverTip(url.lastPathComponent)
         .contextMenu { FolderActions(workspace: workspace, url: url) }
-        .modifier(SidebarDropTarget(workspace: workspace, folder: url, expandOnHover: hasSubfolders))
-        .onDrag { NSItemProvider(object: url as NSURL) }
+        .modifier(FolderRowDropTarget(workspace: workspace, library: library, folder: url, depth: depth,
+                                      hasSubfolders: hasSubfolders, isExpanded: expanded))
+        .onDrag { SidebarDrag.begin(.folder(url)) }
     }
 
     private func disclosure(expanded: Bool, hasSubfolders: Bool) -> some View {
@@ -106,32 +107,19 @@ private struct FolderRow: View {
     }
 }
 
-/// Drop target for sidebar folders and the 文库 title: moves library items, imports Finder files.
-/// Hovering 0.6 s expands the folder (spec 02 §6).
+/// Drop target for the 空间 row: moves library items into the root, imports Finder files.
 struct SidebarDropTarget: ViewModifier {
     let workspace: Workspace
     let folder: URL
-    var expandOnHover = false
     @State private var targeted = false
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if targeted {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(Color.accentColor, lineWidth: 2)
-                        .background(Color.selectionFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .allowsHitTesting(false)
-                }
+                if targeted { SidebarDropHighlight() }
             }
             .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
                 loadDroppedURLs(providers) { urls in workspace.handleDrop(urls, into: folder) }
-            }
-            .task(id: targeted) {
-                guard targeted, expandOnHover else { return }
-                try? await Task.sleep(for: .seconds(0.6))
-                guard !Task.isCancelled, targeted else { return }
-                withAnimation(.easeOut(duration: 0.12)) { _ = workspace.treeExpanded.insert(folder.path) }
             }
     }
 }
@@ -148,6 +136,12 @@ struct FolderActions: View {
         Button("重命名…") { workspace.renameTarget = url }
         Button("复制路径") { FileService.copyPath(url) }
         Button("在 Finder 中显示") { FileService.revealInFinder(url) }
+        let parent = url.deletingLastPathComponent()
+        if workspace.libraryRoot.store.hasFolderOrder(in: parent) {
+            Button("恢复默认排序") {
+                withAnimation(.easeOut(duration: 0.15)) { workspace.libraryRoot.store.resetFolderOrder(in: parent) }
+            }
+        }
         Divider()
         Button("移到回收站", role: .destructive) { workspace.moveToTrash(url) }
     }

@@ -33,7 +33,7 @@ struct FolderGalleryView: View {
         let query = lib.filterQuery
         let shown = query.isEmpty ? all : LibrarySorting.filter(all, query: query)
         let sections = LibrarySorting.sections(shown, by: sort.mode, manualOrder: sort.order)
-        let flat = LibrarySorting.sort(shown, by: sort.mode, manualOrder: sort.order, pinnedFirst: sort.pinnedFirst)
+        let flat = LibrarySorting.list(shown, by: sort.mode, manualOrder: sort.order, pinnedFirst: sort.pinnedFirst)
         let isList = workspace.galleryLayout == .list
         let meta = workspace.folderMeta(folder)
         GalleryPage(workspace: workspace, allItems: all, order: isList ? flat.map(\.url) : sections.all.map(\.url),

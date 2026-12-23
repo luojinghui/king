@@ -237,6 +237,15 @@ public final class ProjectStore {
         save()
     }
 
+    /// Puts a project right before `target` (nil = last).
+    public func place(_ id: UUID, before target: UUID?) {
+        let ids = projects.map(\.id)
+        let placed = ListReorder.place(id, before: target, in: ids)
+        guard placed != ids else { return }
+        projects = placed.compactMap(project)
+        save()
+    }
+
     /// Re-authorizes or relocates a project with a freshly picked folder URL.
     public func reauthorize(_ id: UUID, with url: URL) {
         endAccess(id)

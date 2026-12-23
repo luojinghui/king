@@ -91,6 +91,57 @@ import Foundation
         #expect(Set(s.all.map(\.id)).count == all.count)
     }
 
+    @Test func listReorderPlacesBeforeTarget() {
+        #expect(ListReorder.place("c", before: "a", in: ["a", "b", "c"]) == ["c", "a", "b"])
+        #expect(ListReorder.place("a", before: "c", in: ["a", "b", "c"]) == ["b", "a", "c"])
+        #expect(ListReorder.place("a", before: nil, in: ["a", "b", "c"]) == ["b", "c", "a"])
+        #expect(ListReorder.place("a", before: "a", in: ["a", "b"]) == ["a", "b"])
+        #expect(ListReorder.place("a", before: "x", in: ["a", "b"]) == ["a", "b"])
+        #expect(ListReorder.place("x", before: "a", in: ["a", "b"]) == ["a", "b"])
+    }
+
+    @Test func folderOrderIsSharedAndPersisted() throws {
+        let tmp = TempDir()
+        let root = tmp.mkdir("K")
+        for n in ["A", "B", "C"] { tmp.mkdir("K/\(n)") }
+        tmp.write("K/x.md")
+        let store = LibraryStore(root: root)
+        func names(_ s: LibraryStore) -> [String] { s.subfolders().map(\.name).filter { ["A", "B", "C", "D", "B2"].contains($0) } }
+        #expect(names(store) == ["A", "B", "C"])
+        #expect(!store.hasFolderOrder(in: root))
+        store.placeFolder(tmp.path("K/C"), before: tmp.path("K/A"), in: root)
+        #expect(names(store) == ["C", "A", "B"])
+        // Sidebar and gallery agree in every sort mode, and dragging doesn't change the mode.
+        #expect(store.sortMode(of: root).mode == .modified)
+        for mode in SortMode.allCases {
+            store.setSort(mode, for: root)
+            #expect(try store.sections(in: root).folders.map(\.id) == store.subfolders().map(\.id))
+            #expect(try store.sortedItems(in: root).filter(\.isFolder).map(\.id) == store.subfolders().map(\.id))
+        }
+        // New folders go last; a rename keeps the place.
+        tmp.mkdir("K/D")
+        try store.rename(tmp.path("K/A"), to: "B2")
+        #expect(names(store) == ["C", "B2", "B", "D"])
+        let reopened = LibraryStore(root: root)
+        #expect(names(reopened) == ["C", "B2", "B", "D"])
+        reopened.resetFolderOrder(in: root)
+        #expect(names(LibraryStore(root: root)) == ["B", "B2", "C", "D"])
+    }
+
+    @Test func movedFolderCanBePlacedAndReturnsToItsSpot() throws {
+        let tmp = TempDir()
+        let root = tmp.mkdir("K")
+        for n in ["A", "B", "C", "P/x", "P/y"] { tmp.mkdir("K/\(n)") }
+        let store = LibraryStore(root: root)
+        let parent = tmp.path("K/P")
+        store.placeFolder(tmp.path("K/C"), before: tmp.path("K/A"), in: root)
+        let moved = try store.move(tmp.path("K/C"), into: parent)
+        store.placeFolder(moved, before: tmp.path("K/P/y"), in: parent)
+        #expect(store.subfolders(of: parent).map(\.name) == ["x", "C", "y"])
+        try store.move(moved, into: root)
+        #expect(store.subfolders().map(\.name).filter { $0.count == 1 } == ["C", "A", "B", "P"])
+    }
+
     @Test func folderSortSettingsArePersisted() throws {
         let tmp = TempDir()
         let root = tmp.mkdir("K")

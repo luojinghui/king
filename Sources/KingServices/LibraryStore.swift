@@ -162,11 +162,42 @@ public final class LibraryStore {
         touch()
     }
 
+    /// Puts the subfolder `url` right before `sibling` (nil = last) in `parent`. Keeps the parent's sort mode,
+    /// which only applies to files.
+    public func placeFolder(_ url: URL, before sibling: URL?, in parent: URL) {
+        guard let parentID = folderID(parent), let children = try? items(in: parent) else { return }
+        let old = metadata.meta(for: parentID).order ?? []
+        let folders = LibrarySorting.folders(children, order: old)
+        func id(_ u: URL) -> UUID? {
+            folders.first { FileIO.comparablePath($0.url) == FileIO.comparablePath(u) }?.id
+        }
+        guard let moving = id(url) else { return }
+        let target = sibling.flatMap(id)
+        if sibling != nil && target == nil { return }
+        let ids = folders.map(\.id)
+        let placed = ListReorder.place(moving, before: target, in: ids)
+        guard placed != ids else { return }
+        // Keep the order of files (if any) and drop ids that are gone.
+        let files = Set(children.filter { !$0.isFolder }.map(\.id))
+        metadata.update(parentID) { $0.order = placed + old.filter(files.contains) }
+        touch()
+    }
+
+    /// Whether the subfolders of `parent` were reordered by hand.
+    public func hasFolderOrder(in parent: URL) -> Bool { !sortMode(of: parent).order.isEmpty }
+
+    /// Back to the default folder order.
+    public func resetFolderOrder(in parent: URL) {
+        guard let id = folderID(parent) else { return }
+        metadata.update(id) { $0.order = nil }
+        touch()
+    }
+
     /// Sorted flat listing of a folder using its remembered sort settings.
     public func sortedItems(in folder: URL? = nil) throws -> [LibraryItem] {
         let dir = folder ?? root
         let s = sortMode(of: dir)
-        return LibrarySorting.sort(try items(in: dir), by: s.mode, manualOrder: s.order, pinnedFirst: s.pinnedFirst)
+        return LibrarySorting.list(try items(in: dir), by: s.mode, manualOrder: s.order, pinnedFirst: s.pinnedFirst)
     }
 
     /// Gallery sections of a folder using its remembered sort mode.
@@ -181,10 +212,9 @@ public final class LibraryStore {
         metadata.pinnedIDs.compactMap { item(id: $0) }.sorted { $0.modified > $1.modified }
     }
 
-    /// Folder tree helper for the sidebar: visible subfolders of `folder`, natural name order.
+    /// Folder tree helper for the sidebar: visible subfolders of `folder` in their shared order.
     public func subfolders(of folder: URL? = nil) -> [LibraryItem] {
-        ((try? items(in: folder)) ?? []).filter(\.isFolder)
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        LibrarySorting.folders((try? items(in: folder)) ?? [], order: sortMode(of: folder ?? root).order)
     }
 
     /// Relative path of a URL inside the library ("" = root), nil when outside.

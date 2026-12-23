@@ -4,7 +4,7 @@ import Foundation
 public struct GallerySections: Equatable, Sendable {
     /// Pinned files (not folders).
     public var pinned: [LibraryItem]
-    /// Folders; pinned folders first.
+    /// Folders in the order shared with the sidebar (`LibrarySorting.folders`).
     public var folders: [LibraryItem]
     /// All other files.
     public var documents: [LibraryItem]
@@ -13,6 +13,19 @@ public struct GallerySections: Equatable, Sendable {
 
     public var isEmpty: Bool { pinned.isEmpty && folders.isEmpty && documents.isEmpty }
     public var all: [LibraryItem] { pinned + folders + documents }
+}
+
+/// Moves within an ordered id list (sidebar drag to reorder).
+public enum ListReorder {
+    /// `ids` with `moving` placed right before `target` (nil = at the end). Unknown ids or `moving == target` change nothing.
+    public static func place<ID: Equatable>(_ moving: ID, before target: ID?, in ids: [ID]) -> [ID] {
+        guard moving != target, ids.contains(moving) else { return ids }
+        var rest = ids.filter { $0 != moving }
+        guard let target else { return rest + [moving] }
+        guard let i = rest.firstIndex(of: target) else { return ids }
+        rest.insert(moving, at: i)
+        return rest
+    }
 }
 
 /// Sorting and grouping rules for library listings.
@@ -43,11 +56,35 @@ public enum LibrarySorting {
         return sorted
     }
 
-    /// Splits a folder listing into pinned / folders / documents, each sorted by `mode`.
+    /// Subfolders in the one order shared by the sidebar tree and the gallery, whatever the sort mode:
+    /// as dragged (`order`; folders not in it follow by name), or pinned first then by name when never dragged.
+    public static func folders(_ items: [LibraryItem], order: [UUID] = []) -> [LibraryItem] {
+        let folders = items.filter(\.isFolder)
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let dragged = folders.contains { rank[$0.id] != nil }
+        return folders.sorted { a, b in
+            if dragged {
+                let x = rank[a.id] ?? .max, y = rank[b.id] ?? .max
+                if x != y { return x < y }
+            } else if a.isPinned != b.isPinned {
+                return a.isPinned
+            }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    /// Flat listing (gallery list view): folders in their shared order, then the files sorted by `mode`.
+    public static func list(_ items: [LibraryItem], by mode: SortMode, manualOrder: [UUID] = [],
+                            pinnedFirst: Bool = false) -> [LibraryItem] {
+        folders(items, order: manualOrder)
+            + sort(items.filter { !$0.isFolder }, by: mode, manualOrder: manualOrder, pinnedFirst: pinnedFirst)
+    }
+
+    /// Splits a folder listing into pinned / folders / documents; files are sorted by `mode`.
     public static func sections(_ items: [LibraryItem], by mode: SortMode, manualOrder: [UUID] = []) -> GallerySections {
         let ordered = sort(items, by: mode, manualOrder: manualOrder)
         let pinned = ordered.filter { !$0.isFolder && $0.isPinned }
-        let folders = sort(ordered.filter(\.isFolder), by: mode, manualOrder: manualOrder, pinnedFirst: true)
+        let folders = folders(items, order: manualOrder)
         let documents = ordered.filter { !$0.isFolder && !$0.isPinned }
         let wide = pinned.filter { ($0.type == .md && $0.meta.cover != nil) || $0.type.isBoard }.prefix(2).map(\.id)
         return GallerySections(pinned: pinned, folders: folders, documents: documents, wideIDs: Set(wide))

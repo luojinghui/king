@@ -12,9 +12,9 @@ protocol LibraryProviding: AnyObject {
     var rootURL: URL { get }
     /// Bumped whenever listings may have changed; views read it to re-render.
     var version: Int { get }
-    /// Visible children (files and folders), folders first, then by name.
+    /// Visible children: folders (same order as `subfolders`), then files by name.
     func children(of folder: URL) -> [URL]
-    /// Visible child folders, by name.
+    /// Visible child folders in the order shared by the sidebar and the gallery.
     func subfolders(of folder: URL) -> [URL]
     func isFolder(_ url: URL) -> Bool
     var pinnedCount: Int { get }
@@ -75,6 +75,7 @@ final class KingLibrary: LibraryProviding {
     var filterQuery = ""
 
     @ObservationIgnored private var cache: [String: [LibraryItem]] = [:]
+    @ObservationIgnored private var folderCache: [String: [URL]] = [:]
     @ObservationIgnored private var cacheRevision = -1
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored var summaries: [String: CardSummary] = [:]
@@ -99,6 +100,7 @@ final class KingLibrary: LibraryProviding {
         try? store.switchRoot(to: url.standardizedFileURL)
         try? store.initializeIfNeeded()
         cache.removeAll()
+        folderCache.removeAll()
         summaries.removeAll()
         startWatching()
     }
@@ -121,7 +123,7 @@ final class KingLibrary: LibraryProviding {
     // MARK: Listing
 
     private func validateCache() {
-        if cacheRevision != store.revision { cache.removeAll(); cacheRevision = store.revision }
+        if cacheRevision != store.revision { cache.removeAll(); folderCache.removeAll(); cacheRevision = store.revision }
     }
 
     /// Direct children with ids and metadata. Folders outside the library get synthetic ids.
@@ -162,15 +164,17 @@ final class KingLibrary: LibraryProviding {
     }
 
     func children(of folder: URL) -> [URL] {
-        items(in: folder).sorted {
-            if $0.isFolder != $1.isFolder { return $0.isFolder }
-            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }.map(\.url)
+        subfolders(of: folder) + items(in: folder).filter { !$0.isFolder }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.url)
     }
 
     func subfolders(of folder: URL) -> [URL] {
-        items(in: folder).filter(\.isFolder)
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.url)
+        let items = items(in: folder)
+        let key = folder.standardizedFileURL.path
+        if let hit = folderCache[key] { return hit }
+        let out = LibrarySorting.folders(items, order: sort(of: folder).order).map(\.url)
+        folderCache[key] = out
+        return out
     }
 
     func isFolder(_ url: URL) -> Bool { FileService.isDirectory(url) && !FileService.isPackage(url) }
