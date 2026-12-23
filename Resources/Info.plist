@@ -130,6 +130,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.xylink.fileone.sidebar-row</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>King Project Item</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.xylink.fileone.project-item</string>
+		</dict>
 	</array>
 </dict>
 </plist>

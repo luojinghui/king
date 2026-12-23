@@ -29,6 +29,14 @@ extension Workspace {
     /// The user renamed (or the file left): stop following its content.
     func stopAutoNaming(_ url: URL) { Self.setAutoNamed(url.standardizedFileURL.path, false) }
 
+    /// A move keeps the file (or everything in the folder) auto-naming at its new path.
+    func autoNamingDidMove(from old: URL, to new: URL) {
+        let o = old.standardizedFileURL.path, n = new.standardizedFileURL.path
+        let paths = Self.autoNamedPaths
+        let moved = paths.map { $0 == o || $0.hasPrefix(o + "/") ? n + $0.dropFirst(o.count) : $0 }
+        if moved != paths { Self.autoNamedPaths = moved }
+    }
+
     private static func setAutoNamed(_ path: String, _ on: Bool) {
         var paths = autoNamedPaths.filter { $0 != path }
         if on { paths.append(path) }

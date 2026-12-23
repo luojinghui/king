@@ -130,6 +130,9 @@ struct ProjectOutlinePanel: View {
                                                           selection: selection)
                                 }
                             }
+                            .modifier(ProjectOutlineDropTarget(
+                                workspace: workspace, model: model, row: row.id,
+                                folder: row.item.isFolder ? row.item.rel : ProjectItem.parent(of: row.item.rel)))
                             .id(row.id)
                             .simultaneousGesture(TapGesture().onEnded { outlineFocused = true })
                         }
@@ -152,6 +155,8 @@ struct ProjectOutlinePanel: View {
                     .padding(.horizontal, 8)
                     .padding(.bottom, 80)
                 }
+                // Empty space below the rows is the project root.
+                .modifier(ProjectOutlineDropTarget(workspace: workspace, model: model, row: nil, folder: ""))
                 .focusable()
                 .focusEffectDisabled()
                 .focused($outlineFocused)
@@ -515,7 +520,7 @@ private struct ProjectOutlineRowView: View {
             select()
             toggleFolder()
         }
-        .onDrag { NSItemProvider(object: item.url as NSURL) }
+        .onDrag { ProjectDrag.begin(model.dragged(item), url: item.url, project: model.id) }
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

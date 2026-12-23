@@ -401,15 +401,65 @@ extension Workspace {
         return moved.map(\.to)
     }
 
-    private func applyRelocation(_ old: URL, _ new: URL) {
-        for s in sessions where s.url.standardizedFileURL.path == old.path {
-            s.url = new
-            s.bookmark = try? new.bookmarkData()
+    /// Points open documents, history, recents and the selection at a moved item (for a folder, everything in it).
+    /// Returns the sessions that moved.
+    @discardableResult
+    private func applyRelocation(_ old: URL, _ new: URL) -> [DocumentSession] {
+        let oldPath = old.standardizedFileURL.path
+        let moved = sessions.filter { FileService.isAncestor(old, of: $0.url) }
+        for s in moved {
+            let rest = s.url.standardizedFileURL.path.dropFirst(oldPath.count)
+            s.url = URL(fileURLWithPath: new.standardizedFileURL.path + rest).standardizedFileURL
+            s.bookmark = try? s.url.bookmarkData()
         }
+        autoNamingDidMove(from: old, to: new)
         navigator.replaceURL(old, with: new)
         library.replaceURL(old, with: new)
-        if let sel = selection, sel.standardizedFileURL.path == old.path { selection = new }
+        if let sel = selection, sel.standardizedFileURL.path == oldPath { selection = new }
         saveSession()
+        return moved
+    }
+
+    // MARK: Move in a project (outline drag)
+
+    /// Moves project items into `folder` ("" = the root), with 撤销. A taken name stops the whole move.
+    func moveProjectItems(_ rels: [String], into folder: String, project id: UUID) {
+        let m = ProjectModels.shared.model(id, workspace: self)
+        let steps = ProjectMove.steps(rels, into: folder)
+        guard !steps.isEmpty, performProjectMove(steps, in: m) else { return }
+        m.revealMoved(steps.map(\.to), in: folder)
+        let what = steps.count == 1 ? "「\((steps[0].to as NSString).lastPathComponent)」" : "\(steps.count) 项"
+        let target = m.item(for: folder)?.name ?? folder
+        m.showToast("已将\(what)移动到「\(target)」", actionTitle: "撤销") { [weak self, weak m] in
+            guard let self, let m else { return }
+            // After the toast has closed itself, so a failure message stays visible.
+            DispatchQueue.main.async { _ = self.performProjectMove(steps.map(\.reversed), in: m) }
+        }
+    }
+
+    private func performProjectMove(_ steps: [ProjectMove.Step], in m: ProjectModel) -> Bool {
+        guard let root = m.root else { return false }
+        do { try ProjectMove.perform(steps, root: root) } catch {
+            if case FileOperationError.exists(let name) = error {
+                m.showToast("无法移动：目标位置已有「\(name)」")
+            } else {
+                m.showToast("无法移动：\(error.localizedDescription)")
+            }
+            return false
+        }
+        var moved: [(from: URL, to: URL)] = []
+        for s in steps {
+            let old = root.appendingPathComponent(s.from).standardizedFileURL
+            let new = root.appendingPathComponent(s.to).standardizedFileURL
+            for session in applyRelocation(old, new) { session.contentVersion += 1 }   // relative links resolve anew
+            AIAssistant.shared.documentDidMove(from: old, to: new)
+            // A project may live inside the library.
+            if libraryRoot.contains(old) { libraryRoot.store.identity.didMove(from: old, to: new) }
+            moved.append((old, new))
+        }
+        m.itemsMoved(steps)
+        BoardController.filesDidChange(moved.flatMap { [$0.from, $0.to] }, moved: moved)
+        return true
     }
 
     func importItems(_ urls: [URL], into folder: URL) {

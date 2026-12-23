@@ -619,6 +619,42 @@ final class ProjectModel {
         }
     }
 
+    // MARK: Moving (outline drag)
+
+    /// The outline row under a drag and the folder it would move into (nil = not possible here).
+    struct DropHover: Equatable {
+        var row: String
+        var folder: String?
+    }
+    var dropHover: DropHover?
+
+    /// What dragging `item` moves: the checked set when it is part of it, otherwise just the item.
+    func dragged(_ item: ProjectItem) -> [String] {
+        checked.contains(item.rel) ? checked.sorted() : [item.rel]
+    }
+
+    /// Items moved on disk: expansion, checks and 「已复制」 marks follow, then the tree is listed again.
+    func itemsMoved(_ steps: [ProjectMove.Step]) {
+        func now(_ rel: String) -> String { ProjectMove.relocated(rel, by: steps) }
+        expanded = Set(expanded.map(now))
+        checked = Set(checked.map(now))
+        if let list = project?.copiedToLibrary, list.map(now) != list {
+            workspace.projects.update(id) { $0.copiedToLibrary = list.map(now) }
+        }
+        refresh()
+    }
+
+    /// Opens the target folder and flashes the first moved row at its sorted place.
+    func revealMoved(_ rels: [String], in folder: String) {
+        for a in ProjectItem.ancestors(of: folder) + [folder] { ensureChildren(a); expanded.insert(a) }
+        guard let first = rels.first else { return }
+        flashID = first
+        Task {
+            try? await Task.sleep(for: .milliseconds(1400))
+            if flashID == first { flashID = nil }
+        }
+    }
+
     // MARK: Checks
 
     func toggleChecked(_ rel: String) {
