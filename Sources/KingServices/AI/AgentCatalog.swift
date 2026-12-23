@@ -20,7 +20,7 @@ public enum AIAgentID: String, CaseIterable, Codable, Sendable, Identifiable {
 }
 
 /// How King talks to an agent.
-public enum AIAgentProtocol: Sendable, Equatable {
+public enum AIAgentProtocol: String, Codable, Sendable, Equatable {
     /// Agent Client Protocol over stdio (grok, agy, gemini, codex-acp).
     case acp
     /// Codex's own JSON-RPC app server (`codex app-server`), so plain `codex` installs work without an adapter.
@@ -92,8 +92,8 @@ public struct AIAgentOverride: Codable, Sendable, Equatable {
 }
 
 /// Detection result for one agent.
-public struct AIAgentStatus: Sendable, Equatable, Identifiable {
-    public enum State: Sendable, Equatable {
+public struct AIAgentStatus: Codable, Sendable, Equatable, Identifiable {
+    public enum State: String, Codable, Sendable, Equatable {
         case ready
         case missing
     }
@@ -112,4 +112,9 @@ public struct AIAgentStatus: Sendable, Equatable, Identifiable {
     }
 
     public var isReady: Bool { state == .ready }
+
+    /// Starts the same server (the version may differ).
+    public func launchesSame(as o: AIAgentStatus) -> Bool {
+        executable == o.executable && arguments == o.arguments && `protocol` == o.protocol
+    }
 }

@@ -59,6 +59,8 @@ final class AgentConversation: Identifiable {
     private(set) var options: [ACPConfigOption] = []
     private(set) var commands: [ACPCommand] = []
     private(set) var warming = false
+    /// Shown under the input, e.g. the remembered model is no longer offered.
+    private(set) var modelNotice: String?
 
     /// Files changed so far (first touched first) and their diffs.
     private(set) var changes: [AgentFileChange] = []
@@ -71,6 +73,10 @@ final class AgentConversation: Identifiable {
     @ObservationIgnored private(set) var sessionID: String?
     @ObservationIgnored private var sessionClient: ObjectIdentifier?
     @ObservationIgnored private var sessionTask: Task<Void, Error>?
+    /// Increases when the session is dropped; one still being created then is not taken over.
+    @ObservationIgnored private var sessionEpoch = 0
+    /// Working directory of the session being created.
+    @ObservationIgnored private var startingCwd: URL?
     @ObservationIgnored private var turnTask: Task<Void, Never>?
     @ObservationIgnored private var cancelWatchdog: Task<Void, Never>?
     @ObservationIgnored private var diffTask: Task<Void, Never>?
@@ -107,6 +113,7 @@ final class AgentConversation: Identifiable {
         status = .idle
         unread = false
         title = ""
+        showCached()
     }
 
     /// A conversation from disk.
@@ -124,6 +131,7 @@ final class AgentConversation: Identifiable {
         changes = r.files
         items = r.entries.map(Self.item)
         isSaved = true
+        showCached()
         baselineFiles = r.baselines ?? [:]
         let folder = store.baselinesFolder(r.summary.id)
         for f in r.files {
@@ -149,11 +157,13 @@ final class AgentConversation: Identifiable {
     func reanchor(_ a: AgentAnchor) {
         guard isBlank, phase == .idle, a != anchor else { return }
         // A session in another working directory is dropped; the next message starts one in the right place.
-        if let cwd, hub.workingDirectory(anchor: a, references: references) != cwd {
-            dropSession()
-            self.cwd = nil
-        }
+        let moved = (cwd ?? startingCwd).map { hub.workingDirectory(anchor: a, references: references) != $0 } ?? false
         anchor = a
+        if moved {
+            dropSession()
+            cwd = nil
+            prewarm()
+        }
     }
 
     /// Follows a rename or move of the anchor or of touched files.
@@ -169,8 +179,8 @@ final class AgentConversation: Identifiable {
         guard id != agent, phase == .idle else { return }
         agent = id
         dropSession()
-        options = []
-        commands = []
+        modelNotice = nil
+        showCached()
         if hasOutput { appendItem(AIItem(kind: .notice(isError: false), text: "已切换到 \(id.title)，下一条消息会带上之前的对话。")) }
         prewarm()
     }
@@ -187,13 +197,16 @@ final class AgentConversation: Identifiable {
     }
 
     func choose(_ value: String, for option: ACPConfigOption) {
+        modelNotice = nil
         hub.rememberPreference(value, for: option, agent: agent)
-        setLocal(option.id, value)
+        // Without a session yet, creating it applies the choice.
+        options = hub.picking(value, for: option, in: options, agent: agent)
         guard let sid = sessionID, let c = hub.liveClient(agent), ObjectIdentifier(c) == sessionClient else { return }
         Task {
             do {
                 if let updated = try await c.setOption(session: sid, option: option, value: value), sessionID == sid {
                     options = updated
+                    hub.recordOptions(updated, for: agent)
                 }
             } catch {
                 appendItem(AIItem(kind: .notice(isError: true), text: "无法切换「\(option.name)」：\(error.localizedDescription)"))
@@ -201,19 +214,51 @@ final class AgentConversation: Identifiable {
         }
     }
 
-    private func setLocal(_ id: String, _ value: String) {
-        if let i = options.firstIndex(where: { $0.id == id }) { options[i].currentValue = value }
+    /// The models and commands known from earlier sessions, until this conversation has its own.
+    private func showCached() {
+        options = hub.cachedOptions(for: agent)
+        commands = hub.cachedCommands(for: agent)
+    }
+
+    /// A blank conversation prepared earlier takes over choices made elsewhere since.
+    func adoptPreferences() {
+        guard isBlank, phase == .idle else { return }
+        // The library moved since: the prepared session runs in the old folder.
+        if let dir = cwd ?? startingCwd, dir != hub.workingDirectory(anchor: anchor, references: references) {
+            cwd = nil
+            restartSession()
+            return
+        }
+        guard let sid = sessionID, let c = hub.liveClient(agent), ObjectIdentifier(c) == sessionClient else {
+            showCached()
+            return
+        }
+        Task {
+            let updated = await hub.applyPreferences(client: c, session: sid, agent: agent, options: options)
+            if sessionID == sid, updated != options { options = updated }
+        }
+    }
+
+    /// Starts over with a fresh session (the remembered choices were reset).
+    func restartSession() {
+        guard isBlank, phase == .idle else { return }
+        dropSession()
+        showCached()
+        prewarm()
     }
 
     // MARK: Session
 
-    /// Starts the CLI and a session in the background so `/` commands and the model list are ready.
+    /// Starts the CLI and a session in the background, so the first message doesn't wait for them.
     func prewarm() {
-        guard agent != .api, sessionID == nil, sessionTask == nil, hub.detectedOnce, hub.status(agent)?.isReady == true else { return }
+        guard agent != .api, phase == .idle, sessionID == nil, sessionTask == nil, !warming, hub.status(agent)?.isReady == true else { return }
         warming = true
+        let epoch = sessionEpoch
         Task {
-            _ = try? await ensureSession()
-            warming = false
+            do { try await ensureSession() } catch {
+                KingLog.info("ai", "\(agent.rawValue) prewarm: \(error.localizedDescription)")
+            }
+            if epoch == sessionEpoch { warming = false }
         }
     }
 
@@ -222,7 +267,13 @@ final class AgentConversation: Identifiable {
         sessionID = nil
         sessionClient = nil
         sessionTask = nil
+        startingCwd = nil
+        sessionEpoch += 1
+        warming = false
     }
+
+    /// The CLI process was replaced. The models stay on screen; the next message starts or resumes a session.
+    func sessionLost() { dropSession() }
 
     /// The live session; resumes the saved CLI session or starts a new one (spec §8).
     @discardableResult
@@ -231,8 +282,10 @@ final class AgentConversation: Identifiable {
             throw AIError.notInstalled(hub.status(agent).map { AIAgentSpec.spec($0.id).installHint } ?? "请在「设置 → AI」中配置 API 或本机 CLI")
         }
         let cwd = self.cwd ?? hub.workingDirectory(anchor: anchor, references: references)
+        let epoch = sessionEpoch
+        if sessionID == nil { startingCwd = cwd }
         let c = try await hub.client(for: status, cwd: cwd)
-        guard agent == status.id else { throw CancellationError() }
+        guard agent == status.id, epoch == sessionEpoch else { throw CancellationError() }
         if let sid = sessionID, sessionClient == ObjectIdentifier(c), c.isRunning { return (c, sid) }
         if let t = sessionTask {
             try await t.value
@@ -241,6 +294,7 @@ final class AgentConversation: Identifiable {
         let agentID = status.id
         let saved = cliSession
         let task = Task<Void, Error> {
+            let started = Date()
             var session: AIAgentSession?
             var resumed = false
             if let saved, saved.agent == agentID, !isBlank {
@@ -249,7 +303,7 @@ final class AgentConversation: Identifiable {
             }
             let s: AIAgentSession
             if let session { s = session } else { s = try await c.newSession(cwd: cwd) }
-            guard agent == agentID else { return }
+            guard agent == agentID, epoch == sessionEpoch else { return }
             if let old = sessionID { hub.unregister(session: old) }
             self.cwd = cwd
             sessionID = s.id
@@ -258,10 +312,25 @@ final class AgentConversation: Identifiable {
             cliSession = AgentCLISession(agent: agentID, id: s.id)
             // A resumed session remembers the conversation; a new one gets it in the first prompt.
             sessionTurns = resumed ? 1 : 0
-            options = s.options
-            if commands.isEmpty || !s.commands.isEmpty { commands = s.commands }
-            let updated = await hub.applyPreferences(client: c, session: s.id, agent: agentID, options: options)
-            if sessionID == s.id { options = updated }
+            if !s.commands.isEmpty {
+                commands = s.commands
+                hub.recordCommands(s.commands, for: agentID)
+            }
+            hub.recordOptions(s.options, isDefault: !resumed, for: agentID)
+            if let gone = hub.missingPreferredModel(in: s.options, agent: agentID) {
+                modelNotice = "模型「\(gone)」已不可用，已改用 \(agentID.title) 的默认模型。"
+            }
+            // Shown in one step, with the user's choices applied: no flash of the CLI's default model.
+            var updated = s.options
+            for _ in 0..<3 {
+                let wanted = hub.preferences[agentID]
+                updated = await hub.applyPreferences(client: c, session: s.id, agent: agentID, options: updated)
+                if hub.preferences[agentID] == wanted { break }   // else picked something meanwhile
+            }
+            guard sessionID == s.id else { return }
+            if options != updated { options = updated }
+            hub.recordOptions(updated, for: agentID)
+            KingLog.info("ai", "\(agentID.rawValue) session \(resumed ? "resumed" : "ready") in \(AIAssistant.seconds(since: started))")
         }
         sessionTask = task
         defer { if sessionTask == task { sessionTask = nil } }
@@ -272,15 +341,13 @@ final class AgentConversation: Identifiable {
 
     /// The client process went away.
     func clientExited(code: Int32, stderr: String) {
-        sessionID = nil
-        sessionClient = nil
-        guard phase != .idle || code != 0 else { return }
+        dropSession()
+        // Nothing was running: the next message reconnects, no need to report it.
+        guard phase != .idle else { return }
         let tail = stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").suffix(3).joined(separator: "\n")
         appendItem(AIItem(kind: .notice(isError: true), text: tail.isEmpty ? "\(agent.title) 已退出" : "\(agent.title) 已退出：\(tail)"))
-        if phase != .idle {
-            generation += 1
-            finishTurn(failed: true)
-        }
+        generation += 1
+        finishTurn(failed: true)
     }
 
     // MARK: Attachments
@@ -336,6 +403,7 @@ final class AgentConversation: Identifiable {
             title = first.isEmpty ? (atts.first?.name ?? "新对话") : String(first.prefix(40))
         }
         unread = false
+        modelNotice = nil
         status = .running
         phase = .queued
         turnWrote = false
@@ -383,7 +451,14 @@ final class AgentConversation: Identifiable {
                 if error is CancellationError || phase == .cancelling {
                     appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
                 } else {
-                    appendItem(AIItem(kind: .notice(isError: true), text: describe(error)))
+                    // Never reached the CLI: give the message back so it can be sent again.
+                    let unsent = phase == .connecting && draft.isEmpty && references.isEmpty && attachments.isEmpty
+                    if unsent {
+                        draft = text
+                        references = refs
+                        attachments = atts
+                    }
+                    appendItem(AIItem(kind: .notice(isError: true), text: describe(error) + (unsent ? "\n消息已放回输入框，可以重新发送。" : "")))
                     failed = true
                 }
             }
@@ -491,8 +566,14 @@ final class AgentConversation: Identifiable {
                 if call.mayWrite { noteWrite(call.paths) }
                 appendItem(AIItem(kind: .tool(call), text: ""))
             }
-        case .commands(let list): commands = list
-        case .configOptions(let list): if !list.isEmpty { options = list }
+        case .commands(let list):
+            commands = list
+            hub.recordCommands(list, for: agent)
+        case .configOptions(let list):
+            if !list.isEmpty {
+                options = list
+                hub.recordOptions(list, for: agent)
+            }
         case .other: break
         }
     }

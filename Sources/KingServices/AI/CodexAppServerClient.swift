@@ -95,10 +95,20 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
     }
 
     private var modelsTask: Task<Void, Error>?
+    private var modelsLoadedAt = Date.distantPast
+    static let modelsLifetime: TimeInterval = 30 * 60
 
-    /// Loads `model/list` once; a failed attempt is retried by the next session.
+    /// Loads `model/list` once; a failed attempt is retried by the next session. A list older than
+    /// `modelsLifetime` is still used right away and refreshed behind it, for the session after this one.
     private func loadModels() async throws {
-        if lock.withLock({ !models.isEmpty }) { return }
+        let (loaded, stale): (Bool, Bool) = lock.withLock {
+            guard !models.isEmpty else { return (false, false) }
+            guard Date().timeIntervalSince(modelsLoadedAt) > Self.modelsLifetime else { return (true, false) }
+            modelsLoadedAt = Date()
+            return (true, true)
+        }
+        if stale { Task { [weak self] in try? await self?.fetchModels() } }
+        if loaded { return }
         let task: Task<Void, Error> = lock.withLock {
             if let t = modelsTask { return t }
             let t = Task<Void, Error> { [weak self] in try await self?.fetchModels() }
@@ -114,7 +124,10 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
     private func fetchModels() async throws {
         let r = try await withTimeout(ACPClient.startTimeout, "读取模型列表") { try await self.rpc.request("model/list", .object([:])) }
         let list = Self.parseModels(r)
-        lock.withLock { models = list }
+        lock.withLock {
+            if !list.isEmpty || models.isEmpty { models = list }
+            modelsLoadedAt = Date()
+        }
     }
 
     public func newSession(cwd: URL) async throws -> AIAgentSession {

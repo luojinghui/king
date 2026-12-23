@@ -53,6 +53,8 @@ final class AIAssistant {
     // MARK: Conversations
 
     @ObservationIgnored let store = AgentStore()
+    /// Models, thinking levels, commands and detected CLIs of earlier sessions, also across launches.
+    @ObservationIgnored private let catalog = AgentModelCatalog()
     /// Index rows, newest first (sidebar, list).
     private(set) var summaries: [AgentSummary] = []
     /// Conversations executing or queued.
@@ -75,10 +77,25 @@ final class AIAssistant {
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var clients: [AIAgentID: any AIAgentClient] = [:]
     @ObservationIgnored private var connecting: [AIAgentID: Task<any AIAgentClient, Error>] = [:]
+    /// Identifies each CLI's current process, so a late exit of a replaced one is ignored.
+    @ObservationIgnored private var clientTokens: [AIAgentID: UUID] = [:]
+    /// What each current process was started from.
+    @ObservationIgnored private var clientStatuses: [AIAgentID: AIAgentStatus] = [:]
+    /// Versions read from the CLIs during this launch (not from the cache).
+    @ObservationIgnored private var confirmedVersions: [AIAgentID: String] = [:]
+    /// CLIs that changed on disk while a turn was running; restarted when it ends.
+    @ObservationIgnored private var restartPending: Set<AIAgentID> = []
+    @ObservationIgnored private var recentExits: [AIAgentID: [Date]] = [:]
+    /// Preferred models already reported as gone.
+    @ObservationIgnored private var reportedMissing: Set<String> = []
     @ObservationIgnored private var loaded: [UUID: AgentConversation] = [:]
     /// session id → conversation id
     @ObservationIgnored private var owners: [String: UUID] = [:]
     @ObservationIgnored private var detectTask: Task<Void, Never>?
+    @ObservationIgnored private var apiTask: Task<Void, Never>?
+    @ObservationIgnored private var lastDetection = Date.distantPast
+    /// New conversations look for CLI upgrades again after this long.
+    private static let detectionLifetime: TimeInterval = 30 * 60
     /// `searchPath` came from the login shell during this launch (not from the cache).
     @ObservationIgnored private var shellPathFresh = false
     @ObservationIgnored private var active = 0
@@ -93,9 +110,25 @@ final class AIAssistant {
         selectedAgent = AIAgentID(rawValue: d.string(forKey: "ai.agent") ?? "") ?? .codex
         overrides = (d.data(forKey: "ai.overrides")).flatMap { try? JSONDecoder().decode([AIAgentID: AIAgentOverride].self, from: $0) } ?? [:]
         preferences = (d.data(forKey: "ai.preferences")).flatMap { try? JSONDecoder().decode([AIAgentID: [String: String]].self, from: $0) } ?? [:]
+        // Start from what the last run found; detection confirms it in the background.
+        if let path = d.stringArray(forKey: "ai.searchPath") {
+            searchPath = AIDiscoveryService.merge(path, AIDiscoveryService.fallbackFolders)
+            statuses = catalog.statuses
+        }
         store.markRunningInterrupted()
         migrateLegacyHistory()
         summaries = store.summaries
+    }
+
+    /// Shortly after launch: starts the last used CLI and a session for the first new conversation, so its slow
+    /// first start (up to 15 s for some CLIs) happens before anyone waits for it. Does nothing until AI was used once.
+    func warmUpAfterLaunch() {
+        guard !summaries.isEmpty || catalog.entry(selectedAgent) != nil else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            newPageConversation().prewarm()
+            detectIfNeeded()
+        }
     }
 
     private var workspace: Workspace { Workspace.shared }
@@ -196,6 +229,7 @@ final class AIAssistant {
     func newDockConversation() {
         guard let anchor = workspace.aiAnchor ?? dock?.anchor else { return }
         diffVisible = false
+        revalidateIfStale()
         let c = AgentConversation(anchor: anchor, agent: selectedAgent)
         dock = c
         panelExpanded = false
@@ -217,7 +251,12 @@ final class AIAssistant {
 
     /// The blank conversation behind the 「新对话」 page.
     func newPageConversation() -> AgentConversation {
-        if let c = newPage, c.isBlank { return c }
+        revalidateIfStale()
+        if let c = newPage, c.isBlank {
+            // It may have been prepared before the user picked something else elsewhere.
+            if c.agent != selectedAgent, c.draft.isEmpty { c.selectAgent(selectedAgent) } else { c.adoptPreferences() }
+            return c
+        }
         let c = AgentConversation(anchor: .none, agent: selectedAgent)
         newPage = c
         return c
@@ -297,6 +336,7 @@ final class AIAssistant {
     func conversationFinished(_ c: AgentConversation, failed: Bool) {
         lastFinishFailed = failed
         runningCount = busyConversations.count
+        if restartPending.contains(c.agent) { restartWhenIdle(c.agent) }
         if !isVisible(c) {
             c.unread = true
             showToast(AgentToast(conversation: c.id, title: c.displayTitle, failed: failed))
@@ -464,33 +504,56 @@ final class AIAssistant {
         if !detectedOnce && !detecting { detect() }
     }
 
+    private func revalidateIfStale() {
+        if detectedOnce, !detecting, Date().timeIntervalSince(lastDetection) > Self.detectionLifetime { detect() }
+    }
+
+    /// Reads the API configuration once; a failed attempt is repeated by the next detection.
+    private func loadAPI() async {
+        if let t = apiTask { await t.value; return }
+        guard !loadedAPI || apiLoadError != nil else { return }
+        let t = Task {
+            do {
+                apiConfiguration = try await keychain.load()
+                apiLoadError = nil
+            } catch {
+                apiLoadError = error.localizedDescription
+            }
+            loadedAPI = true
+            apiTask = nil
+        }
+        apiTask = t
+        await t.value
+    }
+
     /// Detects the CLIs. The login-shell PATH is slow (seconds with nvm / oh-my-zsh), so it is cached:
     /// detection runs on the cached PATH right away and the shell is asked again in the background once per launch.
+    /// A CLI is usable as soon as its executable is found; versions and the keychain don't hold it up.
     func detect() {
         detecting = true
         let overrides = self.overrides
         let cached = shellPathFresh ? searchPath : defaults.stringArray(forKey: "ai.searchPath")
         detectTask?.cancel()
         detectTask = Task {
-            if !loadedAPI || apiLoadError != nil {
-                do {
-                    let saved = try await keychain.load()
-                    guard !Task.isCancelled else { return }
-                    apiConfiguration = saved
-                    apiLoadError = nil
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    apiLoadError = error.localizedDescription
-                }
-                loadedAPI = true
-            }
+            let api = Task { await loadAPI() }
             let result = await Task.detached(priority: .userInitiated) {
-                AIDiscoveryService.detectAll(path: cached, overrides: overrides)
+                AIDiscoveryService.detectAll(path: cached, overrides: overrides, withVersions: false)
             }.value
             guard !Task.isCancelled else { return }
             if cached == nil { rememberShellPath(result.path) }
             apply(result)
+            // Moving to another provider needs to know whether the API is one of them.
+            if currentStatus?.isReady != true {
+                await api.value
+                guard !Task.isCancelled else { return }
+            }
+            settle()
             if !shellPathFresh { refreshShellPath() }
+            let versions = await Task.detached(priority: .utility) {
+                AIDiscoveryService.versions(of: result.agents, path: result.path)
+            }.value
+            guard !Task.isCancelled else { return }
+            apply(versions)
         }
     }
 
@@ -512,16 +575,54 @@ final class AIAssistant {
 
     private func apply(_ result: (path: [String], agents: [AIAgentStatus])) {
         searchPath = result.path
-        statuses = result.agents
+        // Keep the known version of an unchanged CLI until it is read again.
+        setStatuses(result.agents.map { s in
+            var s = s
+            if let old = statuses.first(where: { $0.id == s.id }), old.launchesSame(as: s) { s.version = old.version }
+            return s
+        })
+        // A process started from another executable or other arguments is outdated.
+        for s in statuses {
+            guard let running = clientStatuses[s.id] else { continue }
+            if !s.isReady { restartClient(s.id) } else if !running.launchesSame(as: s) { restartWhenIdle(s.id) }
+        }
+    }
+
+    /// Versions read just now. A CLI upgraded while its process runs is restarted, which also updates its models.
+    private func apply(_ versions: [AIAgentID: String]) {
+        setStatuses(statuses.map { s in
+            var s = s
+            if let v = versions[s.id] { s.version = v }
+            return s
+        })
+        for (id, v) in versions {
+            let old = confirmedVersions.updateValue(v, forKey: id)
+            if let old, old != v { restartWhenIdle(id) }
+        }
+    }
+
+    private func setStatuses(_ list: [AIAgentStatus]) {
+        if statuses != list { statuses = list }
+        catalog.setStatuses(list)
+    }
+
+    /// Detection is far enough to choose: moves off providers that aren't available and connects what is on screen.
+    private func settle() {
         detecting = false
         detectedOnce = true
+        lastDetection = Date()
         // Keep the choice on a ready agent.
-        if !(currentStatus?.isReady ?? false), let first = readyAgents.first { selectedAgent = first.id }
+        if !(currentStatus?.isReady ?? false), let first = readyAgents.first {
+            KingLog.info("ai", "\(selectedAgent.rawValue) is not available, using \(first.id.rawValue)")
+            selectedAgent = first.id
+        }
         for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && status(c.agent)?.isReady != true {
             c.selectAgent(selectedAgent)
         }
-        // Executables may have changed: restart clients on next use.
-        for (id, c) in clients where id != .api && statuses.first(where: { $0.id == id })?.executable == nil { c.shutdown(); clients[id] = nil }
+        prewarmBlank()
+    }
+
+    private func prewarmBlank() {
         if isOpen { dock?.prewarm() }
         newPage?.prewarm()
     }
@@ -538,6 +639,48 @@ final class AIAssistant {
     func resetPreferences(for id: AIAgentID) {
         preferences[id] = nil
         savePreferences()
+        // Sessions prepared with the old choice.
+        for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && c.agent == id { c.restartSession() }
+    }
+
+    // MARK: Model catalog
+
+    /// What a new conversation with this CLI will offer, known from earlier sessions (empty before the first one).
+    func cachedOptions(for id: AIAgentID) -> [ACPConfigOption] {
+        catalog.entry(id)?.resolved(preferences: preferences[id] ?? [:]) ?? []
+    }
+
+    func cachedCommands(for id: AIAgentID) -> [ACPCommand] { catalog.entry(id)?.commands ?? [] }
+
+    /// `options` with `value` picked, before the CLI confirmed it.
+    func picking(_ value: String, for option: ACPConfigOption, in options: [ACPConfigOption], agent: AIAgentID) -> [ACPConfigOption] {
+        if option.category == "model" {
+            return (catalog.entry(agent) ?? AgentCatalogEntry()).switching(options, model: option, to: value)
+        }
+        return options.map { o in
+            var o = o
+            if o.id == option.id { o.currentValue = value }
+            return o
+        }
+    }
+
+    func recordOptions(_ options: [ACPConfigOption], isDefault: Bool = false, for id: AIAgentID) {
+        guard id != .api, !options.isEmpty else { return }
+        catalog.record(options, isDefault: isDefault, for: id)
+    }
+
+    func recordCommands(_ commands: [ACPCommand], for id: AIAgentID) {
+        guard id != .api else { return }
+        catalog.record(commands: commands, for: id)
+    }
+
+    /// The remembered model when the CLI no longer offers it. Reported once per launch; the choice itself is
+    /// kept in case the model comes back.
+    func missingPreferredModel(in options: [ACPConfigOption], agent: AIAgentID) -> String? {
+        guard let v = preferences[agent]?["model"], let m = options.first(where: { $0.category == "model" }),
+              !m.choices.isEmpty, !m.choices.contains(where: { $0.value == v }),
+              reportedMissing.insert("\(agent.rawValue)/\(v)").inserted else { return nil }
+        return v
     }
 
     func preferredModelName(for id: AIAgentID) -> String? { preferences[id]?["model"] }
@@ -558,7 +701,9 @@ final class AIAssistant {
     func applyPreferences(client c: any AIAgentClient, session sid: String, agent: AIAgentID,
                           options: [ACPConfigOption]) async -> [ACPConfigOption] {
         var options = options
-        for (optionID, value) in preferences[agent] ?? [:] {
+        // The model first: the thinking levels on offer depend on it.
+        let wanted = (preferences[agent] ?? [:]).sorted { a, b in a.key == "model" && b.key != "model" }
+        for (optionID, value) in wanted {
             let key = optionID == "model" ? options.first { $0.category == "model" }?.id : optionID
             guard let key, let i = options.firstIndex(where: { $0.id == key }), options[i].currentValue != value,
                   options[i].choices.contains(where: { $0.value == value }) else { continue }
@@ -582,16 +727,25 @@ final class AIAssistant {
         if let t = connecting[status.id] { return try await t.value }
         let path = searchPath
         let id = status.id
+        let token = UUID()
+        clientTokens[id] = token
+        clientStatuses[id] = status
         let task = Task<any AIAgentClient, Error> {
-            try await AIAgentClients.start(status, cwd: cwd, path: path, handlers: self.handlers(for: id),
-                                           configuration: id == .api ? self.apiConfiguration : nil)
+            defer { if clientTokens[id] == token { connecting[id] = nil } }
+            let started = Date()
+            let c = try await AIAgentClients.start(status, cwd: cwd, path: path, handlers: handlers(for: id, token: token),
+                                                   configuration: id == .api ? apiConfiguration : nil)
+            // Restarted meanwhile (new path or arguments): this process is not wanted any more.
+            guard clientTokens[id] == token else { c.shutdown(); throw CancellationError() }
+            clients[id] = c
+            KingLog.info("ai", "\(id.rawValue) connected in \(Self.seconds(since: started))")
+            return c
         }
         connecting[id] = task
-        defer { connecting[id] = nil }
-        let c = try await task.value
-        clients[id] = c
-        return c
+        return try await task.value
     }
+
+    static func seconds(since d: Date) -> String { String(format: "%.2fs", Date().timeIntervalSince(d)) }
 
     func liveClient(_ id: AIAgentID) -> (any AIAgentClient)? { clients[id] }
 
@@ -599,6 +753,26 @@ final class AIAssistant {
     func restartClient(_ id: AIAgentID) {
         clients[id]?.shutdown()
         clients[id] = nil
+        connecting[id] = nil
+        clientTokens[id] = nil
+        clientStatuses[id] = nil
+        restartPending.remove(id)
+        for c in openConversations where c.agent == id { c.sessionLost() }
+    }
+
+    /// Restarts a CLI that changed on disk, after its running turns, and reconnects what is on screen.
+    private func restartWhenIdle(_ id: AIAgentID) {
+        guard clientStatuses[id] != nil else { return }
+        guard !busyConversations.contains(where: { $0.agent == id }) else { restartPending.insert(id); return }
+        KingLog.info("ai", "\(id.rawValue) changed on disk, restarting")
+        restartClient(id)
+        prewarmBlank()
+    }
+
+    private var openConversations: [AgentConversation] {
+        var list = Array(loaded.values)
+        for c in [dock, newPage].compactMap({ $0 }) where !list.contains(where: { $0 === c }) { list.append(c) }
+        return list
     }
 
     func register(session sid: String, for c: AgentConversation) {
@@ -616,11 +790,14 @@ final class AIAssistant {
     }
 
     func shutdownAll() {
+        clientTokens = [:]
         clients.values.forEach { $0.shutdown() }
         clients = [:]
+        // Also the ones that are still connecting.
+        AgentProcess.terminateAll()
     }
 
-    nonisolated private func handlers(for agent: AIAgentID) -> AIAgentHandlers {
+    nonisolated private func handlers(for agent: AIAgentID, token: UUID = UUID()) -> AIAgentHandlers {
         AIAgentHandlers(
             update: { sid, update in
                 Task { @MainActor in AIAssistant.shared.owner(of: sid)?.receive(update) }
@@ -645,7 +822,7 @@ final class AIAssistant {
                 try await AIAssistant.shared.write(agent: agent, path: path, content: content)
             },
             exited: { code, stderr in
-                Task { @MainActor in AIAssistant.shared.agentExited(agent, code: code, stderr: stderr) }
+                Task { @MainActor in AIAssistant.shared.agentExited(agent, token: token, code: code, stderr: stderr) }
             })
     }
 
@@ -662,11 +839,26 @@ final class AIAssistant {
         }
     }
 
-    private func agentExited(_ agent: AIAgentID, code: Int32, stderr: String) {
+    /// A CLI process ended on its own (not through `restartClient`).
+    private func agentExited(_ agent: AIAgentID, token: UUID, code: Int32, stderr: String) {
+        guard clientTokens[agent] == token else { return }
+        let wasConnected = clients[agent] != nil
+        KingLog.warn("ai", "\(agent.rawValue) exited (\(code)): \(stderr.suffix(300))")
         clients[agent] = nil
-        for c in Array(loaded.values) + [dock, newPage].compactMap({ $0 }) where c.agent == agent && c.sessionID != nil {
-            if let sid = c.sessionID { owners[sid] = nil }
-            c.clientExited(code: code, stderr: stderr)
+        clientTokens[agent] = nil
+        clientStatuses[agent] = nil
+        connecting[agent] = nil
+        for c in openConversations where c.agent == agent {
+            if c.sessionID != nil { c.clientExited(code: code, stderr: stderr) } else { c.sessionLost() }
+        }
+        // Reconnect quietly, unless it keeps dying.
+        guard wasConnected else { return }
+        let recent = (recentExits[agent] ?? []).filter { Date().timeIntervalSince($0) < 300 } + [Date()]
+        recentExits[agent] = recent
+        guard recent.count <= 3 else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            prewarmBlank()
         }
     }
 

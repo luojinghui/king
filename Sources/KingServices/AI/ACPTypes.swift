@@ -4,8 +4,8 @@ import Foundation
 // Parsed leniently from JSONValue: agents differ in optional fields and add vendor `_meta`.
 
 /// A session setting such as model or thinking level (`configOptions`, ACP "session config options").
-public struct ACPConfigOption: Sendable, Equatable, Identifiable {
-    public struct Choice: Sendable, Equatable, Hashable {
+public struct ACPConfigOption: Codable, Sendable, Equatable, Identifiable {
+    public struct Choice: Codable, Sendable, Equatable, Hashable {
         public var value: String
         public var name: String
         public var description: String?
@@ -71,7 +71,7 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable {
 }
 
 /// A slash command the agent offers (`available_commands_update`).
-public struct ACPCommand: Sendable, Equatable, Hashable, Identifiable {
+public struct ACPCommand: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var name: String
     public var description: String
     public var hint: String?

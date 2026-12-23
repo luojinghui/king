@@ -111,7 +111,7 @@ struct AIInputBar: View {
                     .accessibilityLabel("向 AI 提问")
                 trailing
             }
-            if let notice {
+            if let notice = notice ?? conversation.modelNotice {
                 Text(notice).font(.ui(size: 11.5)).foregroundStyle(.orange)
             }
         }

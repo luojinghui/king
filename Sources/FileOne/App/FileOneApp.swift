@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppSettings.shared.applyAppearance()
             NSApp.applicationIconImage = AppSettings.shared.appIcon.image()
             AppUpdater.shared.start()
+            AIAssistant.shared.warmUpAfterLaunch()
         }
         NSApp.activate()
     }

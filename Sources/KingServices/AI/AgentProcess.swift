@@ -13,6 +13,11 @@ public final class AgentProcess: @unchecked Sendable {
     private var exited = false
     private var exitHandlers: [@Sendable (Int32) -> Void] = []
     private let writeQueue = DispatchQueue(label: "king.ai.agent.stdin")
+    /// Process groups still running, including ones whose handshake isn't finished.
+    private static let live = Locked<Set<pid_t>>([])
+
+    /// Quitting: ends every agent, also those still starting.
+    public static func terminateAll() { live.current.forEach { killpg($0, SIGTERM) } }
 
     /// Starts `executable args…` in `cwd` with `environment`. Throws when the spawn fails.
     public init(executable: URL, arguments: [String], cwd: URL?, environment: [String: String]) throws {
@@ -30,8 +35,16 @@ public final class AgentProcess: @unchecked Sendable {
         posix_spawnattr_init(&attr)
         defer { posix_spawnattr_destroy(&attr) }
         // Own process group (pgid = pid); close every other inherited descriptor in the child.
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT
+                                              | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
         posix_spawnattr_setpgroup(&attr, 0)
+        // Background threads block most signals and children inherit that: without this SIGTERM never arrives.
+        var mask = sigset_t(), defaults = sigset_t()
+        sigemptyset(&mask)
+        sigemptyset(&defaults)
+        for s in [SIGTERM, SIGINT, SIGHUP, SIGPIPE] { sigaddset(&defaults, s) }
+        posix_spawnattr_setsigmask(&attr, &mask)
+        posix_spawnattr_setsigdefault(&attr, &defaults)
 
         let argv = [executable.path] + arguments
         let env = environment.map { "\($0.key)=\($0.value)" }
@@ -51,6 +64,7 @@ public final class AgentProcess: @unchecked Sendable {
             throw AIError.launchFailed("\(executable.lastPathComponent)：\(String(cString: strerror(rc)))")
         }
         pid = child
+        Self.live.withLock { _ = $0.insert(child) }
         stdinHandle = inPipe.fileHandleForWriting
         stdoutHandle = outPipe.fileHandleForReading
         stderrHandle = errPipe.fileHandleForReading
@@ -67,6 +81,7 @@ public final class AgentProcess: @unchecked Sendable {
         Thread.detachNewThread { [weak self] in
             var status: Int32 = 0
             while waitpid(pid, &status, 0) < 0 && errno == EINTR {}
+            Self.live.withLock { _ = $0.remove(pid) }
             let code = (status & 0x7f) == 0 ? (status >> 8) & 0xff : -(status & 0x7f)
             self?.didExit(code)
         }

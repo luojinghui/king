@@ -51,7 +51,7 @@ public enum AIDiscoveryService {
         return value.split(separator: ":").map(String.init)
     }
 
-    static func merge(_ a: [String], _ b: [String]) -> [String] {
+    public static func merge(_ a: [String], _ b: [String]) -> [String] {
         var seen = Set<String>(), out: [String] = []
         for d in a + b {
             let d = d.trimmingCharacters(in: .whitespaces)
@@ -72,7 +72,8 @@ public enum AIDiscoveryService {
     }
 
     /// Detects one agent. An override path replaces the search; override arguments replace the launcher's.
-    public static func detect(_ id: AIAgentID, path: [String], override: AIAgentOverride? = nil) -> AIAgentStatus {
+    /// `withVersion: false` only looks at the disk; `--version` can take seconds.
+    public static func detect(_ id: AIAgentID, path: [String], override: AIAgentOverride? = nil, withVersion: Bool = true) -> AIAgentStatus {
         guard id != .api else { return AIAgentStatus(id: id, state: .missing, protocol: .chatCompletions) }
         let spec = AIAgentSpec.spec(id)
         let customArgs = override?.argumentList
@@ -82,26 +83,38 @@ public enum AIDiscoveryService {
             let url = URL(fileURLWithPath: expanded)
             let launcher = spec.launchers.first { $0.executable == url.lastPathComponent } ?? spec.launchers[0]
             return AIAgentStatus(id: id, state: .ready, executable: url, arguments: customArgs ?? launcher.arguments,
-                                 version: version(of: url, path: path), protocol: launcher.protocol)
+                                 version: withVersion ? version(of: url, path: path) : nil, protocol: launcher.protocol)
         }
         for launcher in spec.launchers {
             if let url = which(launcher.executable, in: path) {
                 return AIAgentStatus(id: id, state: .ready, executable: url, arguments: customArgs ?? launcher.arguments,
-                                     version: version(of: url, path: path), protocol: launcher.protocol)
+                                     version: withVersion ? version(of: url, path: path) : nil, protocol: launcher.protocol)
             }
         }
         return AIAgentStatus(id: id, state: .missing)
     }
 
     /// Detects every local CLI. `path` skips the (slow) login-shell lookup, e.g. a PATH cached from an earlier run.
-    public static func detectAll(path: [String]? = nil, overrides: [AIAgentID: AIAgentOverride] = [:]) -> (path: [String], agents: [AIAgentStatus]) {
+    public static func detectAll(path: [String]? = nil, overrides: [AIAgentID: AIAgentOverride] = [:],
+                                 withVersions: Bool = true) -> (path: [String], agents: [AIAgentStatus]) {
         let path = path.map { merge($0, fallbackFolders) } ?? searchPath()
         let agents = Locked([AIAgentStatus?](repeating: nil, count: AIAgentID.localCLIs.count))
         DispatchQueue.concurrentPerform(iterations: AIAgentID.localCLIs.count) { i in
-            let s = detect(AIAgentID.localCLIs[i], path: path, override: overrides[AIAgentID.localCLIs[i]])
+            let s = detect(AIAgentID.localCLIs[i], path: path, override: overrides[AIAgentID.localCLIs[i]], withVersion: withVersions)
             agents.withLock { $0[i] = s }
         }
         return (path, agents.current.compactMap { $0 })
+    }
+
+    /// Asks the ready CLIs for their versions, side by side. Ones that don't answer are left out.
+    public static func versions(of agents: [AIAgentStatus], path: [String]) -> [AIAgentID: String] {
+        let ready = agents.filter { $0.isReady && $0.executable != nil }
+        let out = Locked<[AIAgentID: String]>([:])
+        DispatchQueue.concurrentPerform(iterations: ready.count) { i in
+            guard let exe = ready[i].executable, let v = version(of: exe, path: path) else { return }
+            out.withLock { $0[ready[i].id] = v }
+        }
+        return out.current
     }
 
     /// `x.y.z` from `--version`, nil when it can't be read in 4 s.
