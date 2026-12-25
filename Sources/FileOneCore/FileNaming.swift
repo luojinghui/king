@@ -65,6 +65,17 @@ extension FileNaming {
         return matchesDefaultBase(base, "Untitled") || matchesDefaultBase(base, "未命名文档")
     }
 
+    /// Whether a new document still has nothing in it: only its starter content, give or take whitespace
+    /// (editors re-serialize it). Markdown is also blank with just an empty heading or paragraph.
+    public static func isBlankDocument(_ text: String, starter: String, markdown: Bool) -> Bool {
+        func squeezed(_ s: String) -> String { s.filter { !$0.isWhitespace } }
+        var body = squeezed(text)
+        if body.isEmpty || body == squeezed(starter) { return true }
+        guard markdown else { return false }
+        body = body.replacingOccurrences(of: "<br/>", with: "")
+        return body.allSatisfy { $0 == "#" }
+    }
+
     private static func matchesDefaultBase(_ base: String, _ defaultBase: String) -> Bool {
         guard base.hasPrefix(defaultBase) else { return false }
         let rest = base.dropFirst(defaultBase.count)

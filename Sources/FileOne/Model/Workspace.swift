@@ -56,6 +56,9 @@ final class Workspace {
     var galleryLayout: GalleryLayout = .grid
     var gallerySort: GallerySort = .modified
     var pinnedFirst = true
+    /// Scroll offset of the gallery on screen, and the one to restore when a gallery is entered.
+    @ObservationIgnored var galleryScrollY: Double = 0
+    @ObservationIgnored private(set) var galleryScrollTarget: Double = 0
 
     // Sheets and alerts.
     var newFileRequest: NewFileRequest?
@@ -188,8 +191,9 @@ final class Workspace {
         // In-page find belongs to the previous file; the outline search stays as it is.
         if target != location.standardized { find.close() }
         navigator.replaceCurrent(target)
-        if let s = active { touch(s) }
+        if let s = active { touch(s); library.noteOpened(s.url) }
         saveSession()
+        discardUntouchedDocuments()
     }
 
     /// Project search: opens `url` in the project and reveals a match in it.
@@ -259,6 +263,7 @@ final class Workspace {
         let selected = selection
         let tab = inspectorTab
         let doc = active
+        let galleryY = galleryScrollY
         navigator.updateSnapshot { snap in
             switch loc {
             case .document:
@@ -269,6 +274,7 @@ final class Workspace {
                 snap.inspectorTab = tab
             case .folder, .smart:
                 snap.selectionID = selected?.path
+                snap.scrollY = galleryY
             case .project(let id, _):
                 guard let m = ProjectModels.shared.existingModel(id) else { return }
                 snap.projectOutlineMode = m.outlineMode.rawValue
@@ -288,6 +294,13 @@ final class Workspace {
         KingLog.info("nav", "\(fresh ? "go" : "history") → \(entry.location)")
         let snap = entry.snapshot
         if !entry.location.isDocument { exitFocusMode() }
+        switch entry.location {
+        case .folder, .smart:
+            galleryScrollTarget = fresh ? 0 : snap.scrollY
+            galleryScrollY = galleryScrollTarget
+            noteSpaceTab(entry.location)
+        default: break
+        }
         switch entry.location {
         case .document(let url):
             guard let s = session(for: url) else { break }
@@ -324,6 +337,7 @@ final class Workspace {
         find.scope = Self.findScope(for: entry.location)
         evictSessions()
         saveSession()
+        discardUntouchedDocuments()
     }
 
     /// Returning from a document or subfolder to its folder selects that item (spec 01 §6).

@@ -18,6 +18,8 @@ extension Workspace {
     /// Breadcrumb levels for the current location (spec 01 §2).
     var breadcrumbs: [Crumb] {
         switch location {
+        case .smart(let view) where view.isSpaceTab:
+            return libraryCrumbs(to: libraryRoot.rootURL)   // the page's tabs show which view it is
         case .smart(let view):
             return [Crumb(id: "smart", title: view.title, icon: .symbol(view.symbolName))]
         case .browse:

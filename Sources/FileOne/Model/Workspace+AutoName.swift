@@ -53,6 +53,7 @@ extension Workspace {
     /// An AI turn finished: name the open documents it may have written during the turn.
     func autoNameOpenDocuments() {
         for s in sessions where s.kind == .markdown && isAutoNamed(s.url) { autoNameAfterReload(s) }
+        discardUntouchedDocuments()
     }
 
     /// After a successful save: renames an auto-named document to match its content.

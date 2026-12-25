@@ -215,4 +215,17 @@ import Foundation
         #expect(!FileNaming.isDefaultDocumentBase("未命名文档草稿"))
         #expect(FileNaming.isDefaultDocumentBase("Plan 2", defaultBase: "Plan"))
     }
+
+    @Test func blankNewDocuments() {
+        for text in ["", "# \n\n", "#\n", "# \n\n<br />\n"] {
+            #expect(FileNaming.isBlankDocument(text, starter: "# \n\n", markdown: true))
+        }
+        for text in ["# A\n", "#\n\nx", "- \n", "---\n", "![](a.png)"] {
+            #expect(!FileNaming.isBlankDocument(text, starter: "# \n\n", markdown: true))
+        }
+        #expect(FileNaming.isBlankDocument("{}\n", starter: "{\n}\n", markdown: false))
+        #expect(!FileNaming.isBlankDocument("{\"a\":1}", starter: "{\n}\n", markdown: false))
+        #expect(FileNaming.isBlankDocument(" \n", starter: "", markdown: false))
+        #expect(!FileNaming.isBlankDocument("#", starter: "", markdown: false))
+    }
 }

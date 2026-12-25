@@ -33,7 +33,9 @@ struct FolderGalleryView: View {
         let sort = lib.sort(of: folder)
         let query = lib.filterQuery
         let shown = query.isEmpty ? all : LibrarySorting.filter(all, query: query)
-        let sections = LibrarySorting.sections(shown, by: sort.mode, manualOrder: sort.order)
+        let isRoot = folder.standardizedFileURL.path == lib.rootURL.path
+        let grouped = LibrarySorting.sections(shown, by: sort.mode, manualOrder: sort.order)
+        let sections = isRoot ? grouped.mergingPinned : grouped
         let flat = LibrarySorting.list(shown, by: sort.mode, manualOrder: sort.order, pinnedFirst: sort.pinnedFirst)
         let isList = workspace.galleryLayout == .list
         let meta = workspace.folderMeta(folder)
@@ -41,7 +43,8 @@ struct FolderGalleryView: View {
                     dropFolder: folder) { width in
             GalleryHeader(workspace: workspace, title: workspace.folderTitle(folder), emoji: meta.emoji,
                           desc: meta.desc, descFolder: lib.contains(folder) ? folder : nil,
-                          meta: metaLine(all: all, matches: query.isEmpty ? nil : shown.count))
+                          meta: metaLine(all: all, matches: query.isEmpty ? nil : shown.count),
+                          spaceTab: isRoot ? .some(nil) : .none)
             if isList {
                 if !flat.isEmpty {
                     GalleryList(workspace: workspace, items: flat) { s in workspace.gallerySort = s }
@@ -112,7 +115,7 @@ struct SmartGalleryView: View {
         let shown = query.isEmpty ? all : LibrarySorting.filter(all, query: query)
         let isList = workspace.galleryLayout == .list
         GalleryPage(workspace: workspace, allItems: all, order: shown.map(\.url), dropFolder: nil) { width in
-            GalleryHeader(workspace: workspace, title: view.title, meta: metaLine(all.count, matches: query.isEmpty ? nil : shown.count))
+            header(metaLine(all.count, matches: query.isEmpty ? nil : shown.count))
             if all.isEmpty {
                 GalleryEmptyText(text: emptyText).padding(.top, 30)
             } else if isList {
@@ -132,9 +135,22 @@ struct SmartGalleryView: View {
         }
     }
 
+    /// 最近 and 置顶 keep the Space header, so switching tabs moves nothing.
+    @ViewBuilder
+    private func header(_ meta: String) -> some View {
+        if view.isSpaceTab {
+            let root = workspace.libraryRoot.rootURL
+            let info = workspace.folderMeta(root)
+            GalleryHeader(workspace: workspace, title: workspace.folderTitle(root), emoji: info.emoji,
+                          desc: info.desc, descFolder: root, meta: meta, spaceTab: .some(view))
+        } else {
+            GalleryHeader(workspace: workspace, title: view.title, meta: meta)
+        }
+    }
+
     private var emptyText: String {
         switch view {
-        case .recent: return L("Recently opened or edited files appear here", zh: "最近打开或编辑的文件会出现在这里")
+        case .recent: return L("Recently opened or edited files in this Space appear here", zh: "最近打开或编辑的空间文件会出现在这里")
         case .pinned: return L("No pinned files · Hover a card and click 📌 to pin", zh: "还没有置顶的文件 · 悬停卡片点 📌 即可置顶")
         case .trash: return L("Trash is empty", zh: "回收站是空的")
         }
@@ -145,8 +161,8 @@ struct SmartGalleryView: View {
         switch view {
         case .trash:
             s = L("\(n) items · Kept 30 days, then auto-deleted · Can restore to original location", zh: "\(n) 项 · 保留 30 天后自动清除 · 可恢复到原位置")
-        case .recent: s = L("\(n) items · Across Spaces", zh: "\(n) 项 · 跨空间聚合")
-        case .pinned: s = L("\(n) items · Across folders", zh: "\(n) 项 · 跨目录聚合")
+        case .recent: s = L("\(n) items · Recently opened or edited", zh: "\(n) 项 · 最近打开或编辑")
+        case .pinned: s = L("\(n) items · From all folders", zh: "\(n) 项 · 来自所有文件夹")
         }
         if let matches { s += L(" · \(matches) matches", zh: " · 匹配 \(matches) 项") }
         return s
@@ -159,11 +175,10 @@ struct SmartGalleryView: View {
             return lib.pinnedItems
         case .recent:
             var seen = Set<String>()
-            return workspace.library.recents.compactMap { r -> KingItem? in
+            return workspace.spaceRecents.compactMap { r -> KingItem? in
                 let url = r.ref.url.standardizedFileURL
                 guard seen.insert(url.path).inserted, FileManager.default.fileExists(atPath: url.path),
-                      !FileService.isDirectory(url), workspace.projectContaining(url) == nil || lib.contains(url),
-                      var item = lib.item(at: url) else { return nil }
+                      !FileService.isDirectory(url), var item = lib.item(at: url) else { return nil }
                 item.modified = r.lastOpened
                 return item
             }

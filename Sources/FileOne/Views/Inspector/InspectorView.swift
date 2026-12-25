@@ -228,10 +228,10 @@ struct SmartInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            InspectorHeading(view == .trash ? L("Trash", zh: "回收站") : L("Smart View", zh: "智能视图")).padding(.top, -2)
+            InspectorHeading(view.title).padding(.top, -2)
             Text(view == .trash
                  ? L("Deleted files go to Trash first and can be restored to their original location. Auto-empty timing can be changed in Settings.", zh: "删除的文件会先进入回收站，可恢复到原位置。设置中可调整自动清除时间。")
-                 : L("Recents and Pin collect files across folders without changing their location on disk.", zh: "「最近」与「置顶」跨目录聚合文件，不改变它们在磁盘上的位置。"))
+                 : L("Recents and Pin collect files from all folders of the Space without changing their location on disk.", zh: "「最近」与「置顶」聚合空间内所有文件夹的文件，不改变它们在磁盘上的位置。"))
                 .font(.ui(size: 12.5))
                 .foregroundStyle(.secondary)
                 .lineSpacing(4)

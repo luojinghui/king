@@ -13,6 +13,11 @@ public struct GallerySections: Equatable, Sendable {
 
     public var isEmpty: Bool { pinned.isEmpty && folders.isEmpty && documents.isEmpty }
     public var all: [LibraryItem] { pinned + folders + documents }
+
+    /// Without a pinned section: pinned files lead the documents (the Space page has a 置顶 tab instead).
+    public var mergingPinned: GallerySections {
+        GallerySections(pinned: [], folders: folders, documents: pinned + documents, wideIDs: [])
+    }
 }
 
 /// Moves within an ordered id list (sidebar drag to reorder).

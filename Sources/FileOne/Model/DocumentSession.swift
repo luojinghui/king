@@ -45,6 +45,8 @@ final class DocumentSession: Identifiable {
     var draft: String?
     var loadError: String?
     var saveError: String?
+    /// Initial text of a document created in this launch; it is removed again if left untouched.
+    @ObservationIgnored var newDocumentStarter: String?
     var conflict: DiskConflict?
     var diskModificationDate: Date?
     var fileSize: Int64 = 0

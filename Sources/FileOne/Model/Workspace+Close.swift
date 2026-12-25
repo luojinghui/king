@@ -15,7 +15,7 @@ extension Workspace {
     }
 
     /// Leaves the current level. False at a top-level place (空间, 最近, 置顶, 回收站, Agents, a project's root).
-    private func closeLevel() -> Bool {
+    func closeLevel() -> Bool {
         switch location {
         case .browse(let id):
             closeBrowsePage(id)   // a page is a tab: ⌘T opens it, ⌘W closes it

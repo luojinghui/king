@@ -25,7 +25,14 @@ extension Workspace {
         guard let s = s ?? active else { return }
         if s.mediaEditor != nil { requestMediaSave(s); return }
         guard s.isManualEditing else { return }
-        if s.editsInPlace { finishEditing(s) } else { save(s) }
+        if s.editsInPlace { finishEditing(s) }
+        else if s.newDocumentStarter != nil {
+            latestText(of: s) { [weak self] latest in
+                guard let self, s.isManualEditing else { return }
+                if let latest { s.draft = latest }
+                if self.isUntouchedNewDocument(s) { self.leaveUntouchedDocument(s) } else { self.save(s) }
+            }
+        } else { save(s) }
     }
 
     /// Leaves in-place editing of Markdown or HTML: takes the latest content from the page,
@@ -35,6 +42,7 @@ extension Workspace {
         let complete: @MainActor (String?, String?) -> Void = { [weak self] latest, anchor in
             guard let self, s.isEditing else { return }
             if let latest { s.draft = latest }
+            if self.isUntouchedNewDocument(s) { self.leaveUntouchedDocument(s); return }
             // The preview reopens at the block the editor was showing.
             if let anchor { s.pendingLocation = .block(anchor) }
             if s.isDirty, !self.save(s) { return }   // stays in editing with the error banner
@@ -88,6 +96,7 @@ extension Workspace {
             return
         }
         s.discardEditing()
+        if isUntouchedNewDocument(s) { leaveUntouchedDocument(s) }
     }
 
     // MARK: Saving
@@ -112,6 +121,7 @@ extension Workspace {
             s.bookmark = try? s.url.bookmarkData()
             BoardController.filesDidChange([s.url])
             autoNameAfterSave(s, text: decoded.text)
+            library.noteOpened(s.url)
             if s.autosaves {
                 // Stay in the editor; the draft now matches disk. Keep the editor (and its
                 // cursor and undo stack) by not bumping contentVersion.
@@ -171,6 +181,7 @@ extension Workspace {
             let old = s.url
             s.url = dest.standardizedFileURL
             s.draft = nil
+            s.newDocumentStarter = nil   // saved where the user chose: keep it
             s.mode = .view
             s.load()
             navigator.replaceURL(old, with: s.url)
@@ -195,15 +206,20 @@ extension Workspace {
             guard Dialogs.confirm(L("Discard changes to \(names)?", zh: "放弃对\(names)的修改？"), info: L("Image or video edits have not been saved.", zh: "图片或视频的编辑还没有保存。"), ok: L("Discard", zh: "放弃")) else { return false }
         }
         let dirty = sessions.filter(\.isDirty)
-        if dirty.isEmpty { closeConfirmed = true; return true }
+        if dirty.isEmpty { discardUntouchedDocumentsNow(); closeConfirmed = true; return true }
         let choice = dirty.count == 1
             ? Dialogs.askSaveChanges(fileName: dirty[0].displayName)
             : Dialogs.askSaveChanges(count: dirty.count)
         switch choice {
         case .cancel: return false
-        case .discard: closeConfirmed = true; return true
+        case .discard:
+            for s in dirty { s.draft = nil }
+            discardUntouchedDocumentsNow()
+            closeConfirmed = true
+            return true
         case .save:
             for s in dirty { if !save(s) { return false } }
+            discardUntouchedDocumentsNow()
             closeConfirmed = true
             return true
         }

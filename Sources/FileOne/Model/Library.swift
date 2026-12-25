@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import FileOneCore
 
 /// A file or folder reference that can survive moves through a bookmark.
 struct FileReference: Codable, Equatable {
@@ -58,8 +59,6 @@ private struct LibraryFile: Codable {
 /// Projects, recents and the session list, persisted in Application Support.
 @MainActor @Observable
 final class Library {
-    static let recentLimit = 30
-
     var projects: [LegacyProjectRecord] = []
     var recents: [RecentRecord] = []
     var selectedProjectID: UUID?
@@ -80,7 +79,7 @@ final class Library {
         guard let data = try? Data(contentsOf: libraryURL),
               let file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return }
         projects = file.projects
-        recents = Array(file.recents.prefix(Self.recentLimit))
+        recents = Array(file.recents.prefix(RecentList.limit))
         selectedProjectID = file.selectedProjectID
         // Follow moved files silently.
         for i in projects.indices { _ = projects[i].ref.resolve() }
@@ -125,11 +124,12 @@ final class Library {
 
     // MARK: Recents
 
+    /// A file was opened, or its edits were saved.
     func noteOpened(_ url: URL) {
-        let path = url.standardizedFileURL.path
-        recents.removeAll { $0.ref.path == path }
-        recents.insert(RecentRecord(ref: FileReference(url: url), lastOpened: Date()), at: 0)
-        if recents.count > Self.recentLimit { recents.removeLast(recents.count - Self.recentLimit) }
+        let top = recents.first.map { (path: $0.ref.path, date: $0.lastOpened) }
+        guard !RecentList.isCurrent(url.standardizedFileURL.path, first: top) else { return }
+        let record = RecentRecord(ref: FileReference(url: url), lastOpened: Date())
+        recents = RecentList.placing(record, in: recents) { $0.ref.path }
         save()
     }
 

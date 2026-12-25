@@ -60,6 +60,33 @@ final class Navigator {
         return entries[index]
     }
 
+    /// Drops the entries of a file that no longer exists, except the current one, and merges
+    /// neighbours that become the same place.
+    func remove(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        var kept: [NavigationEntry] = []
+        var newIndex = -1
+        for (i, entry) in entries.enumerated() {
+            var entry = entry
+            if i != index {
+                switch entry.location {
+                case .document(let u) where u.standardizedFileURL.path == path: continue
+                case .project(let id, let sel?) where sel.standardizedFileURL.path == path:
+                    entry.location = .project(id: id, selection: nil)
+                default: break
+                }
+            }
+            if let last = kept.last, last.location.standardized == entry.location.standardized {
+                if i == index { kept[kept.count - 1] = entry; newIndex = kept.count - 1 }
+                continue
+            }
+            kept.append(entry)
+            if i == index { newIndex = kept.count - 1 }
+        }
+        entries = kept
+        index = newIndex
+    }
+
     /// Updates entries after a rename or move.
     func replaceURL(_ old: URL, with new: URL) {
         for i in entries.indices {

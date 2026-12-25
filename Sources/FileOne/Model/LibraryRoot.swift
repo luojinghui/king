@@ -74,6 +74,8 @@ final class KingLibrary: LibraryProviding {
     var dropTargetPath: String?
     /// ⌘F filter of the visible gallery.
     var filterQuery = ""
+    /// The 「全部 / 最近 / 置顶」 control that has keyboard focus.
+    @ObservationIgnored var spaceTabsFocus: UUID?
 
     @ObservationIgnored private var cache: [String: [LibraryItem]] = [:]
     @ObservationIgnored private var folderCache: [String: [URL]] = [:]

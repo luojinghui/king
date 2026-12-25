@@ -70,7 +70,10 @@ extension Workspace {
         noteCreatedForAutoName(url)
         go(.document(url))
         let type = ItemType.forURL(url, isDirectory: false)
-        if !type.isBoard, let s = session(for: url), s.canEdit { beginEditing(s) }
+        if !type.isBoard, let s = session(for: url), s.canEdit {
+            noteCreatedDocument(s)
+            beginEditing(s)
+        }
     }
 
     private func newFolder(in folder: URL) {
@@ -123,7 +126,10 @@ extension Workspace {
         noteCreatedForAutoName(url)
         revealNewProjectItem(url, project: id)
         let type = ItemType.forURL(url, isDirectory: false)
-        if !type.isBoard, let s = session(for: url), s.canEdit { beginEditing(s) }
+        if !type.isBoard, let s = session(for: url), s.canEdit {
+            noteCreatedDocument(s)
+            beginEditing(s)
+        }
     }
 
     /// Project outline 「新建文件夹」: creates 「未命名文件夹」 in place, selects it and asks for a name.

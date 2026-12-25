@@ -89,6 +89,10 @@ import Foundation
         #expect(s.documents.map(\.name) == ["a2.md", "a10.md"])
         #expect(s.wideIDs == [p1.id, p2.id])
         #expect(Set(s.all.map(\.id)).count == all.count)
+        let merged = s.mergingPinned   // Space page: no pinned section, nothing lost
+        #expect(merged.pinned.isEmpty && merged.wideIDs.isEmpty)
+        #expect(merged.documents.map(\.name) == ["plan.md", "board.kcanvas", "x.kflow", "a2.md", "a10.md"])
+        #expect(Set(merged.all.map(\.id)) == Set(s.all.map(\.id)))
     }
 
     @Test func listReorderPlacesBeforeTarget() {

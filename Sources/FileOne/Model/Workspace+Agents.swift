@@ -65,7 +65,7 @@ extension Workspace {
     func smartItemURLs(_ view: SmartView, limit: Int) -> [URL] {
         switch view {
         case .pinned: return Array(libraryRoot.pinnedItems.prefix(limit).map(\.url))
-        case .recent: return Array(library.recents.prefix(limit).map { $0.ref.url })
+        case .recent: return Array(spaceRecents.prefix(limit).map { $0.ref.url })
         case .trash: return []
         }
     }

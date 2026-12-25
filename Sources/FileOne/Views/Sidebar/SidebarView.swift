@@ -1,7 +1,7 @@
 import SwiftUI
 import FileOneCore
 
-/// Left column (spec 01 §3): King header with search, 新对话, 空间 / 最近 / 置顶, the folder-only library tree, projects,
+/// Left column (spec 01 §3): King header with search, 新对话, 空间, the folder-only library tree, projects,
 /// and an icon-only footer (trash, appearance, settings).
 struct SidebarView: View {
     @Bindable var workspace: Workspace
@@ -27,9 +27,7 @@ struct SidebarView: View {
                         .padding(.bottom, 6)
                     newChatRow
                     homeRow
-                    smartRow(.recent)
-                    smartRow(.pinned, count: library.pinnedCount)
-                    SidebarSection(title: L("Space", zh: "空间"), collapsed: hasSpaceFolders ? $spaceCollapsed : nil) {
+                    SidebarSection(title: L("Folders", zh: "文件夹"), collapsed: hasSpaceFolders ? $spaceCollapsed : nil) {
                         SidebarRowMenu(symbol: "plus", help: L("New in Space", zh: "在空间中新建"), tint: SidebarSection<EmptyView>.tint) {
                             NewItemMenuItems(workspace: workspace, folder: library.rootURL)
                         }
@@ -128,15 +126,12 @@ struct SidebarView: View {
         .hoverTip(L("New Chat ⇧⌘J", zh: "新对话 ⇧⌘J"))
     }
 
-    /// Entry to the library root gallery (空间). Also the drop target for the root folder.
+    /// Entry to the Space page (全部 / 最近 / 置顶, spec 17). Also the drop target for the root folder.
     private var homeRow: some View {
         let root = library.rootURL
-        let isOn: Bool = {
-            if case .folder(let url) = workspace.location { return url.path == root.path }
-            return false
-        }()
+        let isOn = workspace.isSpaceRowActive
         return SidebarRow(isSelected: isOn) {
-            workspace.go(.folder(root))
+            workspace.openSpace()
         } content: { _ in
             Image(systemName: "square.grid.2x2")
                 .font(.ui(size: 13))
@@ -148,21 +143,6 @@ struct SidebarView: View {
         }
         .contextMenu { NewItemMenuItems(workspace: workspace, folder: root) }
         .modifier(SidebarDropTarget(workspace: workspace, folder: root))
-    }
-
-    private func smartRow(_ view: SmartView, count: Int = 0) -> some View {
-        let isOn: Bool = { if case .smart(view) = workspace.location { return true }; return false }()
-        return SidebarRow(isSelected: isOn) {
-            workspace.go(.smart(view))
-        } content: { hovering in
-            Image(systemName: view.symbolName)
-                .font(.ui(size: 13))
-                .foregroundStyle(isOn ? Color.accentColor : .secondary)
-                .frame(width: 18)
-            Text(view.title).font(.ui(size: 13.5))
-            Spacer(minLength: 0)
-            if count > 0 { SidebarCount(count) }
-        }
     }
 }
 

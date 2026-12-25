@@ -95,6 +95,7 @@ extension Workspace {
         mediaDidWrite(destination)
         if destination.path == s.url.path {
             s.load()
+            library.noteOpened(s.url)
             libraryRoot.showToast(L("Saved \"\(s.displayName)\"", zh: "已保存“\(s.displayName)”"))
         } else {
             offerToOpen(destination)

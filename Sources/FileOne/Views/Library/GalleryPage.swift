@@ -19,6 +19,7 @@ struct GalleryPage<Content: View>: View {
     @State private var width: CGFloat = 900
     @State private var dropTargeted = false
     @State private var filter: GalleryFilterTarget?
+    @State private var scroll = ScrollPosition()
 
     var body: some View {
         let lib = workspace.libraryRoot
@@ -35,6 +36,11 @@ struct GalleryPage<Content: View>: View {
             .frame(maxWidth: 1320)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition($scroll)
+        .onScrollGeometryChange(for: Double.self) { max(0, $0.contentOffset.y + $0.contentInsets.top) } action: { _, y in
+            workspace.galleryScrollY = y
+        }
+        .onChange(of: workspace.location) { restoreScroll() }
         .contentShape(Rectangle())
         .onTapGesture {
             workspace.selection = nil
@@ -57,12 +63,20 @@ struct GalleryPage<Content: View>: View {
             let t = GalleryFilterTarget(library: lib)
             filter = t
             workspace.find.registeredTarget = t
+            restoreScroll()
         }
         .onDisappear {
             if workspace.find.registeredTarget === filter { workspace.find.registeredTarget = nil }
             lib.filterQuery = ""
             lib.quickLookURL = nil
         }
+    }
+
+    /// Back and ⌘W return to where the page was; a page entered anew starts at the top.
+    private func restoreScroll() {
+        let y = workspace.galleryScrollTarget
+        // After this update, so the page's content already has its height.
+        DispatchQueue.main.async { scroll.scrollTo(y: y) }
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -88,6 +102,10 @@ struct GalleryPage<Content: View>: View {
             if lib.quickLookURL != nil { lib.quickLookURL = nil; return true }
             return false
         case 123, 124, 125, 126: // arrows
+            if lib.spaceTabsFocus != nil, lib.quickLookURL == nil, event.keyCode == 123 || event.keyCode == 124 {
+                workspace.stepSpaceTab(event.keyCode == 123 ? -1 : 1)
+                return true
+            }
             guard !order.isEmpty else { return false }
             let delta = (event.keyCode == 123 || event.keyCode == 126) ? -1 : 1
             let current = lib.quickLookURL ?? workspace.selection
@@ -168,6 +186,8 @@ struct GalleryHeader: View {
     /// Folder whose description is editable by double click.
     var descFolder: URL?
     let meta: String
+    /// Space page only: shows 「全部 / 最近 / 置顶」 with this one selected (`.some(nil)` is 全部).
+    var spaceTab: SmartView??
     @State private var editing = false
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -204,6 +224,7 @@ struct GalleryHeader: View {
                 .font(.ui(size: 12))
                 .foregroundStyle(.tertiary)
                 .padding(.top, 8)
+            if let spaceTab { SpaceTabs(workspace: workspace, current: spaceTab).padding(.top, 18) }
         }
     }
 
