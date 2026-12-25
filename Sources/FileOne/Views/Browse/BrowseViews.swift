@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import WebKit
+import FileOneCore
 
 // MARK: Main area
 
@@ -18,9 +19,9 @@ struct BrowseView: View {
                 BrowseWebHost(page: page)
                     .padding(.bottom, aiReserve)
                 if let error = page.loadError {
-                    MessageView(symbol: "wifi.exclamationmark", title: "无法打开网页", message: error) {
-                        Button("重新加载") { page.reload() }
-                        Button("编辑网址") { page.focusAddress() }
+                    MessageView(symbol: "wifi.exclamationmark", title: L("Couldn’t open page", zh: "无法打开网页"), message: error) {
+                        Button(L("Reload", zh: "重新加载")) { page.reload() }
+                        Button(L("Edit URL", zh: "编辑网址")) { page.focusAddress() }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.contentBackground)
@@ -41,10 +42,10 @@ private struct BrowseStartPage: View {
             Image(systemName: "globe")
                 .font(.ui(size: 40, weight: .light))
                 .foregroundStyle(.tertiary)
-            Text("新标签页").font(.title3.weight(.semibold))
-            Text("在顶部地址栏输入网址或搜索内容，按回车打开。")
+            Text(L("New Tab", zh: "新标签页")).font(.title3.weight(.semibold))
+            Text(L("Enter a URL or search in the address bar at the top, then press Return.", zh: "在顶部地址栏输入网址或搜索内容，按回车打开。"))
                 .foregroundStyle(.secondary)
-            Button("输入网址 ⌘L") { page.focusAddress() }
+            Button(L("Enter URL ⌘L", zh: "输入网址 ⌘L")) { page.focusAddress() }
                 .buttonStyle(.borderedProminent)
                 .padding(.top, 4)
         }
@@ -82,7 +83,7 @@ struct BrowseAddressBar: View {
                 .font(.ui(size: 11.5))
                 .foregroundStyle(.secondary)
                 .frame(width: 14)
-            TextField("输入网址或搜索", text: $page.address)
+            TextField(L("Enter URL or search", zh: "输入网址或搜索"), text: $page.address)
                 .textFieldStyle(.plain)
                 .font(.ui(size: 12.5))
                 .focused($focused)
@@ -105,8 +106,8 @@ struct BrowseAddressBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .hoverTip(page.isLoading ? "停止加载" : "重新加载 ⌘R")
-                .accessibilityLabel(page.isLoading ? "停止加载" : "重新加载")
+                .hoverTip(page.isLoading ? L("Stop loading", zh: "停止加载") : L("Reload ⌘R", zh: "重新加载 ⌘R"))
+                .accessibilityLabel(page.isLoading ? L("Stop loading", zh: "停止加载") : L("Reload", zh: "重新加载"))
             }
         }
         .padding(.leading, 9)
@@ -153,11 +154,11 @@ struct BrowseActions: View {
     var body: some View {
         HStack(spacing: 10) {
             ToolbarButton(symbol: "arrow.up.left.and.arrow.down.right",
-                          help: AppSettings.shared.focusUsesNativeFullScreen ? "全屏查看 ⌃⌘F" : "聚焦查看 ⌃⌘F",
+                          help: AppSettings.shared.focusUsesNativeFullScreen ? L("Full Screen ⌃⌘F", zh: "全屏查看 ⌃⌘F") : L("Focus View ⌃⌘F", zh: "聚焦查看 ⌃⌘F"),
                           disabled: page.isBlank) {
                 workspace.enterFocusMode()
             }
-            ToolbarMenu(symbol: "ellipsis.circle", help: "更多操作") {
+            ToolbarMenu(symbol: "ellipsis.circle", help: L("More Actions", zh: "更多操作")) {
                 BrowsePageMenuItems(workspace: workspace, page: page)
             }
         }
@@ -170,22 +171,22 @@ struct BrowsePageMenuItems: View {
     let page: BrowsePage
 
     var body: some View {
-        Button { page.reload() } label: { Label("重新加载", systemImage: "arrow.clockwise") }
+        Button { page.reload() } label: { Label(L("Reload", zh: "重新加载"), systemImage: "arrow.clockwise") }
             .disabled(page.isBlank)
         Button {
             if let url = page.url {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
             }
-        } label: { Label("复制网址", systemImage: "link") }
+        } label: { Label(L("Copy URL", zh: "复制网址"), systemImage: "link") }
             .disabled(page.isBlank)
         Button { if let url = page.url { NSWorkspace.shared.open(url) } } label: {
-            Label("在默认浏览器中打开", systemImage: "safari")
+            Label(L("Open in default browser", zh: "在默认浏览器中打开"), systemImage: "safari")
         }
         .disabled(page.isBlank)
         Divider()
         Button(role: .destructive) { workspace.closeBrowsePage(page.id) } label: {
-            Label("关闭网页", systemImage: "xmark")
+            Label(L("Close page", zh: "关闭网页"), systemImage: "xmark")
         }
     }
 }
@@ -199,10 +200,10 @@ struct BrowseInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            InspectorHeading("大纲", top: 14)
+            InspectorHeading(L("Outline", zh: "大纲"), top: 14)
                 .padding(.horizontal, 16)
             if page.outline.isEmpty {
-                Text(page.isBlank ? "打开网页后显示它的标题结构。" : "这个网页没有标题。")
+                Text(page.isBlank ? L("Open a page to see its heading outline.", zh: "打开网页后显示它的标题结构。") : L("This page has no headings.", zh: "这个网页没有标题。"))
                     .font(.ui(size: 12))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 16)
@@ -254,7 +255,7 @@ struct BrowseOutlineList: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("大纲")
+        .accessibilityLabel(L("Outline", zh: "大纲"))
     }
 }
 
@@ -282,10 +283,10 @@ struct BrowseSidebarRow: View {
             if page.isLoading {
                 ProgressView().controlSize(.mini)
             } else if hovering {
-                SidebarRowButton(symbol: "xmark", help: "关闭") { workspace.closeBrowsePage(page.id) }
+                SidebarRowButton(symbol: "xmark", help: L("Close", zh: "关闭")) { workspace.closeBrowsePage(page.id) }
             }
         }
-        .hoverTip(page.url?.absoluteString ?? "新标签页")
+        .hoverTip(page.url?.absoluteString ?? L("New Tab", zh: "新标签页"))
         .contextMenu { BrowsePageMenuItems(workspace: workspace, page: page) }
     }
 }
@@ -302,31 +303,29 @@ struct BrowseFocusOverlay: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 10) {
             HStack(spacing: 2) {
-                ToolbarButton(symbol: "chevron.left", help: "后退 ⌘[", disabled: !page.canGoBack) { page.goBack() }
-                ToolbarButton(symbol: "chevron.right", help: "前进 ⌘]", disabled: !page.canGoForward) { page.goForward() }
-                ToolbarButton(symbol: "sparkle", help: ai.isOpen ? "收起 AI ⌘J" : "AI 助手 ⌘J", isOn: ai.isOpen) {
+                ToolbarButton(symbol: "chevron.left", help: L("Back ⌘[", zh: "后退 ⌘["), disabled: !page.canGoBack) { page.goBack() }
+                ToolbarButton(symbol: "chevron.right", help: L("Forward ⌘]", zh: "前进 ⌘]"), disabled: !page.canGoForward) { page.goForward() }
+                ToolbarButton(symbol: "sparkle", help: ai.isOpen ? L("Hide AI ⌘J", zh: "收起 AI ⌘J") : L("AI Assistant ⌘J", zh: "AI 助手 ⌘J"), isOn: ai.isOpen) {
                     ai.toggle()
                 }
                 if !page.outline.isEmpty {
-                    ToolbarButton(symbol: "list.bullet.indent", help: "大纲", isOn: workspace.focusOutlineVisible) {
+                    ToolbarButton(symbol: "list.bullet.indent", help: L("Outline", zh: "大纲"), isOn: workspace.focusOutlineVisible) {
                         workspace.focusOutlineVisible.toggle()
                     }
                 }
                 ToolbarButton(symbol: "arrow.down.right.and.arrow.up.left",
-                              help: workspace.isNativeFullScreen ? "退出全屏 esc" : "退出聚焦 esc") {
+                              help: workspace.isNativeFullScreen ? L("Exit Full Screen esc", zh: "退出全屏 esc") : L("Exit Focus esc", zh: "退出聚焦 esc")) {
                     workspace.exitFocusMode()
                 }
             }
             .padding(4)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
+            .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), shadow: 0.1, radius: 12, y: 6)
             .opacity(hovering ? 1 : 0.5)
             .animation(.easeOut(duration: 0.2), value: hovering)
             .onHover { hovering = $0 }
             if !page.outline.isEmpty && workspace.focusOutlineVisible {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("大纲")
+                    Text(L("Outline", zh: "大纲"))
                         .font(.ui(size: 11, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 8)
@@ -337,9 +336,7 @@ struct BrowseFocusOverlay: View {
                 .frame(width: LayoutMetrics.focusOutlineWidth)
                 .frame(maxHeight: 460)
                 .fixedSize(horizontal: false, vertical: true)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.08), radius: 12, y: 6)
+                .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), stroke: 0.1, shadow: 0.08, radius: 12, y: 6)
             }
         }
         .padding(.top, 14)

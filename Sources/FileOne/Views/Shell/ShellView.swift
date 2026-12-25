@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// Effective column layout for a window width (spec 01 §7). User preferences stay untouched;
 /// columns that don't fit are hidden temporarily: the inspector first, then the sidebar.
@@ -32,6 +33,7 @@ struct ShellView: View {
 
     var body: some View {
         GeometryReader { geo in
+            let _ = settings.language
             let layout = ShellLayout(width: geo.size.width, settings: settings, workspace: workspace)
             let focus = workspace.isFocusMode
             VStack(spacing: 0) {
@@ -43,8 +45,8 @@ struct ShellView: View {
                     if !focus && layout.showSidebar {
                         SidebarView(workspace: workspace, settings: settings, library: workspace.libraryRoot)
                             .frame(width: layout.sidebarWidth)
-                            .background(theme.colors.side)
-                        ColumnDivider(label: "左栏宽度", currentWidth: layout.sidebarWidth,
+                            .background(theme.colors.side.chromeSurface())
+                        ColumnDivider(label: L("Sidebar Width", zh: "左栏宽度"), currentWidth: layout.sidebarWidth,
                                       range: AppSettings.minSidebarWidth...AppSettings.maxSidebarWidth) {
                             settings.sidebarWidth = $0
                         }
@@ -54,7 +56,7 @@ struct ShellView: View {
                         Rectangle().fill(Color.chromeLine).frame(width: 1)
                         InspectorView(workspace: workspace)
                             .frame(width: LayoutMetrics.inspectorWidth)
-                            .background(theme.colors.insp)
+                            .background(theme.colors.insp.chromeSurface())
                     }
                 }
             }
@@ -65,7 +67,7 @@ struct ShellView: View {
         .background(WindowAccessor(workspace: workspace, focusMode: workspace.isFocusMode))
         .background(ShellEventMonitor(handle: handleShellEvent))
         .ignoresSafeArea()
-        .background(theme.colors.win)
+        .background(WindowBackdrop(solid: theme.colors.win))
         .environment(\.kingColors, theme.colors)
         .tint(theme.colors.accent)
         .overlay {
@@ -82,37 +84,37 @@ struct ShellView: View {
             try? await Task.sleep(for: .seconds(4))
             QuickOpenService.shared.refresh(workspace)
         }
-        .alert("重命名", isPresented: Binding(get: { workspace.renameTarget != nil },
+        .alert(L("Rename", zh: "重命名"), isPresented: Binding(get: { workspace.renameTarget != nil },
                                             set: { if !$0 { workspace.renameTarget = nil } })) {
-            TextField("名称", text: $renameText)
-            Button("重命名") {
+            TextField(L("Name", zh: "名称"), text: $renameText)
+            Button(L("Rename", zh: "重命名")) {
                 if let url = workspace.renameTarget { workspace.rename(url, to: renameText) }
                 workspace.renameTarget = nil
             }
             .keyboardShortcut(.defaultAction)
-            Button("取消", role: .cancel) { workspace.renameTarget = nil }
+            Button(L("Cancel", zh: "取消"), role: .cancel) { workspace.renameTarget = nil }
         } message: {
-            Text("输入新名称（包括扩展名）。")
+            Text(L("Enter a new name (including the extension).", zh: "输入新名称（包括扩展名）。"))
         }
         .onChange(of: workspace.renameTarget) { _, url in renameText = url?.lastPathComponent ?? "" }
-        .alert("重命名项目", isPresented: Binding(get: { workspace.projectRenameTarget != nil },
+        .alert(L("Rename Project", zh: "重命名项目"), isPresented: Binding(get: { workspace.projectRenameTarget != nil },
                                               set: { if !$0 { workspace.projectRenameTarget = nil } })) {
-            TextField("项目名称", text: $renameText)
-            Button("重命名") {
+            TextField(L("Project Name", zh: "项目名称"), text: $renameText)
+            Button(L("Rename", zh: "重命名")) {
                 if let id = workspace.projectRenameTarget { workspace.renameProject(id, to: renameText) }
                 workspace.projectRenameTarget = nil
             }
             .keyboardShortcut(.defaultAction)
-            Button("取消", role: .cancel) { workspace.projectRenameTarget = nil }
+            Button(L("Cancel", zh: "取消"), role: .cancel) { workspace.projectRenameTarget = nil }
         } message: {
-            Text("只修改在 King 中显示的名称，不会重命名磁盘上的文件夹。")
+            Text(L("Changes only the name shown in King. The folder on disk is not renamed.", zh: "只修改在 King 中显示的名称，不会重命名磁盘上的文件夹。"))
         }
         .onChange(of: workspace.projectRenameTarget) { _, id in
             if let id { renameText = workspace.project(id)?.name ?? "" }
         }
         .alert("King", isPresented: Binding(get: { workspace.errorMessage != nil },
                                             set: { if !$0 { workspace.errorMessage = nil } })) {
-            Button("好", role: .cancel) { workspace.errorMessage = nil }
+            Button(L("OK", zh: "好"), role: .cancel) { workspace.errorMessage = nil }
         } message: {
             Text(workspace.errorMessage ?? "")
         }

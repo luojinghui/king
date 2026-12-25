@@ -5,7 +5,7 @@
 
 export const BRIDGE_VERSION = 1 as const;
 
-export type ThemeKey = 'paper' | 'mist' | 'moss' | 'dusk' | 'terra' | 'sakura' | 'ocean' | 'graphite';
+export type ThemeKey = 'paper' | 'mist' | 'moss' | 'dusk' | 'terra' | 'sakura' | 'ocean' | 'graphite' | 'noir' | 'parchment';
 export type Accent = 'blue' | 'amber' | 'green' | 'rose' | 'violet' | 'teal' | 'slate';
 export type StickyColor = 'yellow' | 'green' | 'pink' | 'blue' | 'violet';
 export type FileType = 'folder' | 'md' | 'json' | 'js' | 'css' | 'html' | 'png' | 'pdf' | 'canvas' | 'flow' | 'txt' | 'other';
@@ -115,6 +115,7 @@ export type NativeToWeb =
       formatOnView?: boolean;     // code/json: pretty-print while viewing (display only)
       baseURL?: string;           // code/html: <base href> for the split preview (relative assets)
       autoFocus?: boolean;        // focus the editor on load (false for live-editable files during preview)
+      locale?: 'en' | 'zh-Hans';  // UI language; default English
     }
   | { v: 1; type: 'theme.set'; theme: ThemeKey; dark: boolean }
   | { v: 1; type: 'zoom.set'; zoom: number }
@@ -142,7 +143,7 @@ export type NativeToWeb =
 export type BoardGrid = 'dots' | 'lines' | 'none';
 export type EdgeStyle = 'curve' | 'elbow' | 'straight';
 /** Board preferences: canvas grid, edge routing, default direction of new mind maps. */
-export interface BoardPrefs { grid: BoardGrid; edge: EdgeStyle; mindDir: MindDir }
+export interface BoardPrefs { grid: BoardGrid; edge: EdgeStyle; mindDir: MindDir; locale?: 'en' | 'zh-Hans' }
 
 export type BoardTool = 'brush' | 'eraser' | 'select' | 'hand' | 'frame' | 'sticky' | 'text' | 'link' | 'mind' | 'flow' | 'seq' | 'shape' | 'todo';
 export type BoardNodePatch = Partial<{

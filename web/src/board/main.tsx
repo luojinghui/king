@@ -12,12 +12,14 @@ import { applyTheme } from './theme';
 import { injectStyles } from './styles';
 import { installMock } from './mock';
 import { applyPrefs } from './engine/prefs';
+import { setUiLang } from '../shared/i18n';
 
 export function handle(ctl: Controller, msg: Incoming): unknown {
   const s = ctl.store;
   switch (msg.type) {
     case 'doc.load': {
       if (msg.kind !== 'board') return undefined;
+      setUiLang(msg.locale);
       applyTheme(msg.theme, msg.dark);
       let parsed;
       try { parsed = parseBoard(msg.text, /\.kflow$/i.test(msg.fileName) ? 'flow' : 'canvas'); } catch (e) {

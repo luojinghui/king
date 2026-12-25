@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// Sidebar row for a mounted project (spec 03 §1): colored icon, name, file count, ⋯ menu.
 struct ProjectSidebarRow: View {
@@ -27,12 +28,12 @@ struct ProjectSidebarRow: View {
                 .truncationMode(.tail)
             Spacer(minLength: 0)
             if hovering {
-                SidebarRowMenu(symbol: "ellipsis", help: "更多") { ProjectMenuItems(workspace: workspace, project: project, warn: warn) }
+                SidebarRowMenu(symbol: "ellipsis", help: L("More", zh: "更多")) { ProjectMenuItems(workspace: workspace, project: project, warn: warn) }
             } else if let n = m.fileCount {
                 SidebarCount(n)
             }
         }
-        .hoverTip(warn ? "无法访问 \(project.path)" : ProjectStyle.abbreviated(project.path))
+        .hoverTip(warn ? L("Can’t access \(project.path)", zh: "无法访问 \(project.path)") : ProjectStyle.abbreviated(project.path))
         .contextMenu { ProjectMenuItems(workspace: workspace, project: project, warn: warn) }
         .task(id: project.id) { m.load() }
     }
@@ -44,23 +45,23 @@ struct ProjectMenuItems: View {
     let warn: Bool
 
     var body: some View {
-        Button("重命名…") { workspace.projectRenameTarget = project.id }
+        Button(L("Rename…", zh: "重命名…")) { workspace.projectRenameTarget = project.id }
         Divider()
-        Button("刷新") { ProjectModels.shared.model(project.id, workspace: workspace).refresh() }.disabled(warn)
-        Button("复制路径") { FileService.copyPath(project.rootURL) }
-        Button("在 Finder 中显示") { FileService.revealInFinder(project.rootURL) }.disabled(warn)
-        Menu("更改颜色") {
+        Button(L("Refresh", zh: "刷新")) { ProjectModels.shared.model(project.id, workspace: workspace).refresh() }.disabled(warn)
+        Button(L("Copy Path", zh: "复制路径")) { FileService.copyPath(project.rootURL) }
+        Button(L("Show in Finder", zh: "在 Finder 中显示")) { FileService.revealInFinder(project.rootURL) }.disabled(warn)
+        Menu(L("Change Color", zh: "更改颜色")) {
             ForEach(Accent.allCases, id: \.self) { a in
                 Button { workspace.projects.update(project.id) { $0.color = a } } label: {
                     Label(ProjectStyle.accentName(a), systemImage: project.color == a ? "checkmark.circle.fill" : "circle.fill")
                 }
             }
             Divider()
-            Button("自动") { workspace.projects.update(project.id) { $0.color = nil } }
+            Button(L("Auto", zh: "自动")) { workspace.projects.update(project.id) { $0.color = nil } }
         }
-        Button(warn ? "重新授权…" : "重新定位…") { ProjectActions.reauthorize(project, workspace: workspace) }
+        Button(warn ? L("Reauthorize…", zh: "重新授权…") : L("Relocate…", zh: "重新定位…")) { ProjectActions.reauthorize(project, workspace: workspace) }
         Divider()
-        Button("移除项目…") { workspace.confirmRemoveProject(project) }
+        Button(L("Remove Project…", zh: "移除项目…")) { workspace.confirmRemoveProject(project) }
     }
 }
 
@@ -75,7 +76,7 @@ struct ProjectInspectorPage: View {
         if let file = selectedFile(m) {
             DocumentInspector(workspace: workspace, session: file) {
                 InspectorDivider()
-                InspectorHeading("所属项目", top: 0)
+                InspectorHeading(L("Project", zh: "所属项目"), top: 0)
                 summaryRow(m)
             }
         } else {
@@ -115,9 +116,9 @@ struct ProjectInspectorPage: View {
     }
 
     private func summary(_ m: ProjectModel) -> String {
-        var parts = ["\((m.fileCount ?? 0).formatted()) 个文件"]
-        if !project.copiedToLibrary.isEmpty { parts.append("已复制 \(project.copiedToLibrary.count)") }
-        if !m.checked.isEmpty { parts.append("已勾选 \(m.checked.count)") }
+        var parts = [L("\((m.fileCount ?? 0).formatted()) files", zh: "\((m.fileCount ?? 0).formatted()) 个文件")]
+        if !project.copiedToLibrary.isEmpty { parts.append(L("Copied \(project.copiedToLibrary.count)", zh: "已复制 \(project.copiedToLibrary.count)")) }
+        if !m.checked.isEmpty { parts.append(L("Checked \(m.checked.count)", zh: "已勾选 \(m.checked.count)")) }
         return parts.joined(separator: " · ")
     }
 }

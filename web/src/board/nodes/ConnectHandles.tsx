@@ -6,6 +6,7 @@ import { useContext } from 'preact/hooks';
 import { BoardContext } from '../engine/controller';
 import { boxOf, edgeGeom } from '../engine/geometry';
 import { boardPrefs } from '../engine/prefs';
+import { tr } from '../../shared/i18n';
 
 const SIDES = ['t', 'r', 'b', 'l'] as const;
 
@@ -33,7 +34,7 @@ export function ConnectHandles() {
   return (
     <div class="cv-connect">
       {SIDES.map((side) => (
-        <div key={side} class="ch" data-ch={side} data-cid={n.id} title="单击：在这一侧新建并连线 · 拖到其他节点：连线 · 拖到空白处：新建"
+        <div key={side} class="ch" data-ch={side} data-cid={n.id} title={tr('Click to add and connect · Drag to a node to connect · Drag to empty space to create', "单击：在这一侧新建并连线 · 拖到其他节点：连线 · 拖到空白处：新建")}
           style={{ left: pos[side][0] - size / 2, top: pos[side][1] - size / 2, width: size, height: size }}>
           <svg viewBox="0 0 18 18" width={size} height={size}><path d="M9 5v8M5 9h8" /></svg>
         </div>

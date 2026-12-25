@@ -19,6 +19,7 @@ import { boardBounds, boundsOf, boxOf, FRAME_PAD, fitFrameBox, growToContain, ho
 import { layers, refsOf, stats } from './layers';
 import { BoardStore, newId } from './store';
 import { makeNode, makeShape, refNode, SHAPE_SIZE, SHAPES } from './tools';
+import { tr } from '../../shared/i18n';
 
 export const SAVE_DELAY = 1000;
 
@@ -232,7 +233,7 @@ export class Controller {
     const b = boxOf(m)!;
     const g = this.insertGroup(mindToShapes(newId, m.x + b.w + 80, m.y, m.title, m.tree), 'mind to flow');
     if (!g) return;
-    this.store.addEdge({ id: newId('e'), a: m.id, b: g.nodes[0].id, l: '转换', dash: true });
+    this.store.addEdge({ id: newId('e'), a: m.id, b: g.nodes[0].id, l: tr('Convert', '转换'), dash: true });
     this.select([g.nodes[0].id], { fit: true });
   }
 
@@ -294,24 +295,24 @@ export class Controller {
     const put = (tool: Tool, shape?: ShapeKind) => () => { this.place(tool, at, shape); };
     return {
       x: sx, y: sy, items: [
-        { header: '图形' },
-        { label: '矩形', icon: 'rect', sc: 'R', run: put('shape', 'rect') },
-        { label: '圆角矩形', icon: 'round', run: put('shape', 'round') },
-        { label: '椭圆', icon: 'ellipse', run: put('shape', 'ellipse') },
-        { label: '菱形', icon: 'diamond', run: put('shape', 'diamond') },
-        { label: '便签', icon: 'sticky', sc: 'S', run: put('sticky') },
-        { label: '文本', icon: 'text', sc: 'T', run: put('text') },
-        { label: '待办清单', icon: 'todo', sc: 'D', run: put('todo') },
+        { header: tr('Shape', '图形') },
+        { label: tr('Rectangle', '矩形'), icon: 'rect', sc: 'R', run: put('shape', 'rect') },
+        { label: tr('Rounded', '圆角矩形'), icon: 'round', run: put('shape', 'round') },
+        { label: tr('Ellipse', '椭圆'), icon: 'ellipse', run: put('shape', 'ellipse') },
+        { label: tr('Diamond', '菱形'), icon: 'diamond', run: put('shape', 'diamond') },
+        { label: tr('Sticky', '便签'), icon: 'sticky', sc: 'S', run: put('sticky') },
+        { label: tr('Text', '文本'), icon: 'text', sc: 'T', run: put('text') },
+        { label: tr('To-do List', '待办清单'), icon: 'todo', sc: 'D', run: put('todo') },
         'sep',
-        { header: '图解' },
-        { label: '思维导图', icon: 'mind', run: put('mind') },
-        { label: '流程图', icon: 'flow', run: put('flow') },
-        { label: '时序图', icon: 'seq', run: put('seq') },
+        { header: tr('Diagram', '图解') },
+        { label: tr('Mind Map', '思维导图'), icon: 'mind', run: put('mind') },
+        { label: tr('Flowchart', '流程图'), icon: 'flow', run: put('flow') },
+        { label: tr('Sequence', '时序图'), icon: 'seq', run: put('seq') },
         'sep',
-        { header: '新建文件并引用' },
-        { label: 'Markdown 文档', icon: 'doc', run: () => this.promptNewFile('md', at) },
+        { header: tr('New file and reference', '新建文件并引用') },
+        { label: tr('MD Document', 'Markdown 文档'), icon: 'doc', run: () => this.promptNewFile('md', at) },
         { label: 'JSON', icon: 'braces', run: () => this.promptNewFile('json', at) },
-        { label: '白板（新画板）', icon: 'canvas', run: () => this.promptNewFile('canvas', at) },
+        { label: tr('Board (new canvas)', '白板（新画板）'), icon: 'canvas', run: () => this.promptNewFile('canvas', at) },
       ],
     };
   }
@@ -320,15 +321,15 @@ export class Controller {
   shapeMenu(sx: number, sy: number): MenuSpec {
     const armed = this.store.tool.peek() === 'shape' ? this.store.shapeKind.peek() : null;
     const pick = (k: ShapeKind) => () => { this.store.shapeKind.value = k; this.setTool('shape'); };
-    return { x: sx, y: sy, row: true, items: SHAPES.map(({ k, title }) => ({ label: `${title} · 点击画布放置`, icon: k, check: armed === k, run: pick(k) })) };
+    return { x: sx, y: sy, row: true, items: SHAPES.map(({ k, title }) => ({ label: tr(`${title} · click the canvas to place`, `${title} · 点击画布放置`), icon: k, check: armed === k, run: pick(k) })) };
   }
   newFileMenu(sx: number, sy: number): MenuSpec {
     return {
       x: sx, y: sy, items: [
-        { header: '新建文件，放到画板中' },
-        { label: 'Markdown 文档', icon: 'doc', run: () => this.promptNewFile('md') },
+        { header: tr('New file on the board', '新建文件，放到画板中') },
+        { label: tr('MD Document', 'Markdown 文档'), icon: 'doc', run: () => this.promptNewFile('md') },
         { label: 'JSON', icon: 'braces', run: () => this.promptNewFile('json') },
-        { label: '白板（新画板）', icon: 'canvas', run: () => this.promptNewFile('canvas') },
+        { label: tr('Board (new canvas)', '白板（新画板）'), icon: 'canvas', run: () => this.promptNewFile('canvas') },
       ],
     };
   }
@@ -410,7 +411,7 @@ export class Controller {
     const b = boundsOf(nodes.map(boxOf).filter((x): x is Box => !!x));
     if (!b || s.readOnly.peek()) return;
     const pad = FRAME_PAD + 12;
-    const f: BoardNode = { id: newId('x'), k: 'frame', x: Math.round(b.x - pad), y: Math.round(b.y - pad), w: Math.round(b.w + 2 * pad), h: Math.round(b.h + 2 * pad), title: '新分组', color: 'teal' };
+    const f: BoardNode = { id: newId('x'), k: 'frame', x: Math.round(b.x - pad), y: Math.round(b.y - pad), w: Math.round(b.w + 2 * pad), h: Math.round(b.h + 2 * pad), title: tr('New Group', '新分组'), color: 'teal' };
     s.tx('group', () => s.add(f, 0));
     this.select([f.id]);
     s.editing.value = { id: f.id, field: 'title' };
@@ -470,7 +471,7 @@ export class Controller {
   }
   mindAdd(kind: 'child' | 'sibling', edit = false) {
     const c = this.mindCtx(); if (!c) return;
-    const t = topic('新主题');
+    const t = topic(tr('New Topic', '新主题'));
     this.setTree(c.n.id, kind === 'child' ? addChild(c.n.tree, c.ms.topic, t) : addSibling(c.n.tree, c.ms.topic, t));
     this.mindSelect(c.n.id, t.id);
     if (edit) this.store.editing.value = { id: c.n.id, topic: t.id };
@@ -533,7 +534,7 @@ export class Controller {
     if (n?.k !== 'seq' || this.store.readOnly.peek()) return;
     const q = this.store.seqSel.peek();
     const at = q?.region === region && q.kind === 'p' ? q.i + 1 : n.seq.parts.length;
-    this.setSeq(region, addPart(this.tinted(n), `参与者 ${n.seq.parts.length + 1}`, at));
+    this.setSeq(region, addPart(this.tinted(n), tr(`Participant ${n.seq.parts.length + 1}`, `参与者 ${n.seq.parts.length + 1}`), at));
     this.seqSelect(region, 'p', at);
     this.store.editing.value = { id: region, topic: `p${at}` };
   }
@@ -541,7 +542,7 @@ export class Controller {
     const n = this.store.get(region);
     if (n?.k !== 'seq' || this.store.readOnly.peek()) return;
     let seq = n.seq;
-    if (seq.parts.length < 2) seq = addPart(this.tinted(n), `参与者 ${seq.parts.length + 1}`);
+    if (seq.parts.length < 2) seq = addPart(this.tinted(n), tr(`Participant ${seq.parts.length + 1}`, `参与者 ${seq.parts.length + 1}`));
     const q = this.store.seqSel.peek();
     const { m, at } = nextMsg(seq, q?.region === region ? q : null);
     this.setSeq(region, addMsg(seq, m, at));
@@ -553,7 +554,7 @@ export class Controller {
     const n = this.store.get(region);
     if (n?.k !== 'seq' || this.store.readOnly.peek()) return;
     const at = rowIndexAt(n.seq, y);
-    this.setSeq(region, addMsg(n.seq, [from, to, '消息'], at));
+    this.setSeq(region, addMsg(n.seq, [from, to, tr('Message', '消息')], at));
     this.seqSelect(region, 'm', at);
     this.store.editing.value = { id: region, topic: `m${at}` };
   }

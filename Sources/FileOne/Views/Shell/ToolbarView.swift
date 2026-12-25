@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// The single 52 pt toolbar row (spec 01 §2): window controls, sidebar, back / forward,
 /// breadcrumb, context actions, inspector. The left side says where you are; the right side
@@ -14,16 +15,16 @@ struct ToolbarView: View {
         HStack(spacing: 2) {
             // Traffic lights sit here; in native full screen they are hidden.
             Spacer().frame(width: workspace.isNativeFullScreen ? 8 : LayoutMetrics.trafficLightsWidth)
-            ToolbarButton(symbol: "sidebar.left", help: layout.showSidebar ? "隐藏左栏 ⌘\\" : "显示左栏 ⌘\\") {
+            ToolbarButton(symbol: "sidebar.left", help: layout.showSidebar ? L("Hide Sidebar ⌘\\", zh: "隐藏左栏 ⌘\\") : L("Show Sidebar ⌘\\", zh: "显示左栏 ⌘\\")) {
                 workspace.toggleSidebar(fits: layout.sidebarFits)
             }
             // macOS can give the first button focus at launch, before any keyboard navigation.
             .focusEffectDisabled(!showsKeyboardFocus)
             .padding(.trailing, 4)
-            ToolbarButton(symbol: "chevron.left", help: "后退 ⌘[", disabled: !workspace.canGoBackInContext) {
+            ToolbarButton(symbol: "chevron.left", help: L("Back ⌘[", zh: "后退 ⌘["), disabled: !workspace.canGoBackInContext) {
                 workspace.goBackInContext()
             }
-            ToolbarButton(symbol: "chevron.right", help: "前进 ⌘]", disabled: !workspace.canGoForwardInContext) {
+            ToolbarButton(symbol: "chevron.right", help: L("Forward ⌘]", zh: "前进 ⌘]"), disabled: !workspace.canGoForwardInContext) {
                 workspace.goForwardInContext()
             }
             if let page = workspace.currentBrowsePage {
@@ -47,7 +48,7 @@ struct ToolbarView: View {
                 .frame(width: 1, height: 18)
                 .padding(.horizontal, 10)
                 .accessibilityHidden(true)
-            ToolbarButton(symbol: "sidebar.right", help: "检查器 ⌥⌘I", isOn: layout.showInspector) {
+            ToolbarButton(symbol: "sidebar.right", help: L("Inspector ⌥⌘I", zh: "检查器 ⌥⌘I"), isOn: layout.showInspector) {
                 workspace.toggleInspector()
             }
         }
@@ -55,7 +56,7 @@ struct ToolbarView: View {
         .frame(height: LayoutMetrics.toolbarHeight)
         .background {
             ZStack {
-                kingColors.toolbar
+                kingColors.toolbar.chromeSurface()
                 WindowDragArea()
             }
         }
@@ -74,14 +75,14 @@ struct ContextActions: View {
                 galleryControls
                 newMenu(in: url)
             case .smart(.trash):
-                ToolbarButton(symbol: "trash", title: "清空回收站", help: "清空回收站", kind: .soft,
+                ToolbarButton(symbol: "trash", title: L("Empty Trash", zh: "清空回收站"), help: L("Empty Trash", zh: "清空回收站"), kind: .soft,
                               disabled: workspace.libraryRoot.trashCount == 0) { workspace.emptyLibraryTrash() }
             case .smart:
                 galleryControls
                 newMenu(in: workspace.newItemFolder)
             case .document:
                 if workspace.projectOfOpenDocument != nil {
-                    ToolbarButton(symbol: "rectangle.compress.vertical", title: "还原到项目", help: "回到项目视图，保留目录和选中的文件",
+                    ToolbarButton(symbol: "rectangle.compress.vertical", title: L("Back to Project", zh: "还原到项目"), help: L("Return to the project view, keeping the folder and selected file.", zh: "回到项目视图，保留目录和选中的文件"),
                                   kind: .soft) { workspace.restoreToProject() }
                 }
                 if let s = workspace.active { documentActions(s, allowsFocus: true) }
@@ -96,40 +97,41 @@ struct ContextActions: View {
     }
 
     /// Project file actions (spec 03 §2.3): 编辑 and 全屏查看 (same as for documents) stay visible; everything
-    /// else (铺满窗口查看 · 复制路径 · 引用到画板 · 复制到文库 · Finder / 默认应用) lives in one ⋯ menu.
+    /// else (铺满窗口查看 · 复制路径 · 导出为 PDF · 引用到画板 · 复制到文库 · Finder / 默认应用) lives in one ⋯ menu.
     @ViewBuilder
     private func projectActions(_ m: ProjectModel, selection: URL?) -> some View {
         let rel = m.rel(for: selection) ?? ""
         let item = m.item(for: rel)
         let session = item.map { !$0.isFolder } ?? false ? workspace.active : nil
         let nothingPicked = rel.isEmpty && m.checked.isEmpty
-        if let s = session, s.isManualEditing {
+        if let s = session, s.isManualEditing || s.mediaEditor != nil {
             documentActions(s, allowsFocus: false)
         } else {
             if let s = session { documentActions(s, allowsFocus: true) }
-            ToolbarMenu(symbol: "ellipsis.circle", help: "更多操作") {
+            ToolbarMenu(symbol: "ellipsis.circle", help: L("More Actions", zh: "更多操作")) {
                 if let item, !item.isFolder {
                     Button { workspace.expandProjectFile(item.url) } label: {
-                        Label("铺满窗口查看", systemImage: "rectangle.expand.vertical")
+                        Label(L("Fill Window", zh: "铺满窗口查看"), systemImage: "rectangle.expand.vertical")
                     }
                     Divider()
                 }
                 if let item {
-                    Button { FileService.copyPath(item.url) } label: { Label("复制路径", systemImage: "doc.on.doc") }
-                    Button { FileService.revealInFinder(item.url) } label: { Label("在 Finder 中显示", systemImage: "folder") }
+                    Button { FileService.copyPath(item.url) } label: { Label(L("Copy Path", zh: "复制路径"), systemImage: "doc.on.doc") }
+                    Button { FileService.revealInFinder(item.url) } label: { Label(L("Show in Finder", zh: "在 Finder 中显示"), systemImage: "folder") }
                     if !item.isFolder {
                         Button { FileService.openWithDefaultApp(item.url) } label: {
-                            Label("用默认应用打开", systemImage: "arrow.up.forward.app")
+                            Label(L("Open with Default App", zh: "用默认应用打开"), systemImage: "arrow.up.forward.app")
                         }
+                        ExportPDFMenuItem(workspace: workspace, url: item.url, showsIcon: true)
                     }
                     Divider()
                 }
                 Button { m.requestBoard(selection: selection) } label: {
-                    Label("引用到画板…", systemImage: "rectangle.on.rectangle")
+                    Label(L("Reference on Board…", zh: "引用到画板…"), systemImage: "rectangle.on.rectangle")
                 }
                 .disabled(nothingPicked)
                 Button { m.requestCopy(selection: selection) } label: {
-                    Label("复制到空间…", systemImage: "square.and.arrow.down")
+                    Label(L("Copy to Space…", zh: "复制到空间…"), systemImage: "square.and.arrow.down")
                 }
                 .disabled(nothingPicked)
             }
@@ -138,26 +140,32 @@ struct ContextActions: View {
 
     @ViewBuilder
     private func documentActions(_ s: DocumentSession, allowsFocus: Bool) -> some View {
-        if s.isManualEditing {
+        if let editor = s.mediaEditor {
+            ToolbarButton(title: L("Cancel", zh: "取消"), help: L("Discard changes and return to viewing", zh: "放弃修改并返回查看"), kind: .text) { workspace.cancelMediaEditing(s) }
+            ToolbarButton(symbol: "checkmark", title: L("Save…", zh: "保存…"), help: L("Choose a format, overwrite the original, or save as a new file ⌘S", zh: "选择格式，覆盖原文件或另存为新文件 ⌘S"), kind: .primary,
+                          disabled: editor.content == nil) {
+                workspace.requestMediaSave(s)
+            }
+        } else if s.isManualEditing {
             if s.kind == .html { htmlModeSwitch(s) }
             if s.showsAutosaveNotice {
-                Label("已自动保存", systemImage: "checkmark.circle")
+                Label(L("Autosaved", zh: "已自动保存"), systemImage: "checkmark.circle")
                     .font(.ui(size: 12))
                     .foregroundStyle(.secondary)
                     .padding(.trailing, 4)
                     .transition(.opacity)
             }
-            ToolbarButton(title: "取消", help: "放弃修改并返回查看", kind: .text) { workspace.cancelEditing(s) }
-            ToolbarButton(symbol: "checkmark", title: "完成", help: "保存并完成 ⌘↩", kind: .primary) {
+            ToolbarButton(title: L("Cancel", zh: "取消"), help: L("Discard changes and return to viewing", zh: "放弃修改并返回查看"), kind: .text) { workspace.cancelEditing(s) }
+            ToolbarButton(symbol: "checkmark", title: L("Done", zh: "完成"), help: L("Save and Finish ⌘↩", zh: "保存并完成 ⌘↩"), kind: .primary) {
                 workspace.completeEditing(s)
             }
         } else {
-            if s.canEdit && !s.isLive {
-                ToolbarButton(symbol: EditPencilIcon.symbol, help: "编辑 ⌘E") { workspace.beginEditing(s) }
+            if (s.canEdit && !s.isLive) || s.canEditMedia {
+                ToolbarButton(symbol: EditPencilIcon.symbol, help: L("Edit ⌘E", zh: "编辑 ⌘E")) { workspace.beginEditing(s) }
             }
             if allowsFocus {
                 ToolbarButton(symbol: "arrow.up.left.and.arrow.down.right",
-                              help: AppSettings.shared.focusUsesNativeFullScreen ? "全屏查看 ⌃⌘F" : "聚焦查看 ⌃⌘F") {
+                              help: AppSettings.shared.focusUsesNativeFullScreen ? L("Full Screen ⌃⌘F", zh: "全屏查看 ⌃⌘F") : L("Focus View ⌃⌘F", zh: "聚焦查看 ⌃⌘F")) {
                     workspace.enterFocusMode()
                 }
             }
@@ -167,8 +175,8 @@ struct ContextActions: View {
     /// HTML editing: 可视化 (click-to-edit on the page) · 源码 (code editor with preview).
     private func htmlModeSwitch(_ s: DocumentSession) -> some View {
         HStack(spacing: 0) {
-            htmlModeSegment(s, source: false, title: "可视化", help: "在页面上直接编辑文字")
-            htmlModeSegment(s, source: true, title: "源码", help: "编辑 HTML 源码")
+            htmlModeSegment(s, source: false, title: L("Visual", zh: "可视化"), help: L("Edit text directly on the page", zh: "在页面上直接编辑文字"))
+            htmlModeSegment(s, source: true, title: L("Source", zh: "源码"), help: L("Edit HTML Source", zh: "编辑 HTML 源码"))
         }
         .padding(2)
         .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -186,7 +194,7 @@ struct ContextActions: View {
                 .background {
                     if on {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.contentBackground)
+                            .fill(Color.raisedBackground)
                             .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                     }
                 }
@@ -200,19 +208,19 @@ struct ContextActions: View {
     private var galleryControls: some View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
-                segment(.grid, symbol: "square.grid.2x2", help: "卡片")
-                segment(.list, symbol: "list.bullet", help: "列表")
+                segment(.grid, symbol: "square.grid.2x2", help: L("Cards", zh: "卡片"))
+                segment(.list, symbol: "list.bullet", help: L("List", zh: "列表"))
             }
             .padding(2)
             .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            ToolbarMenu(symbol: "arrow.up.arrow.down", help: "排序") {
-                Picker("排序方式", selection: $workspace.gallerySort) {
+            ToolbarMenu(symbol: "arrow.up.arrow.down", help: L("Sort", zh: "排序")) {
+                Picker(L("Sort By", zh: "排序方式"), selection: $workspace.gallerySort) {
                     ForEach(GallerySort.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
                 Divider()
-                Toggle("置顶项始终在前", isOn: $workspace.pinnedFirst)
+                Toggle(L("Pinned Items Always First", zh: "置顶项始终在前"), isOn: $workspace.pinnedFirst)
             }
         }
     }
@@ -227,7 +235,7 @@ struct ContextActions: View {
                 .background {
                     if on {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.contentBackground)
+                            .fill(Color.raisedBackground)
                             .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                     }
                 }
@@ -240,7 +248,7 @@ struct ContextActions: View {
     }
 
     private func newMenu(in folder: URL) -> some View {
-        ToolbarMenu(symbol: "plus", title: "新建", trailingSymbol: "chevron.down", help: "新建", kind: .primary) {
+        ToolbarMenu(symbol: "plus", title: L("New", zh: "新建"), trailingSymbol: "chevron.down", help: L("New", zh: "新建"), kind: .primary) {
             NewItemMenuItems(workspace: workspace, folder: folder)
         }
     }
@@ -252,14 +260,15 @@ struct NewItemMenuItems: View {
     let folder: URL
 
     var body: some View {
-        Section("新建到「\(workspace.folderTitle(folder))」") {
-            Button { workspace.newMarkdownNow(in: folder) } label: { Label("Markdown 文档", systemImage: "doc.richtext") }
-            Button { workspace.newItem(.document, in: folder) } label: { Label("文档…", systemImage: "doc.text") }
-            Button { workspace.newItem(.folder, in: folder) } label: { Label("文件夹", systemImage: "folder") }
-            Button { workspace.newItem(.canvas, in: folder) } label: { Label("无限画板…", systemImage: "square.on.square.dashed") }
+        Section(L("New in “\(workspace.folderTitle(folder))”", zh: "新建到「\(workspace.folderTitle(folder))」")) {
+            Button { workspace.newDocumentNow(.markdown, in: folder) } label: { Label(L("MD Document", zh: "MD 文档"), systemImage: "doc.richtext") }
+            Button { workspace.newDocumentNow(.txt, in: folder) } label: { Label(L("Text Document", zh: "文本文档"), systemImage: "doc.plaintext") }
+            Button { workspace.newItem(.document, in: folder) } label: { Label(L("Other Document…", zh: "其他文档…"), systemImage: "doc.badge.plus") }
+            Button { workspace.newItem(.canvas, in: folder) } label: { Label(L("Canvas…", zh: "无限画板…"), systemImage: "square.on.square.dashed") }
+            Button { workspace.newItem(.folder, in: folder) } label: { Label(L("Folder", zh: "文件夹"), systemImage: "folder") }
         }
         Divider()
-        Button { workspace.importWithPanel(into: folder) } label: { Label("导入文件…", systemImage: "square.and.arrow.down") }
-        Button { workspace.copyFromProjectGuide() } label: { Label("从项目复制…", systemImage: "shippingbox") }
+        Button { workspace.importWithPanel(into: folder) } label: { Label(L("Import Files…", zh: "导入文件…"), systemImage: "square.and.arrow.down") }
+        Button { workspace.copyFromProjectGuide() } label: { Label(L("Copy from Project…", zh: "从项目复制…"), systemImage: "shippingbox") }
     }
 }

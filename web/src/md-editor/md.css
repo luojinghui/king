@@ -69,6 +69,10 @@ body .milkdown .ProseMirror h3 { font-size: 1.0968em; margin: 28px 0 8px; }
 body .milkdown .ProseMirror h4 { font-size: 1em; margin: 22px 0 6px; }
 body .milkdown .ProseMirror h5, body .milkdown .ProseMirror h6 { font-size: .94em; margin: 18px 0 6px; color: var(--text2); }
 body .milkdown .ProseMirror > :first-child { margin-top: 0; }
+/* Empty title of a new document (also replaces Crepe's own placeholder on that line). */
+body .milkdown .ProseMirror h1.king-title-placeholder::before {
+  content: attr(data-title); position: absolute; height: 0; pointer-events: none; color: var(--text3);
+}
 
 body .milkdown .ProseMirror p { font-size: 1em; line-height: 1.8; padding: 0; margin: 12px 0; }
 body .milkdown .ProseMirror li p { margin: 0; }
@@ -129,3 +133,24 @@ body .milkdown .milkdown-link-edit > .link-edit,
 body .milkdown .milkdown-slash-menu, body .milkdown .milkdown-toolbar {
   background: var(--card); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.14);
 }
+
+/* 「导出为 PDF」: body.king-print is set by MarkdownPDFExporter.swift on an offscreen page before the document
+   loads, so CodeMirror measures the same layout that gets printed. Page margins come from the print operation. */
+body.king-print, html:has(body.king-print) { background: #fff; }
+body.king-print { min-height: 0; padding: 0; }
+body.king-print .king-page { max-width: none; margin: 0; padding: 0; }
+body.king-print .milkdown .milkdown-block-handle, body.king-print .milkdown .milkdown-slash-menu,
+body.king-print .milkdown .milkdown-toolbar, body.king-print .milkdown .milkdown-link-preview,
+body.king-print .milkdown .milkdown-link-edit, body.king-print .milkdown .milkdown-table-block .handle,
+body.king-print .milkdown .cm-cursorLayer { display: none !important; }
+body.king-print .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+body.king-print .milkdown .ProseMirror :is(img, tr), body.king-print .milkdown .cm-line { break-inside: avoid; }
+body.king-print .milkdown .ProseMirror p { orphans: 2; widows: 2; }
+/* Nothing scrolls on paper: long code lines and wide tables wrap. Flex boxes don't split between pages
+   cleanly (lines get cut in half), so code and list items become plain blocks. */
+body.king-print .milkdown .milkdown-code-block :is(.cm-editor, .cm-scroller, .cm-content) { display: block !important; overflow: visible !important; }
+body.king-print .milkdown .milkdown-code-block .cm-content { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+body.king-print .milkdown .milkdown-list-item-block > .list-item { display: block; position: relative; padding-left: 34px; }
+body.king-print .milkdown .milkdown-list-item-block > .list-item > .label-wrapper { position: absolute; left: 0; top: 0; }
+body.king-print .milkdown .milkdown-table-block table { max-width: 100%; }
+body.king-print .milkdown .ProseMirror :is(th, td) { overflow-wrap: anywhere; }

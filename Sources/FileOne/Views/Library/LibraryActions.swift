@@ -8,7 +8,7 @@ import KingServices
 extension Workspace {
     /// Display name of a folder (the root is 「文库」).
     func folderTitle(_ folder: URL) -> String {
-        folder.standardizedFileURL.path == libraryRoot.rootURL.path ? "空间" : folder.lastPathComponent
+        folder.standardizedFileURL.path == libraryRoot.rootURL.path ? L("Space", zh: "空间") : folder.lastPathComponent
     }
 
     /// Target of 「新建」 for the current location: smart views create in the inbox.
@@ -44,16 +44,15 @@ extension Workspace {
             newFileRequest = NewFileRequest(folder: dir, type: type)
         } else {
             let name = FileNaming.nextDefaultName(in: dir, base: type.baseName, ext: type.fileExtension)
-            do { try createFile(named: name, in: dir) } catch { errorMessage = "无法新建：\(error.localizedDescription)" }
+            do { try createFile(named: name, in: dir) } catch { errorMessage = L("Couldn’t create: \(error.localizedDescription)", zh: "无法新建：\(error.localizedDescription)") }
         }
     }
 
-    /// 「Markdown 文档」: creates 「未命名文档.md」 right away (no naming sheet) and enters editing.
-    func newMarkdownNow(in folder: URL) {
+    /// 「Markdown 文档」 / 「文本文档」: creates 「未命名文档」 right away (no naming sheet) and enters editing.
+    func newDocumentNow(_ type: NewItemType, in folder: URL) {
         let dir = creatableFolder(folder)
-        let name = FileNaming.nextDefaultName(in: dir, base: NewItemType.markdown.baseName,
-                                              ext: NewItemType.markdown.fileExtension)
-        do { try createFile(named: name, in: dir) } catch { errorMessage = "无法新建：\(error.localizedDescription)" }
+        let name = FileNaming.nextDefaultName(in: dir, base: type.baseName, ext: type.fileExtension)
+        do { try createFile(named: name, in: dir) } catch { errorMessage = L("Couldn’t create: \(error.localizedDescription)", zh: "无法新建：\(error.localizedDescription)") }
     }
 
     /// Creates `name` in `folder` with starter content, then opens it (text files enter editing).
@@ -92,7 +91,7 @@ extension Workspace {
             lib.renameError = nil
             lib.renamingURL = url
         } catch {
-            errorMessage = "无法新建：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t create: \(error.localizedDescription)", zh: "无法新建：\(error.localizedDescription)")
         }
     }
 
@@ -110,7 +109,7 @@ extension Workspace {
         let name = FileNaming.nextDefaultName(in: dir, base: NewItemType.markdown.baseName,
                                               ext: NewItemType.markdown.fileExtension)
         do { try createProjectFile(named: name, in: dir, project: id) } catch {
-            errorMessage = "无法新建：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t create: \(error.localizedDescription)", zh: "无法新建：\(error.localizedDescription)")
         }
     }
 
@@ -136,7 +135,7 @@ extension Workspace {
             revealNewProjectItem(url, project: id)
             renameTarget = url
         } catch {
-            errorMessage = "无法新建：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t create: \(error.localizedDescription)", zh: "无法新建：\(error.localizedDescription)")
         }
     }
 
@@ -232,11 +231,11 @@ extension Workspace {
             let copy = try lib.store.operations.duplicate(url)
             lib.refresh()
             lib.markFresh([copy])
-            lib.showToast("已创建副本「\(copy.lastPathComponent)」", action: "打开") { [weak self] in
+            lib.showToast(L("Created copy “\(copy.lastPathComponent)”", zh: "已创建副本「\(copy.lastPathComponent)」"), action: L("Open", zh: "打开")) { [weak self] in
                 self?.open(copy)
             }
         } catch {
-            errorMessage = "无法复制“\(url.lastPathComponent)”：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t copy “\(url.lastPathComponent)”: \(error.localizedDescription)", zh: "无法复制“\(url.lastPathComponent)”：\(error.localizedDescription)")
         }
     }
 
@@ -253,11 +252,11 @@ extension Workspace {
         let lib = libraryRoot
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if name == url.lastPathComponent { lib.renamingURL = nil; return true }
-        if name.isEmpty { lib.renameError = "名称不能为空"; return false }
-        if name.contains("/") || name.contains(":") { lib.renameError = "名称不能包含 / 或 :"; return false }
+        if name.isEmpty { lib.renameError = L("Name cannot be empty", zh: "名称不能为空"); return false }
+        if name.contains("/") || name.contains(":") { lib.renameError = L("Name cannot contain / or :", zh: "名称不能包含 / 或 :"); return false }
         let dest = url.deletingLastPathComponent().appendingPathComponent(name)
         if FileManager.default.fileExists(atPath: dest.path), dest.path.lowercased() != url.path.lowercased() {
-            lib.renameError = "「\(name)」已存在"
+            lib.renameError = L("“\(name)” already exists", zh: "「\(name)」已存在")
             return false
         }
         rename(url, to: name)
@@ -284,6 +283,9 @@ extension Workspace {
             case .cancel: return
             }
         }
+        for s in sessions where FileService.isAncestor(url, of: s.url) && s.mediaEditor?.hasChanges == true {
+            guard confirmDiscardMedia(s) else { return }
+        }
         do {
             let entry = try lib.store.moveToTrash(url)
             for s in sessions where FileService.isAncestor(url, of: s.url) { leaveDocument(s) }
@@ -294,12 +296,12 @@ extension Workspace {
             library.removeRecent(url)
             saveSession()
             if let entry {
-                lib.showToast("已将「\(url.lastPathComponent)」移到回收站", action: "撤销") { [weak self] in
+                lib.showToast(L("Moved “\(url.lastPathComponent)” to Trash", zh: "已将「\(url.lastPathComponent)」移到回收站"), action: L("Undo", zh: "撤销")) { [weak self] in
                     self?.restoreFromTrash(entry, quiet: true)
                 }
             }
         } catch {
-            errorMessage = "无法将“\(url.lastPathComponent)”移到回收站：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t move “\(url.lastPathComponent)” to Trash: \(error.localizedDescription)", zh: "无法将“\(url.lastPathComponent)”移到回收站：\(error.localizedDescription)")
         }
     }
 
@@ -312,37 +314,37 @@ extension Workspace {
             if quiet {
                 lib.toast = nil
             } else {
-                lib.showToast("已恢复「\(url.lastPathComponent)」", action: "查看") { [weak self] in
+                lib.showToast(L("Restored “\(url.lastPathComponent)”", zh: "已恢复「\(url.lastPathComponent)」"), action: L("View", zh: "查看")) { [weak self] in
                     self?.go(.folder(url.deletingLastPathComponent()))
                     self?.selection = url
                 }
             }
         } catch {
-            errorMessage = "无法恢复“\(entry.name)”：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t restore “\(entry.name)”: \(error.localizedDescription)", zh: "无法恢复“\(entry.name)”：\(error.localizedDescription)")
         }
     }
 
     func purgeFromTrash(_ entry: TrashEntry) {
-        guard Dialogs.confirm("永久删除“\(entry.name)”？", info: "此操作无法撤销。", ok: "永久删除") else { return }
+        guard Dialogs.confirm(L("Permanently delete “\(entry.name)”?", zh: "永久删除“\(entry.name)”？"), info: L("This cannot be undone.", zh: "此操作无法撤销。"), ok: L("Delete Permanently", zh: "永久删除")) else { return }
         do {
             try libraryRoot.store.trash.purge(entry)
             if let sel = selection, isTrashURL(sel) { selection = nil }
             libraryRoot.refresh()
         } catch {
-            errorMessage = "无法删除“\(entry.name)”：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t delete “\(entry.name)”: \(error.localizedDescription)", zh: "无法删除“\(entry.name)”：\(error.localizedDescription)")
         }
     }
 
     func emptyLibraryTrash() {
         let n = libraryRoot.trashCount
-        guard n > 0, Dialogs.confirm("清空回收站？", info: "将永久删除 \(n) 项，此操作无法撤销。", ok: "清空") else { return }
+        guard n > 0, Dialogs.confirm(L("Empty Trash?", zh: "清空回收站？"), info: L("This will permanently delete \(n) items. This cannot be undone.", zh: "将永久删除 \(n) 项，此操作无法撤销。"), ok: L("Empty", zh: "清空")) else { return }
         do {
             try libraryRoot.store.trash.emptyAll()
             if let sel = selection, isTrashURL(sel) { selection = nil }
             libraryRoot.refresh()
-            libraryRoot.showToast("回收站已清空")
+            libraryRoot.showToast(L("Trash emptied", zh: "回收站已清空"))
         } catch {
-            errorMessage = "无法清空回收站：\(error.localizedDescription)"
+            errorMessage = L("Couldn’t empty Trash: \(error.localizedDescription)", zh: "无法清空回收站：\(error.localizedDescription)")
         }
     }
 
@@ -388,8 +390,8 @@ extension Workspace {
         }
         guard !moved.isEmpty else { return [] }
         lib.markFresh(moved.map(\.to))
-        let what = moved.count == 1 ? "「\(moved[0].to.lastPathComponent)」" : "\(moved.count) 项"
-        lib.showToast("已将\(what)移动到「\(folderTitle(folder))」", action: "撤销") { [weak self] in
+        let what = moved.count == 1 ? "「\(moved[0].to.lastPathComponent)」" : L("\(moved.count) items", zh: "\(moved.count) 项")
+        lib.showToast(L("Moved \(what) to “\(folderTitle(folder))”", zh: "已将\(what)移动到「\(folderTitle(folder))」"), action: L("Undo", zh: "撤销")) { [weak self] in
             guard let self else { return }
             for m in moved.reversed() {
                 if let back = try? lib.store.move(m.to, into: m.from.deletingLastPathComponent()) {
@@ -428,9 +430,9 @@ extension Workspace {
         let steps = ProjectMove.steps(rels, into: folder)
         guard !steps.isEmpty, performProjectMove(steps, in: m) else { return }
         m.revealMoved(steps.map(\.to), in: folder)
-        let what = steps.count == 1 ? "「\((steps[0].to as NSString).lastPathComponent)」" : "\(steps.count) 项"
+        let what = steps.count == 1 ? "「\((steps[0].to as NSString).lastPathComponent)」" : L("\(steps.count) items", zh: "\(steps.count) 项")
         let target = m.item(for: folder)?.name ?? folder
-        m.showToast("已将\(what)移动到「\(target)」", actionTitle: "撤销") { [weak self, weak m] in
+        m.showToast(L("Moved \(what) to “\(target)”", zh: "已将\(what)移动到「\(target)」"), actionTitle: L("Undo", zh: "撤销")) { [weak self, weak m] in
             guard let self, let m else { return }
             // After the toast has closed itself, so a failure message stays visible.
             DispatchQueue.main.async { _ = self.performProjectMove(steps.map(\.reversed), in: m) }
@@ -441,9 +443,9 @@ extension Workspace {
         guard let root = m.root else { return false }
         do { try ProjectMove.perform(steps, root: root) } catch {
             if case FileOperationError.exists(let name) = error {
-                m.showToast("无法移动：目标位置已有「\(name)」")
+                m.showToast(L("Couldn’t move: “\(name)” already exists at the destination", zh: "无法移动：目标位置已有「\(name)」"))
             } else {
-                m.showToast("无法移动：\(error.localizedDescription)")
+                m.showToast(L("Couldn’t move: \(error.localizedDescription)", zh: "无法移动：\(error.localizedDescription)"))
             }
             return false
         }
@@ -466,7 +468,7 @@ extension Workspace {
         let lib = libraryRoot
         let ops = lib.store.operations
         let title = folderTitle(folder)
-        lib.toast = LibraryToast(message: "正在导入到「\(title)」…", progress: 0)
+        lib.toast = LibraryToast(message: L("Importing into “\(title)”…", zh: "正在导入到「\(title)」…"), progress: 0)
         Task { @MainActor [weak self] in
             do {
                 let result = try await ops.importItems(urls, into: folder, progress: { p in
@@ -477,12 +479,12 @@ extension Workspace {
                 let n = max(result.fileCount, result.created.count)
                 self?.revealImported(result.created, in: folder)
                 if result.created.count == 1, let one = result.created.first, !FileService.isDirectory(one) {
-                    lib.showToast("已导入 \(n) 个文件到「\(title)」", action: "打开") { [weak self] in self?.open(one) }
+                    lib.showToast(L("Imported \(n) files into “\(title)”", zh: "已导入 \(n) 个文件到「\(title)」"), action: L("Open", zh: "打开")) { [weak self] in self?.open(one) }
                 } else {
-                    lib.showToast("已导入 \(n) 个文件到「\(title)」")
+                    lib.showToast(L("Imported \(n) files into “\(title)”", zh: "已导入 \(n) 个文件到「\(title)」"))
                 }
             } catch {
-                lib.showToast("导入失败：\(error.localizedDescription)")
+                lib.showToast(L("Import failed: \(error.localizedDescription)", zh: "导入失败：\(error.localizedDescription)"))
             }
         }
     }
@@ -501,7 +503,7 @@ extension Workspace {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "导入"
+        panel.prompt = L("Import", zh: "导入")
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         importItems(panel.urls, into: folder)
     }

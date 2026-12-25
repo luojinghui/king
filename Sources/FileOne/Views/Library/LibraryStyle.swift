@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import FileOneCore
 import KingServices
 
 /// Card palette from the prototype (spec 02 §3, design/v7 `COLORS` and paper tokens).
@@ -15,8 +16,8 @@ enum LibraryStyle {
 
     static func hex(_ v: UInt32) -> Color { Color(nsColor: nsHex(v)) }
 
-    static let card = dynamic(0xffffff, 0x29292c)
-    static let paper = dynamic(0xfffdf9, 0x29292c)
+    @MainActor static var card: Color { ThemeService.shared.colors.card }
+    @MainActor static var paper: Color { ThemeService.shared.colors.paper }
     static let codeBackground = dynamic(0xf7f5f1, 0x232326)
     static let line = Color.primary.opacity(0.09)
     static let line2 = Color.primary.opacity(0.15)
@@ -73,13 +74,13 @@ extension Accent {
 
     var title: String {
         switch self {
-        case .blue: return "蓝"
-        case .amber: return "琥珀"
-        case .green: return "绿"
-        case .rose: return "玫瑰"
-        case .violet: return "紫"
-        case .teal: return "青"
-        case .slate: return "石板"
+        case .blue: return L("Blue", zh: "蓝")
+        case .amber: return L("Amber", zh: "琥珀")
+        case .green: return L("Green", zh: "绿")
+        case .rose: return L("Rose", zh: "玫瑰")
+        case .violet: return L("Violet", zh: "紫")
+        case .teal: return L("Teal", zh: "青")
+        case .slate: return L("Slate", zh: "石板")
         }
     }
 }
@@ -102,17 +103,17 @@ extension ItemType {
 
     var title: String {
         switch self {
-        case .folder: return "文件夹"
-        case .md: return "Markdown 文档"
+        case .folder: return L("Folder", zh: "文件夹")
+        case .md: return L("MD Document", zh: "MD 文档")
         case .json: return "JSON"
         case .js: return "JavaScript"
         case .css: return "CSS"
-        case .html: return "HTML 页面"
-        case .png: return "图片"
+        case .html: return L("HTML Page", zh: "HTML 页面")
+        case .png: return L("Image", zh: "图片")
         case .pdf: return "PDF"
-        case .canvas, .flow: return "无限画板"
-        case .txt: return "纯文本"
-        case .other: return "其他文件"
+        case .canvas, .flow: return L("Canvas", zh: "无限画板")
+        case .txt: return L("Plain Text", zh: "纯文本")
+        case .other: return L("Other File", zh: "其他文件")
         }
     }
 }
@@ -122,8 +123,8 @@ extension KingItem {
     var badge: String {
         switch type {
         case .md: return "MD"
-        case .canvas, .flow: return "画板"
-        case .folder: return "文件夹"
+        case .canvas, .flow: return L("Board", zh: "画板")
+        case .folder: return L("Folder", zh: "文件夹")
         default:
             let ext = url.pathExtension.uppercased()
             return ext.isEmpty ? type.rawValue.uppercased() : ext
@@ -140,6 +141,9 @@ final class CardImageCache {
     private let cache = NSCache<NSString, NSImage>()
 
     func image(_ url: URL) -> NSImage? { cache.object(forKey: url.path as NSString) }
+
+    /// The file's content changed on disk.
+    func forget(_ url: URL) { cache.removeObject(forKey: url.path as NSString) }
 
     func load(_ url: URL) async -> NSImage? {
         if let hit = image(url) { return hit }
@@ -211,7 +215,7 @@ enum CodeTint {
     }
 }
 
-/// 「25 分钟前」 style relative time, always in Chinese like the rest of the UI.
+/// Relative time in the current UI language.
 func relativeTime(_ date: Date) -> String {
-    date.formatted(Date.RelativeFormatStyle(presentation: .named).locale(Locale(identifier: "zh-Hans")))
+    date.formatted(Date.RelativeFormatStyle(presentation: .named).locale(L10n.locale))
 }

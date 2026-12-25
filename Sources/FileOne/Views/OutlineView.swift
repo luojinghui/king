@@ -27,7 +27,7 @@ struct OutlineList: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("大纲")
+        .accessibilityLabel(L("Outline", zh: "大纲"))
     }
 
     private func jump(to item: OutlineItem) {

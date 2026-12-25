@@ -23,6 +23,7 @@ import { mindMenu } from '../chrome/menus';
 import { TodoNode } from './TodoNode';
 import { textBold, textSize } from './textStyle';
 import { RichText } from './RichText';
+import { tr } from '../../shared/i18n';
 
 export function NodeView({ id }: { id: string }) {
   const ctl = useContext(BoardContext);
@@ -162,7 +163,7 @@ function CardNode({ n, cls, ctl }: { n: NodeOf<'card'>; cls: string; ctl: Contro
   const proj = n.ref.scope === 'project';
   return (
     <div class={`cv-node k-card${cls}`} data-nid={n.id} style={{ left: n.x, top: n.y, width: n.w ?? 220, height: n.h ?? 256 }}>
-      {proj && <div class="ref-tag"><Icon n="box" />项目 · {c?.projectName ?? (n.ref.scope === 'project' ? n.ref.project : '')}</div>}
+      {proj && <div class="ref-tag"><Icon n="box" />{tr('Project', '项目')} · {c?.projectName ?? (n.ref.scope === 'project' ? n.ref.project : '')}</div>}
       <Card c={c} fallback={{ ref: n.ref }} actions={{
         onRelocate: () => post({ v: 1, type: 'board.refAction', ref: n.ref, action: 'relocate' }),
         onRestore: () => post({ v: 1, type: 'board.refAction', ref: n.ref, action: 'restore' }),
@@ -172,8 +173,8 @@ function CardNode({ n, cls, ctl }: { n: NodeOf<'card'>; cls: string; ctl: Contro
   );
 }
 
-const REGION_LABEL = { mind: '思维导图', flow: '流程图', seq: '时序图' } as const;
-const DIR_LABEL = { right: '向右展开', down: '向下展开', outline: '大纲' } as const;
+const REGION_LABEL = { mind: tr('Mind Map', '思维导图'), flow: tr('Flowchart', '流程图'), seq: tr('Sequence', '时序图') } as const;
+const DIR_LABEL = { right: tr('Expand Right', '向右展开'), down: tr('Expand Down', '向下展开'), outline: tr('Outline', '大纲') } as const;
 
 function RegionView({ n, cls, ctl }: { n: RegionNode; cls: string; ctl: Controller }) {
   const f = regionFit(n);

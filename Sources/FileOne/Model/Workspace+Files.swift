@@ -11,7 +11,7 @@ extension Workspace {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = "选择要打开的文件；选择文件夹会把它添加为项目"
+        panel.message = L("Choose a file to open. Choosing a folder adds it as a project.", zh: "选择要打开的文件；选择文件夹会把它添加为项目")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         open(url)
     }
@@ -59,7 +59,7 @@ extension Workspace {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "添加项目"
+        panel.prompt = L("Add Project", zh: "添加项目")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let record = projects.add(url)
         go(.project(id: record.id, selection: nil))
@@ -80,10 +80,10 @@ extension Workspace {
     /// 「移除项目」: asks first; only removes the project from King, never the files on disk.
     func confirmRemoveProject(_ project: Project) {
         let alert = NSAlert()
-        alert.messageText = "移除项目“\(project.name)”？"
-        alert.informativeText = "只会从 King 中移除这个项目，磁盘上的文件夹和文件不会被删除。"
-        alert.addButton(withTitle: "移除")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L("Remove project \"\(project.name)\"?", zh: "移除项目“\(project.name)”？")
+        alert.informativeText = L("This only removes the project from King. The folder and files on disk will not be deleted.", zh: "只会从 King 中移除这个项目，磁盘上的文件夹和文件不会被删除。")
+        alert.addButton(withTitle: L("Remove", zh: "移除"))
+        alert.addButton(withTitle: L("Cancel", zh: "取消"))
         alert.buttons.first?.hasDestructiveAction = true
         if alert.runModal() == .alertFirstButtonReturn { removeProject(project.id) }
     }
@@ -91,10 +91,10 @@ extension Workspace {
     /// Project file / folder 「删除」: confirms, then moves it to the system Trash (recoverable there).
     func confirmTrashProjectItem(_ url: URL) {
         let alert = NSAlert()
-        alert.messageText = "将“\(url.lastPathComponent)”移到废纸篓？"
-        alert.informativeText = "这是项目目录中的真实文件，可以在系统废纸篓中恢复。"
-        alert.addButton(withTitle: "移到废纸篓")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L("Move \"\(url.lastPathComponent)\" to Trash?", zh: "将“\(url.lastPathComponent)”移到废纸篓？")
+        alert.informativeText = L("This is a real file in the project folder. You can restore it from the system Trash.", zh: "这是项目目录中的真实文件，可以在系统废纸篓中恢复。")
+        alert.addButton(withTitle: L("Move to Trash", zh: "移到废纸篓"))
+        alert.addButton(withTitle: L("Cancel", zh: "取消"))
         alert.buttons.first?.hasDestructiveAction = true
         if alert.runModal() == .alertFirstButtonReturn { moveToTrash(url) }
     }
@@ -114,14 +114,14 @@ extension Workspace {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "导入"
+        panel.prompt = L("Import", zh: "导入")
         guard panel.runModal() == .OK else { return }
         for src in panel.urls {
             let ext = src.pathExtension
             let base = src.deletingPathExtension().lastPathComponent
             let dest = dir.appendingPathComponent(FileService.uniqueName(base, ext: ext, in: dir))
             do { try FileManager.default.copyItem(at: src, to: dest) } catch {
-                errorMessage = "无法导入“\(src.lastPathComponent)”：\(error.localizedDescription)"
+                errorMessage = L("Could not import \"\(src.lastPathComponent)\": \(error.localizedDescription)", zh: "无法导入“\(src.lastPathComponent)”：\(error.localizedDescription)")
             }
         }
         libraryRoot.refresh()
@@ -181,7 +181,7 @@ extension Workspace {
             saveSession()
             return dest
         } catch {
-            if !automatic { errorMessage = "无法重命名“\(url.lastPathComponent)”：\(error.localizedDescription)" }
+            if !automatic { errorMessage = L("Could not rename \"\(url.lastPathComponent)\": \(error.localizedDescription)", zh: "无法重命名“\(url.lastPathComponent)”：\(error.localizedDescription)") }
             return nil
         }
     }
@@ -196,6 +196,7 @@ extension Workspace {
             case .cancel: return
             }
         }
+        if let s = session(for: url), s.mediaEditor?.hasChanges == true, !confirmDiscardMedia(s) { return }
         do {
             try FileService.trash(url)
             for s in sessions where FileService.isAncestor(url, of: s.url) { leaveDocument(s) }
@@ -211,7 +212,7 @@ extension Workspace {
             libraryRoot.refresh()
             saveSession()
         } catch {
-            errorMessage = "无法将“\(url.lastPathComponent)”移到废纸篓：\(error.localizedDescription)"
+            errorMessage = L("Could not move \"\(url.lastPathComponent)\" to Trash: \(error.localizedDescription)", zh: "无法将“\(url.lastPathComponent)”移到废纸篓：\(error.localizedDescription)")
         }
     }
 

@@ -22,6 +22,7 @@ export interface DiffLoadMessage {
   /** One char per line: ' ' context, '+' added, '-' deleted. */
   kinds: string;
   language?: string; fileName: string; mode: DiffMode; theme: string; dark: boolean; zoom: number;
+  locale?: 'en' | 'zh-Hans';
   /** Keep the scroll position (reload of the same file). */
   keepScroll?: boolean;
 }

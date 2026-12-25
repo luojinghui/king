@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// Inspector for `.folder` / `.smart` locations: the selected item, else folder stats or the
 /// smart-view explanation.
@@ -38,28 +39,28 @@ struct LibraryFolderInspector: View {
         let items = lib.items(in: folder)
         let count = { (f: (KingItem) -> Bool) in items.filter(f).count }
         VStack(alignment: .leading, spacing: 0) {
-            InspectorHeading("当前目录").padding(.top, -2)
+            InspectorHeading(L("Current Folder", zh: "当前目录")).padding(.top, -2)
             Text(workspace.folderTitle(folder)).font(.ui(size: 20))
             if lib.contains(folder) {
-                Text("元数据存于 \(AppSettings.displayPath(lib.rootURL))/.king/meta.json")
+                Text(L("Metadata stored in \(AppSettings.displayPath(lib.rootURL))/.king/meta.json", zh: "元数据存于 \(AppSettings.displayPath(lib.rootURL))/.king/meta.json"))
                     .font(.ui(size: 11.5))
                     .foregroundStyle(.tertiary)
                     .padding(.top, 4)
             }
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
-                    InspectorStat(value: count(\.isFolder), label: "文件夹")
-                    InspectorStat(value: count { [.md, .txt, .json, .js, .css, .html, .pdf, .other].contains($0.type) }, label: "文档")
+                    InspectorStat(value: count(\.isFolder), label: L("Folder", zh: "文件夹"))
+                    InspectorStat(value: count { [.md, .txt, .json, .js, .css, .html, .pdf, .other].contains($0.type) }, label: L("Documents", zh: "文档"))
                 }
                 GridRow {
-                    InspectorStat(value: count { $0.type == .png }, label: "图片")
-                    InspectorStat(value: count { $0.type.isBoard }, label: "画板")
+                    InspectorStat(value: count { $0.type == .png }, label: L("Image", zh: "图片"))
+                    InspectorStat(value: count { $0.type.isBoard }, label: L("Board", zh: "画板"))
                 }
             }
             .padding(.top, 14)
             InspectorLocation(url: folder)
-            InspectorHeading("提示")
-            Text("单击选中 · 双击打开 · 空格预览 · ⌘F 筛选\n从 Finder 拖入文件到画廊、文件夹卡片或左栏目录即可导入")
+            InspectorHeading(L("Tips", zh: "提示"))
+            Text(L("Click to select · Double-click to open · Space to preview · ⌘F to filter\nDrag files from Finder onto the gallery, a folder card, or a Sidebar folder to import.", zh: "单击选中 · 双击打开 · 空格预览 · ⌘F 筛选\n从 Finder 拖入文件到画廊、文件夹卡片或左栏目录即可导入"))
                 .font(.ui(size: 12))
                 .foregroundStyle(.tertiary)
                 .lineSpacing(4)
@@ -87,26 +88,26 @@ struct LibraryItemInspector: View {
                     .padding(.top, 14)
                 HStack(spacing: 8) {
                     if let trash {
-                        inspectorButton("恢复", symbol: "arrow.uturn.backward", kind: .primary) { workspace.restoreFromTrash(trash) }
-                        inspectorButton("删除", symbol: "trash") { workspace.purgeFromTrash(trash) }
+                        inspectorButton(L("Restore", zh: "恢复"), symbol: "arrow.uturn.backward", kind: .primary) { workspace.restoreFromTrash(trash) }
+                        inspectorButton(L("Delete", zh: "删除"), symbol: "trash") { workspace.purgeFromTrash(trash) }
                     } else {
-                        inspectorButton("打开", symbol: "arrow.up.right", kind: .primary) { workspace.open(item.url) }
-                        inspectorButton("预览", symbol: "eye") { lib.quickLookURL = item.url }
+                        inspectorButton(L("Open", zh: "打开"), symbol: "arrow.up.right", kind: .primary) { workspace.open(item.url) }
+                        inspectorButton(L("Preview", zh: "预览"), symbol: "eye") { lib.quickLookURL = item.url }
                     }
                 }
                 .padding(.top, 12)
                 if trash == nil && lib.contains(item.url) {
-                    InspectorHeading("属性")
+                    InspectorHeading(L("Properties", zh: "属性"))
                     Toggle(isOn: Binding(get: { item.isPinned }, set: { _ in workspace.togglePin(item.url) })) {
-                        Label("置顶", systemImage: "pin").font(.ui(size: 12.5))
+                        Label(L("Pin", zh: "置顶"), systemImage: "pin").font(.ui(size: 12.5))
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     HStack {
-                        Text("颜色").font(.ui(size: 12.5)).foregroundStyle(.secondary)
+                        Text(L("Color", zh: "颜色")).font(.ui(size: 12.5)).foregroundStyle(.secondary)
                         Spacer()
                         if item.meta.color != nil {
-                            Button("自动") { workspace.setAccent(nil, for: item.url) }
+                            Button(L("Auto", zh: "自动")) { workspace.setAccent(nil, for: item.url) }
                                 .buttonStyle(.plain).font(.ui(size: 11)).foregroundStyle(.tertiary)
                         }
                     }
@@ -115,25 +116,25 @@ struct LibraryItemInspector: View {
                         workspace.setAccent($0, for: item.url)
                     }
                     .padding(.top, 6)
-                    InspectorHeading("标签")
+                    InspectorHeading(L("Tags", zh: "标签"))
                     TagEditor(tags: item.meta.tags, suggestions: workspace.allTags) { workspace.setTags($0, for: item.url) }
                 }
-                InspectorHeading("信息")
-                InspectorInfoRow(label: "类型", value: item.type.title)
+                InspectorHeading(L("Info", zh: "信息"))
+                InspectorInfoRow(label: L("Type", zh: "类型"), value: item.type.title)
                 if item.isFolder {
-                    InspectorInfoRow(label: "项数", value: "\(item.childCount ?? 0)")
+                    InspectorInfoRow(label: L("Items", zh: "项数"), value: "\(item.childCount ?? 0)")
                 } else {
-                    InspectorInfoRow(label: "大小", value: ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+                    InspectorInfoRow(label: L("Size", zh: "大小"), value: ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                 }
                 if let trash {
-                    InspectorInfoRow(label: "删除时间", value: trash.deletedAt.formatted(inspectorDateFormat))
-                    InspectorInfoRow(label: "原位置", value: trash.originalFolder.isEmpty ? "空间" : trash.originalFolder)
+                    InspectorInfoRow(label: L("Deleted", zh: "删除时间"), value: trash.deletedAt.formatted(inspectorDateFormat))
+                    InspectorInfoRow(label: L("Original Location", zh: "原位置"), value: trash.originalFolder.isEmpty ? L("Space", zh: "空间") : trash.originalFolder)
                 } else {
-                    InspectorInfoRow(label: "修改时间", value: item.modified.formatted(inspectorDateFormat))
-                    InspectorInfoRow(label: "创建时间", value: item.created.formatted(inspectorDateFormat))
+                    InspectorInfoRow(label: L("Date Modified", zh: "修改时间"), value: item.modified.formatted(inspectorDateFormat))
+                    InspectorInfoRow(label: L("Date Created", zh: "创建时间"), value: item.created.formatted(inspectorDateFormat))
                     if !item.isFolder {
-                        InspectorHeading("被引用")
-                        Text("暂无画板引用此文件")
+                        InspectorHeading(L("Referenced By", zh: "被引用"))
+                        Text(L("No Boards reference this file", zh: "暂无画板引用此文件"))
                             .font(.ui(size: 12))
                             .foregroundStyle(.tertiary)
                     }
@@ -175,7 +176,7 @@ struct TagEditor: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
-                            .accessibilityLabel("移除标签 \(tag)")
+                            .accessibilityLabel(L("Remove tag \(tag)", zh: "移除标签 \(tag)"))
                         }
                         .padding(.leading, 8).padding(.trailing, 6)
                         .frame(height: 22)
@@ -184,7 +185,7 @@ struct TagEditor: View {
                 }
             }
             HStack(spacing: 6) {
-                TextField("添加标签，↩ 确认", text: $draft)
+                TextField(L("Add tag, ↩ to confirm", zh: "添加标签，↩ 确认"), text: $draft)
                     .textFieldStyle(.roundedBorder)
                     .font(.ui(size: 12))
                     .onSubmit(commit)
@@ -194,10 +195,10 @@ struct TagEditor: View {
                         ForEach(rest.prefix(20), id: \.self) { s in Button("#" + s) { onChange(tags + [s]) } }
                     } label: { Image(systemName: "tag") }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                    .help("已有标签")
+                    .help(L("Existing Tags", zh: "已有标签"))
                 }
             }
-            Text("标签只写入空间元数据，不修改文件；⌘F 输入 #标签 可筛选")
+            Text(L("Tags are stored in Space metadata and do not modify files; type #tag in ⌘F to filter", zh: "标签只写入空间元数据，不修改文件；⌘F 输入 #标签 可筛选"))
                 .font(.ui(size: 11)).foregroundStyle(.tertiary)
         }
     }

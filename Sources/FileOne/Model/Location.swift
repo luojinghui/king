@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// Aggregated views that are not a folder on disk.
 enum SmartView: String, Codable, CaseIterable, Hashable {
@@ -6,9 +7,9 @@ enum SmartView: String, Codable, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .recent: return "最近"
-        case .pinned: return "置顶"
-        case .trash: return "回收站"
+        case .recent: return L("Recents", zh: "最近")
+        case .pinned: return L("Pin", zh: "置顶")
+        case .trash: return L("Trash", zh: "回收站")
         }
     }
 

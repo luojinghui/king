@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import KingServices
+import FileOneCore
 
 /// The AI dock (spec/v7/13-ai.md §2, 14-agents.md §4.2): one floating card at the bottom of the main area,
 /// the output on top (when expanded) and the input below, max 760 pt wide. The card floats over the content,
@@ -108,7 +109,7 @@ struct AIInputBar: View {
                     .padding(.vertical, style == .hero ? 2 : 0)
                     .contentShape(Rectangle())
                     .onTapGesture { focused = true }
-                    .accessibilityLabel("向 AI 提问")
+                    .accessibilityLabel(L("Ask AI", zh: "向 AI 提问"))
                 trailing
             }
             if let notice = notice ?? conversation.modelNotice {
@@ -124,7 +125,7 @@ struct AIInputBar: View {
                 RoundedRectangle(cornerRadius: AIComposer.radius - 2, style: .continuous)
                     .strokeBorder(colors.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                     .background(colors.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: AIComposer.radius - 2, style: .continuous))
-                    .overlay(Text("松开以添加").font(.ui(size: 12.5, weight: .medium)).foregroundStyle(colors.accent))
+                    .overlay(Text(L("Drop to add", zh: "松开以添加")).font(.ui(size: 12.5, weight: .medium)).foregroundStyle(colors.accent))
                     .allowsHitTesting(false)
             }
         }
@@ -165,7 +166,7 @@ struct AIInputBar: View {
     @ViewBuilder private var trailing: some View {
         HStack(spacing: 4) {
             if style == .dock, !assistant.panelExpanded, conversation.hasOutput {
-                AIIconButton(symbol: "chevron.up", help: "展开对话") {
+                AIIconButton(symbol: "chevron.up", help: L("Expand conversation", zh: "展开对话")) {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { assistant.panelExpanded = true }
                 }
             }
@@ -173,7 +174,7 @@ struct AIInputBar: View {
                 AIModelMenu(assistant: assistant, conversation: conversation)
                     .disabled(conversation.isBusy)
             } else if !loading {
-                SettingsLink { Text("前往设置").font(.ui(size: 11.5)) }
+                SettingsLink { Text(L("Open Settings", zh: "前往设置")).font(.ui(size: 11.5)) }
                     .buttonStyle(.link)
                     .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("ai", forKey: "settingsPane") })
             }
@@ -183,11 +184,11 @@ struct AIInputBar: View {
     }
 
     private var placeholder: String {
-        if !ready && loading { return "正在加载 AI…" }
-        guard ready else { return assistant.readyAgents.isEmpty ? "请配置 API 或本机 CLI" : "请选择可用的 AI 服务" }
-        if conversation.isBusy { return "继续输入，回复完成后发送…" }
-        if conversation.agent == .api { return "问点什么，@ 可发送文本文件内容" }
-        return style == .page && conversation.hasOutput ? "继续对话…" : "问点什么，@ 可以引用文件"
+        if !ready && loading { return L("Loading AI…", zh: "正在加载 AI…") }
+        guard ready else { return assistant.readyAgents.isEmpty ? L("Configure an API or local CLI", zh: "请配置 API 或本机 CLI") : L("Choose an available AI service", zh: "请选择可用的 AI 服务") }
+        if conversation.isBusy { return L("Keep typing; send after the reply finishes…", zh: "继续输入，回复完成后发送…") }
+        if conversation.agent == .api { return L("Ask anything; @ sends text file contents", zh: "问点什么，@ 可发送文本文件内容") }
+        return style == .page && conversation.hasOutput ? L("Continue the conversation…", zh: "继续对话…") : L("Ask anything; @ to reference files", zh: "问点什么，@ 可以引用文件")
     }
 
     private var sendButton: some View {
@@ -204,8 +205,8 @@ struct AIInputBar: View {
         }
         .buttonStyle(.plain)
         .disabled(!busy && !canSend)
-        .hoverTip(busy ? "停止 esc" : "发送 ↩")
-        .accessibilityLabel(busy ? "停止" : "发送")
+        .hoverTip(busy ? L("Stop esc", zh: "停止 esc") : L("Send ↩", zh: "发送 ↩"))
+        .accessibilityLabel(busy ? L("Stop", zh: "停止") : L("Send", zh: "发送"))
     }
 
     private func send() {
@@ -348,7 +349,7 @@ struct AIModelMenu: View {
 
     var body: some View {
         Menu {
-            Section("AI 服务") {
+            Section(L("AI Service", zh: "AI 服务")) {
                 ForEach(assistant.readyAgents) { a in
                     Button { conversation.selectAgent(a.id); assistant.selectedAgent = a.id } label: {
                         if a.id == conversation.agent { Label(a.id.title, systemImage: "checkmark") } else { Text(a.id.title) }
@@ -359,10 +360,10 @@ struct AIModelMenu: View {
                 if let config = assistant.apiConfiguration {
                     Text("\(config.model) · \(config.endpoint.host ?? config.baseURL)")
                 }
-                SettingsLink { Text("配置 API…") }
+                SettingsLink { Text(L("Configure API…", zh: "配置 API…")) }
                     .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("ai", forKey: "settingsPane") })
             } else if let m = conversation.modelOption {
-                Section("模型") {
+                Section(L("Model", zh: "模型")) {
                     ForEach(m.choices, id: \.value) { c in
                         Button { conversation.choose(c.value, for: m) } label: {
                             if c.value == m.currentValue { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
@@ -370,10 +371,10 @@ struct AIModelMenu: View {
                     }
                 }
             } else {
-                Text("连接后显示模型")
+                Text(L("Models appear after connecting", zh: "连接后显示模型"))
             }
             if let t = conversation.thoughtOption {
-                Section("思考") {
+                Section(L("Think", zh: "思考")) {
                     ForEach(t.choices, id: \.value) { c in
                         Button { conversation.choose(c.value, for: t) } label: {
                             let title = AIAssistant.thoughtTitle(c)
@@ -400,7 +401,7 @@ struct AIModelMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .onHover { hovering = $0 }
-        .hoverTip("切换 AI、模型与思考等级")
+        .hoverTip(L("Switch AI, model, and thinking level", zh: "切换 AI、模型与思考等级"))
     }
 }
 

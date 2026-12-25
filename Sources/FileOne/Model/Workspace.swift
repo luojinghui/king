@@ -10,10 +10,10 @@ enum GallerySort: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .modified: return "修改时间"
-        case .name: return "名称"
-        case .created: return "创建时间"
-        case .manual: return "手动"
+        case .modified: return L("Date Modified", zh: "修改时间")
+        case .name: return L("Name", zh: "名称")
+        case .created: return L("Date Created", zh: "创建时间")
+        case .manual: return L("Manual", zh: "手动")
         }
     }
 }
@@ -355,11 +355,11 @@ final class Workspace {
 
     static func findScope(for location: Location) -> String {
         switch location {
-        case .document: return "当前文档"
-        case .project: return "当前文档"
-        case .folder, .smart: return "当前目录"
-        case .browse: return "当前网页"
-        case .agent, .agents: return "对话"
+        case .document: return L("Current Document", zh: "当前文档")
+        case .project: return L("Current Document", zh: "当前文档")
+        case .folder, .smart: return L("Current Folder", zh: "当前目录")
+        case .browse: return L("Current Page", zh: "当前网页")
+        case .agent, .agents: return L("Chat", zh: "对话")
         }
     }
 
@@ -388,13 +388,14 @@ final class Workspace {
     private func evictSessions() {
         let current = active
         while sessions.count > Self.sessionCacheLimit,
-              let victim = sessions.last(where: { $0 !== current && !$0.isDirty && !$0.isManualEditing }) {
+              let victim = sessions.last(where: { $0 !== current && !$0.isDirty && !$0.isManualEditing && $0.mediaEditor == nil }) {
             discard(victim)
         }
     }
 
     /// Drops a session and its cached web views.
     func discard(_ s: DocumentSession) {
+        endMediaEditing(s)
         sessions.removeAll { $0 === s }
         WebViewStore.shared.remove(s.id)
         MarkdownEditorStore.shared.remove(s.id)
@@ -433,7 +434,7 @@ final class Workspace {
     /// It never touches history, so leaving it restores exactly the layout it started from.
     var canEnterFocusMode: Bool {
         if let page = currentBrowsePage { return !page.isBlank }
-        guard active != nil else { return false }
+        guard let active, active.mediaEditor == nil else { return false }
         switch location {
         case .document: return true
         case .project(_, let sel): return sel.map { !FileService.isDirectory($0) } ?? false

@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import KingServices
+import FileOneCore
 
 /// Pasting and dropping into the AI input (spec/v7/14-agents.md §7.4).
 @MainActor
@@ -62,7 +63,7 @@ enum AIAttachments {
 
     /// A file by path (no copy). Folders and King locations become `@` references instead.
     static func addFile(_ url: URL, to c: AgentConversation, notice: (String) -> Void) {
-        guard c.attachments.count < 10 else { notice("一条消息最多 10 个附件"); return }
+        guard c.attachments.count < 10 else { notice(L("A message can have at most 10 attachments", zh: "一条消息最多 10 个附件")); return }
         let ws = Workspace.shared
         if FileService.isDirectory(url) {
             if let p = ws.projectContaining(url), p.rootURL.standardizedFileURL.path == url.standardizedFileURL.path {
@@ -74,17 +75,17 @@ enum AIAttachments {
         }
         let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
         let isImage = imageExtensions.contains(url.pathExtension.lowercased())
-        if isImage && size > maxImageBytes { notice("图片超过 20 MB"); return }
+        if isImage && size > maxImageBytes { notice(L("Image exceeds 20 MB", zh: "图片超过 20 MB")); return }
         c.addAttachment(AgentAttachment(kind: isImage ? .image : .file, path: url.path, name: url.lastPathComponent, size: size))
     }
 
     static func saveImage(_ image: NSImage, to c: AgentConversation, notice: (String) -> Void) {
-        guard c.attachments.count < 10 else { notice("一条消息最多 10 个附件"); return }
+        guard c.attachments.count < 10 else { notice(L("A message can have at most 10 attachments", zh: "一条消息最多 10 个附件")); return }
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
               let png = rep.representation(using: .png, properties: [:]) else { return }
-        guard Int64(png.count) <= maxImageBytes else { notice("图片超过 20 MB"); return }
+        guard Int64(png.count) <= maxImageBytes else { notice(L("Image exceeds 20 MB", zh: "图片超过 20 MB")); return }
         let folder = AIAssistant.shared.store.attachmentsFolder(c.id)
-        let name = "图片 \(Self.stamp()).png"
+        let name = L("Image \(Self.stamp()).png", zh: "图片 \(Self.stamp()).png")
         let url = folder.appendingPathComponent(name)
         c.beginAttachmentLoad()
         Task {
@@ -99,11 +100,11 @@ enum AIAttachments {
 
     static func saveText(_ text: String, to c: AgentConversation) {
         let folder = AIAssistant.shared.store.attachmentsFolder(c.id)
-        let url = folder.appendingPathComponent("粘贴的文本 \(Self.stamp()).txt")
+        let url = folder.appendingPathComponent(L("Pasted text \(Self.stamp()).txt", zh: "粘贴的文本 \(Self.stamp()).txt"))
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         guard (try? Data(text.utf8).write(to: url, options: .atomic)) != nil else { return }
         let lines = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        c.addAttachment(AgentAttachment(kind: .text, path: url.path, name: "粘贴的文本", size: Int64(text.utf8.count), lines: lines))
+        c.addAttachment(AgentAttachment(kind: .text, path: url.path, name: L("Pasted text", zh: "粘贴的文本"), size: Int64(text.utf8.count), lines: lines))
     }
 
     private static func stamp() -> String {
@@ -134,7 +135,7 @@ struct AIMention {
         for e in matches where out.count < limit {
             let where_: String
             switch e.scope {
-            case .library: where_ = e.folder.isEmpty ? "空间" : e.folder
+            case .library: where_ = e.folder.isEmpty ? L("Space", zh: "空间") : e.folder
             case .project(let id): where_ = [ws.project(id)?.name, e.folder.isEmpty ? nil : e.folder].compactMap { $0 }.joined(separator: "/")
             }
             out.append(AIMention(anchor: AgentAnchor(kind: e.isFolder ? .folder : .document, path: e.path, name: e.name),
@@ -197,7 +198,7 @@ struct AIAttachmentTile: View {
                 }
                 .buttonStyle(.plain)
                 .offset(x: 6, y: -6)
-                .accessibilityLabel("移除")
+                .accessibilityLabel(L("Remove", zh: "移除"))
             }
         }
         .onHover { hovering = $0 }
@@ -244,7 +245,7 @@ struct AIAttachmentTile: View {
     }
 
     private var detail: String {
-        if attachment.kind == .text, let n = attachment.lines { return "\(n) 行" }
+        if attachment.kind == .text, let n = attachment.lines { return L("\(n) lines", zh: "\(n) 行") }
         return ByteCountFormatter.string(fromByteCount: attachment.size, countStyle: .file)
     }
 }
@@ -296,7 +297,7 @@ struct AIReferenceChip: View {
                 Button(action: onRemove) { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                     .buttonStyle(.plain)
                     .foregroundStyle(.tertiary)
-                    .accessibilityLabel("移除引用")
+                    .accessibilityLabel(L("Remove Reference", zh: "移除引用"))
             }
         }
         .font(.ui(size: 12))

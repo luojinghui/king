@@ -1,4 +1,5 @@
 import AppKit
+import FileOneCore
 
 // Shared by the settings previews, the running app and scripts/make-icon.sh.
 enum KingIcon: String, CaseIterable {
@@ -12,15 +13,15 @@ enum KingIcon: String, CaseIterable {
 
     private var palette: (name: String, tile: Int, mark: Int) {
         switch self {
-        case .ink:    ("曜黑", 0x0B0B0B, 0xFFFFFF)
-        case .prince: ("小王子", 0xF4F3F0, 0x0A0A09)
-        case .wisp:   ("游灵", 0x1F1F20, 0xFAFAF9)
-        case .cat:    ("机甲猫", 0xE1E2E4, 0x101011)
-        case .planet: ("小行星", 0x09090A, 0xFFFFFF)
-        case .bunny:  ("垂耳兔", 0xFF713D, 0x281410)
-        case .headphones: ("随身听", 0x3556F4, 0xFFFEF8)
-        case .sprout: ("豆芽", 0x0B392F, 0xCDFF83)
-        case .bloom:  ("心花", 0xFFB6D6, 0x4D1845)
+        case .ink:    (L("Ink", zh: "曜黑"), 0x0B0B0B, 0xFFFFFF)
+        case .prince: (L("Prince", zh: "小王子"), 0xF4F3F0, 0x0A0A09)
+        case .wisp:   (L("Wisp", zh: "游灵"), 0x1F1F20, 0xFAFAF9)
+        case .cat:    (L("Mecha Cat", zh: "机甲猫"), 0xE1E2E4, 0x101011)
+        case .planet: (L("Planet", zh: "小行星"), 0x09090A, 0xFFFFFF)
+        case .bunny:  (L("Bunny", zh: "垂耳兔"), 0xFF713D, 0x281410)
+        case .headphones: (L("Walkman", zh: "随身听"), 0x3556F4, 0xFFFEF8)
+        case .sprout: (L("Sprout", zh: "豆芽"), 0x0B392F, 0xCDFF83)
+        case .bloom:  (L("Bloom", zh: "心花"), 0xFFB6D6, 0x4D1845)
         }
     }
 

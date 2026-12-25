@@ -121,6 +121,13 @@ final class DocumentSession: Identifiable {
     }
     var isDirty: Bool { draft != nil && draft != decoded?.text }
     var canEdit: Bool { kind.isText && decoded != nil }
+
+    /// Image or video being edited; nil while viewing.
+    var mediaEditor: MediaEditor?
+    var isVideo: Bool { FileThumbnailCache.isVideo(url) }
+    var canEditMedia: Bool { loadError == nil && (kind == .image || isVideo) }
+    /// Text drafts and image or video edits that would be lost.
+    var hasUnsavedChanges: Bool { isDirty || mediaEditor?.hasChanges == true }
     var hasOutline: Bool { kind == .markdown && !outline.isEmpty }
 
     func load() {

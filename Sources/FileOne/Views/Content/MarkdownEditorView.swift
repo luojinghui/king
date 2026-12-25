@@ -19,6 +19,13 @@ final class MarkdownEditorStore {
     func existing(_ id: UUID) -> DocumentWebController? { WebSurfacePool.shared.owner(id) as? DocumentWebController }
 
     func remove(_ id: UUID) { WebSurfacePool.shared.release(id) }
+
+    /// Reloads open editors so placeholders and flags follow the UI language.
+    func languageDidChange() {
+        for editor in WebSurfacePool.shared.owners(of: DocumentWebController.self) {
+            editor.reloadForLanguage()
+        }
+    }
 }
 
 /// Drives one document session in a web editor: `doc.load`, mode/zoom/theme, drafts and saves,
@@ -63,6 +70,11 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
     }
 
     private var rev: String { String(session?.diskModificationDate?.timeIntervalSince1970 ?? 0) }
+
+    func reloadForLanguage() {
+        loadedVersion = -1
+        load(zoom: sentZoom ?? 1, centered: sentCentered ?? false)
+    }
 
     /// Brings the page in line with the session (called on every SwiftUI update).
     func sync(zoom: Double, centered: Bool, bottomInset: CGFloat = 0) {
@@ -259,7 +271,7 @@ final class DocumentWebController: WebSurfaceOwner, WebBridgeClient, FindTarget 
             let keepEditing = s.autosaves
             let ok = Workspace.shared.save(s)
             if ok, !keepEditing { loadedVersion = s.contentVersion; sentEditing = s.isEditing }
-            return BridgeJSON.object(SaveResult(ok: ok, rev: ok ? rev : nil, error: ok ? nil : s.saveError ?? "保存失败"))
+            return BridgeJSON.object(SaveResult(ok: ok, rev: ok ? rev : nil, error: ok ? nil : s.saveError ?? L("Save Failed", zh: "保存失败")))
         case "ui.state":
             if let st = BridgeJSON.decode(UIState.self, from: body), let outline = st.outline { webOutline = outline }
         case "scroll":

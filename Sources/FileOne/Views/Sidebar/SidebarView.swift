@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// Left column (spec 01 §3): King header with search, 新对话, 空间 / 最近 / 置顶, the folder-only library tree, projects,
 /// and an icon-only footer (trash, appearance, settings).
@@ -28,16 +29,16 @@ struct SidebarView: View {
                     homeRow
                     smartRow(.recent)
                     smartRow(.pinned, count: library.pinnedCount)
-                    SidebarSection(title: "空间", collapsed: hasSpaceFolders ? $spaceCollapsed : nil) {
-                        SidebarRowMenu(symbol: "plus", help: "在空间中新建", tint: SidebarSection<EmptyView>.tint) {
+                    SidebarSection(title: L("Space", zh: "空间"), collapsed: hasSpaceFolders ? $spaceCollapsed : nil) {
+                        SidebarRowMenu(symbol: "plus", help: L("New in Space", zh: "在空间中新建"), tint: SidebarSection<EmptyView>.tint) {
                             NewItemMenuItems(workspace: workspace, folder: library.rootURL)
                         }
                     }
                     if !(spaceCollapsed && hasSpaceFolders) {
                         LibraryTree(workspace: workspace, library: library)
                     }
-                    SidebarSection(title: "项目", collapsed: workspace.projects.projects.isEmpty ? nil : $projectsCollapsed) {
-                        SidebarRowButton(symbol: "plus", help: "添加项目", tint: SidebarSection<EmptyView>.tint) {
+                    SidebarSection(title: L("Project", zh: "项目"), collapsed: workspace.projects.projects.isEmpty ? nil : $projectsCollapsed) {
+                        SidebarRowButton(symbol: "plus", help: L("Add Project", zh: "添加项目"), tint: SidebarSection<EmptyView>.tint) {
                             workspace.addProjectWithPanel()
                         }
                     }
@@ -50,8 +51,8 @@ struct SidebarView: View {
                         }
                     }
                     agentsSection
-                    SidebarSection(title: "浏览", collapsed: workspace.browser.pages.isEmpty ? nil : $browseCollapsed) {
-                        SidebarRowButton(symbol: "plus", help: "新建浏览页 ⌘T", tint: SidebarSection<EmptyView>.tint) {
+                    SidebarSection(title: L("Browse", zh: "浏览"), collapsed: workspace.browser.pages.isEmpty ? nil : $browseCollapsed) {
+                        SidebarRowButton(symbol: "plus", help: L("New Browse Page ⌘T", zh: "新建浏览页 ⌘T"), tint: SidebarSection<EmptyView>.tint) {
                             workspace.newBrowsePage()
                         }
                     }
@@ -84,7 +85,7 @@ struct SidebarView: View {
     @ViewBuilder private var agentsSection: some View {
         let all = ai.summaries
         SidebarSection(title: "Agents", collapsed: all.isEmpty ? nil : $agentsCollapsed) {
-            SidebarRowButton(symbol: "plus", help: "新对话 ⇧⌘J", tint: SidebarSection<EmptyView>.tint) {
+            SidebarRowButton(symbol: "plus", help: L("New Chat ⇧⌘J", zh: "新对话 ⇧⌘J"), tint: SidebarSection<EmptyView>.tint) {
                 workspace.go(.agent(nil))
             }
         }
@@ -102,7 +103,7 @@ struct SidebarView: View {
                     .font(.ui(size: 12))
                     .foregroundStyle(isOn ? Color.accentColor : .secondary)
                     .frame(width: 18)
-                Text("全部").font(.ui(size: 13.5)).foregroundStyle(.secondary)
+                Text(L("All", zh: "全部")).font(.ui(size: 13.5)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 SidebarCount(all.count)
             }
@@ -121,10 +122,10 @@ struct SidebarView: View {
                 .foregroundStyle(isOn ? Color.accentColor : .secondary)
                 .offset(x: 0.5, y: -1)
                 .frame(width: 18)
-            Text("新对话").font(.ui(size: 13.5))
+            Text(L("New Chat", zh: "新对话")).font(.ui(size: 13.5))
             Spacer(minLength: 0)
         }
-        .hoverTip("新对话 ⇧⌘J")
+        .hoverTip(L("New Chat ⇧⌘J", zh: "新对话 ⇧⌘J"))
     }
 
     /// Entry to the library root gallery (空间). Also the drop target for the root folder.
@@ -141,7 +142,7 @@ struct SidebarView: View {
                 .font(.ui(size: 13))
                 .foregroundStyle(isOn ? Color.accentColor : .secondary)
                 .frame(width: 18)
-            Text("空间").font(.ui(size: 13.5))
+            Text(L("Space", zh: "空间")).font(.ui(size: 13.5))
             Spacer(minLength: 0)
             SidebarCount(library.children(of: root).count)
         }
@@ -243,9 +244,9 @@ private struct SidebarSection<Trailing: View>: View {
                     withAnimation(.easeOut(duration: 0.15)) { collapsed.wrappedValue.toggle() }
                 }
                 .onHover { hovering = $0 }
-                .hoverTip(collapsed.wrappedValue ? "展开" : "收起")
+                .hoverTip(collapsed.wrappedValue ? L("Expand", zh: "展开") : L("Collapse", zh: "收起"))
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(collapsed.wrappedValue ? "展开" : "收起")
+                .accessibilityHint(collapsed.wrappedValue ? L("Expand", zh: "展开") : L("Collapse", zh: "收起"))
         } else {
             label
         }
@@ -315,7 +316,7 @@ private struct SidebarFooter: View {
         let inTrash: Bool = { if case .smart(.trash) = workspace.location { return true }; return false }()
         let dark = settings.isEffectivelyDark
         HStack(spacing: 2) {
-            ToolbarButton(symbol: "trash", help: "回收站", isOn: inTrash) { workspace.go(.smart(.trash)) }
+            ToolbarButton(symbol: "trash", help: L("Trash", zh: "回收站"), isOn: inTrash) { workspace.go(.smart(.trash)) }
                 .overlay(alignment: .topTrailing) {
                     if trashCount > 0 {
                         Text("\(trashCount)")
@@ -333,15 +334,15 @@ private struct SidebarFooter: View {
                 UpdateBadge()
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
-            ToolbarButton(symbol: dark ? "sun.max" : "moon", help: dark ? "切换到浅色" : "切换到深色") {
+            ToolbarButton(symbol: dark ? "sun.max" : "moon", help: dark ? L("Switch to Light", zh: "切换到浅色") : L("Switch to Dark", zh: "切换到深色")) {
                 settings.toggleLightDark()
             }
             SettingsLink {
                 ToolbarLabel(symbol: "gearshape")
             }
             .buttonStyle(.plain)
-            .hoverTip("设置 ⌘,")
-            .accessibilityLabel("设置")
+            .hoverTip(L("Settings ⌘,", zh: "设置 ⌘,"))
+            .accessibilityLabel(L("Settings", zh: "设置"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

@@ -192,7 +192,7 @@ final class ProjectGit {
     enum DiffInput { case text(old: String, new: String), binary(old: Data?, new: Data?), submodule }
 
     func diffInput(for c: ProjectChange) async throws -> DiffInput {
-        guard let git = gitURL, let repo else { throw GitError("仓库不可用") }
+        guard let git = gitURL, let repo else { throw GitError(L("Repository unavailable", zh: "仓库不可用")) }
         if c.change.isSubmodule { return .submodule }
         let headPath = c.change.origPath ?? c.change.path
         let old: Data? = (c.kind == .added || c.kind == .untracked) ? nil
@@ -209,7 +209,7 @@ final class ProjectGit {
     }
 
     func diff(old: String, new: String) async throws -> GitFileDiff {
-        guard let git = gitURL else { throw GitError("未找到 git") }
+        guard let git = gitURL else { throw GitError(L("Git not found", zh: "未找到 git")) }
         return try await GitService.diff(git: git, old: old, new: new)
     }
 
@@ -230,12 +230,12 @@ final class ProjectGit {
     func requestSwitch(to branch: GitBranch, workspace: Workspace) {
         guard let git = gitURL, let repo, !switching, !branch.isCurrent else { return }
         if let op = snapshot?.operation {
-            Dialogs.inform("无法切换分支", info: "仓库正在\(op.replacingOccurrences(of: "中", with: ""))。请先在终端完成或中止当前操作。")
+            Dialogs.inform(L("Can’t Switch Branch", zh: "无法切换分支"), info: L("The repository is \(op.replacingOccurrences(of: "中", with: "")). Finish or abort the current operation in Terminal first.", zh: "仓库正在\(op)。请先在终端完成或中止当前操作。"))
             return
         }
         // Unfinished King edits in this repository come first.
         if let s = workspace.active, s.isManualEditing, s.url.path.hasPrefix(repo.root.path + "/") {
-            Dialogs.inform("请先完成编辑", info: "“\(s.displayName)”正在编辑中。完成或取消编辑后再切换分支。")
+            Dialogs.inform(L("Finish Editing First", zh: "请先完成编辑"), info: L("“\(s.displayName)” is being edited. Finish or cancel editing before switching Branch.", zh: "“\(s.displayName)”正在编辑中。完成或取消编辑后再切换分支。"))
             return
         }
         Task {
@@ -257,12 +257,12 @@ final class ProjectGit {
         KingLog.info("git", "switch branch → \(target) stash=\(stash) carried=\(carried)")
         do {
             if stash {
-                try await GitService.stash(git: git, repo: repo, message: "King: 切换到 \(target) 前自动储藏")
+                try await GitService.stash(git: git, repo: repo, message: L("King: Auto-stash before switching to \(target)", zh: "King: 切换到 \(target) 前自动储藏"))
             }
             try await GitService.switchBranch(git: git, repo: repo, to: branch)
         } catch {
             KingLog.warn("git", "switch to \(target) failed: \(error.localizedDescription)")
-            Dialogs.inform("无法切换到 \(target)", info: error.localizedDescription)
+            Dialogs.inform(L("Couldn’t switch to \(target)", zh: "无法切换到 \(target)"), info: error.localizedDescription)
             await refreshNow()
             return
         }
@@ -271,8 +271,8 @@ final class ProjectGit {
         guard let model else { return }
         model.load(force: true)
         workspace.checkDiskChanges()
-        var text = "已切换到 \(target)"
-        if stash { text += " · 变更已储藏" } else if carried > 0 { text += " · 带着 \(carried) 个变更" }
+        var text = L("Switched to \(target)", zh: "已切换到 \(target)")
+        if stash { text += L(" · Changes stashed", zh: " · 变更已储藏") } else if carried > 0 { text += L(" · Carrying \(carried) changes", zh: " · 带着 \(carried) 个变更") }
         // The selected file may not exist on the new branch: fall back to the nearest folder that does.
         if case .project(_, let sel?) = workspace.location, !FileManager.default.fileExists(atPath: sel.path) {
             var up = sel.deletingLastPathComponent()
@@ -280,7 +280,7 @@ final class ProjectGit {
                 up = up.deletingLastPathComponent()
             }
             workspace.selectInProject(model.rel(for: up) == "" ? nil : up)
-            text += " · \(sel.lastPathComponent) 在 \(target) 中不存在"
+            text += L(" · \(sel.lastPathComponent) does not exist on \(target)", zh: " · \(sel.lastPathComponent) 在 \(target) 中不存在")
         }
         model.showToast(text)
     }
@@ -291,7 +291,7 @@ extension Dialogs {
         let a = NSAlert()
         a.messageText = message
         a.informativeText = info
-        a.addButton(withTitle: "好")
+        a.addButton(withTitle: L("OK", zh: "好"))
         a.runModal()
     }
 }

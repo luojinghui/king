@@ -5,6 +5,7 @@ import { Icon } from '../chrome/Icon';
 import { BADGE, TICON } from './meta';
 import { highlight } from './highlight';
 import { boardThumbSVG } from './thumbs';
+import { tr } from '../../shared/i18n';
 
 const bg = (url?: string) => (url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined);
 
@@ -53,7 +54,7 @@ function Thumb({ c }: { c: CardData }) {
     case 'canvas': case 'flow':
       return <>
         {c.thumbURL ? <div class="th-svg" style={bg(c.thumbURL)} /> : <div class="th-svg" dangerouslySetInnerHTML={{ __html: boardThumbSVG(c.type) }} />}
-        <div class="kind-tag"><Icon n={c.type === 'canvas' ? 'canvas' : 'flow'} />{c.type === 'canvas' ? '无限画板' : '图解画板'}</div>
+        <div class="kind-tag"><Icon n={c.type === 'canvas' ? 'canvas' : 'flow'} />{c.type === 'canvas' ? tr('Canvas', '无限画板') : tr('Diagram', '图解画板')}</div>
       </>;
     default:
       return <div class="th-other"><Icon n={TICON[c.type] ?? 'doc'} />{c.name.includes('.') ? c.name.split('.').pop() : ''}</div>;
@@ -71,7 +72,7 @@ function Folder({ c }: { c: CardData }) {
         {papers.map((u, i) => <div key={i} class="pp" style={bg(u)} />)}
         {Array.from({ length: blanks }, (_, i) => <div key={`b${i}`} class="pp"><div class="ln t" /><div class="ln" /><div class="ln" /></div>)}
       </div>
-      <div class="front"><div class="big">{c.childCount ?? 0}<small>项</small></div>{c.emoji && <div class="emo">{c.emoji}</div>}</div>
+        <div class="front"><div class="big">{c.childCount ?? 0}<small>{tr('items', '项')}</small></div>{c.emoji && <div class="emo">{c.emoji}</div>}</div>
     </div>
   );
 }
@@ -93,18 +94,18 @@ export function Card({ c, fallback, actions }: { c?: CardData; fallback?: { ref:
       {isF ? <Folder c={data} /> : <div class="thumb">{c ? <Thumb c={data} /> : null}</div>}
       {data.missing && (
         <div class="miss">
-          <b>{data.missing === 'trashed' ? '已在回收站' : '缺失'}</b>
+          <b>{data.missing === 'trashed' ? tr('In Trash', '已在回收站') : tr('Missing', '缺失')}</b>
           <div class="acts">
             {data.missing === 'trashed'
-              ? <button data-act="restore" onClick={actions?.onRestore}>恢复</button>
-              : <><button data-act="relocate" onClick={actions?.onRelocate}>重新定位…</button><button data-act="remove" onClick={actions?.onRemove}>移除引用</button></>}
+              ? <button data-act="restore" onClick={actions?.onRestore}>{tr('Restore', '恢复')}</button>
+              : <><button data-act="relocate" onClick={actions?.onRelocate}>{tr('Relocate…', '重新定位…')}</button><button data-act="remove" onClick={actions?.onRemove}>{tr('Remove Reference', '移除引用')}</button></>}
           </div>
         </div>
       )}
       <div class="meta">
         <div class="name">{name}</div>
         <div class="sub">
-          {isF ? `${data.childCount ?? 0} 项${data.relTime ? ` · ${data.relTime}` : ''}` : <><span class="badge">{BADGE[data.type] ?? 'file'}</span>{data.relTime}</>}
+          {isF ? `${data.childCount ?? 0} ${tr('items', '项')}${data.relTime ? ` · ${data.relTime}` : ''}` : <><span class="badge">{BADGE[data.type] ?? 'file'}</span>{data.relTime}</>}
         </div>
       </div>
     </div>

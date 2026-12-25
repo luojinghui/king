@@ -21,6 +21,7 @@ import { languageExtension } from '../code-editor/languages';
 import { kingHighlight, kingTheme } from '../code-editor/theme';
 import { findField, runFind, clearFind } from '../code-editor/find';
 import { buildModel, wordRanges, foldRanges, type DiffModel, type Chunk } from './model';
+import { setUiLang, tr } from '../shared/i18n';
 
 const bridge = bootSurface('diff-view');
 
@@ -80,7 +81,7 @@ class FoldWidget extends WidgetType {
     const n = this.to - this.from + 1;
     el.innerHTML = '<svg viewBox="0 0 20 20"><path d="M6 4l4 4 4-4M6 16l4-4 4 4"/></svg>';
     const label = document.createElement('span');
-    label.textContent = `展开 ${n} 行未变更`;
+    label.textContent = tr(`Show ${n} unchanged lines`, `展开 ${n} 行未变更`);
     const h = document.createElement('span');
     h.className = 'h';
     h.textContent = `@@ ${this.newFrom}–${this.newFrom + n - 1} @@`;
@@ -279,6 +280,7 @@ function applyMode(next: DiffMode) {
 bridge.onMessage((msg: IncomingMessage) => {
   switch (msg.type) {
     case 'diff.load': {
+      setUiLang(msg.locale);
       const top = view.scrollDOM.scrollTop;
       const sameDoc = msg.keepScroll && msg.id === docId;
       docId = msg.id;

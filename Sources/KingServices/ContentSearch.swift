@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// Search options of the project search (Aa · ab · .* and the include / exclude globs).
 public struct ContentSearchOptions: Sendable, Hashable {
@@ -86,7 +87,7 @@ public struct ContentMatcher: @unchecked Sendable {
         var opts: NSRegularExpression.Options = [.anchorsMatchLines]
         if !options.caseSensitive { opts.insert(.caseInsensitive) }
         do { regex = try NSRegularExpression(pattern: pattern, options: opts) } catch {
-            throw .invalidRegex("无效的正则表达式")
+            throw .invalidRegex(L("Invalid regular expression", zh: "无效的正则表达式"))
         }
         // Byte prefilter: exact bytes when case-sensitive; ASCII-folded only for ASCII queries.
         let bytes = Array(query.utf8)

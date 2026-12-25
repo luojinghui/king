@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// Project view (spec 03 §2): header, resizable outline (default 300 pt) and preview. Selecting changes
 /// `Location.project.selection` without history.
@@ -20,16 +21,16 @@ struct ProjectView: View {
             case .available?:
                 content(m)
             case .missing?:
-                MessageView(symbol: "exclamationmark.triangle", title: "找不到“\(project.name)”",
-                            message: "项目目录 \(ProjectStyle.abbreviated(project.path)) 已被移动或删除。") {
-                    Button("重新定位…") { ProjectActions.reauthorize(project, workspace: workspace) }
-                    Button("移除项目", role: .destructive) { workspace.removeProject(project.id) }
+                MessageView(symbol: "exclamationmark.triangle", title: L("Couldn’t find “\(project.name)”", zh: "找不到“\(project.name)”"),
+                            message: L("Project folder \(ProjectStyle.abbreviated(project.path)) was moved or deleted.", zh: "项目目录 \(ProjectStyle.abbreviated(project.path)) 已被移动或删除。")) {
+                    Button(L("Relocate…", zh: "重新定位…")) { ProjectActions.reauthorize(project, workspace: workspace) }
+                    Button(L("Remove Project", zh: "移除项目"), role: .destructive) { workspace.removeProject(project.id) }
                 }
             case .unauthorized?:
-                MessageView(symbol: "lock", title: "需要重新授权",
-                            message: "King 无法访问 \(ProjectStyle.abbreviated(project.path))。重新选择该文件夹以恢复访问。") {
-                    Button("重新授权") { ProjectActions.reauthorize(project, workspace: workspace) }
-                    Button("移除项目", role: .destructive) { workspace.removeProject(project.id) }
+                MessageView(symbol: "lock", title: L("Reauthorization required", zh: "需要重新授权"),
+                            message: L("King can’t access \(ProjectStyle.abbreviated(project.path)). Choose the folder again to restore access.", zh: "King 无法访问 \(ProjectStyle.abbreviated(project.path))。重新选择该文件夹以恢复访问。")) {
+                    Button(L("Reauthorize", zh: "重新授权")) { ProjectActions.reauthorize(project, workspace: workspace) }
+                    Button(L("Remove Project", zh: "移除项目"), role: .destructive) { workspace.removeProject(project.id) }
                 }
             case nil:
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,7 +65,7 @@ struct ProjectView: View {
                     } else {
                         ProjectOutlinePanel(workspace: workspace, model: m, selection: selection)
                             .frame(width: width)
-                        ColumnDivider(label: "目录大纲宽度", currentWidth: width, range: range) {
+                        ColumnDivider(label: L("Outline width", zh: "目录大纲宽度"), currentWidth: width, range: range) {
                             outlineWidth = Double($0)
                         }
                     }
@@ -97,16 +98,16 @@ struct ProjectView: View {
     /// ⌥⌘L, ⌥⌘0 and esc (clear checks) while the project is on screen.
     private func shortcuts(_ m: ProjectModel) -> some View {
         Group {
-            Button("聚焦当前文件") { m.focus(on: selection) }
+            Button(L("Reveal Current File", zh: "聚焦当前文件")) { m.focus(on: selection) }
                 .keyboardShortcut("l", modifiers: [.command, .option])
-            Button("收起目录大纲") { m.toggleOutline() }
+            Button(L("Collapse outline", zh: "收起目录大纲")) { m.toggleOutline() }
                 .keyboardShortcut("0", modifiers: [.command, .option])
             if m.git.isRepo {
-                Button("文件") { m.setOutlineMode(.files, selection: selection) }.keyboardShortcut("1", modifiers: [.command, .option])
-                Button("变更") { m.setOutlineMode(.changes, selection: selection) }.keyboardShortcut("2", modifiers: [.command, .option])
+                Button(L("Files", zh: "文件")) { m.setOutlineMode(.files, selection: selection) }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button(L("Changes", zh: "变更")) { m.setOutlineMode(.changes, selection: selection) }.keyboardShortcut("2", modifiers: [.command, .option])
             }
             if !m.checked.isEmpty {
-                Button("清除勾选") { m.checked = [] }.keyboardShortcut(.cancelAction)
+                Button(L("Clear checks", zh: "清除勾选")) { m.checked = [] }.keyboardShortcut(.cancelAction)
             }
         }
         .opacity(0)
@@ -123,7 +124,7 @@ private struct CollapsedOutlineRail: View {
 
     var body: some View {
         VStack {
-            ToolbarButton(symbol: "sidebar.left", help: "展开目录大纲 ⌥⌘0") { model.setOutlineCollapsed(false) }
+            ToolbarButton(symbol: "sidebar.left", help: L("Show outline ⌥⌘0", zh: "展开目录大纲 ⌥⌘0")) { model.setOutlineCollapsed(false) }
                 .padding(.top, 8)
             Spacer()
         }
@@ -161,15 +162,15 @@ private struct ProjectMultiSelectBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("已选 \(model.checked.count) 项").font(.ui(size: 13, weight: .medium))
-            barButton("复制到空间", symbol: "square.and.arrow.down") { model.requestCopy(selection: selection) }
-            barButton("引用到画板", symbol: "rectangle.on.rectangle") { model.requestBoard(selection: selection) }
+            Text(L("\(model.checked.count) selected", zh: "已选 \(model.checked.count) 项")).font(.ui(size: 13, weight: .medium))
+            barButton(L("Copy to Space", zh: "复制到空间"), symbol: "square.and.arrow.down") { model.requestCopy(selection: selection) }
+            barButton(L("Reference on Board", zh: "引用到画板"), symbol: "rectangle.on.rectangle") { model.requestBoard(selection: selection) }
             Button { model.checked = [] } label: {
                 Image(systemName: "xmark").font(.ui(size: 11, weight: .semibold)).frame(width: 22, height: 22)
             }
             .buttonStyle(.plain)
-            .hoverTip("清除勾选 esc")
-            .accessibilityLabel("清除勾选")
+            .hoverTip(L("Clear checks esc", zh: "清除勾选 esc"))
+            .accessibilityLabel(L("Clear checks", zh: "清除勾选"))
         }
         .foregroundStyle(.white)
         .padding(.leading, 16)
@@ -207,7 +208,6 @@ private struct ProjectToastView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 34)
-        .background(.regularMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+        .floatingSurface(Capsule(), stroke: 0, shadow: 0.15, radius: 8, y: 2)
     }
 }

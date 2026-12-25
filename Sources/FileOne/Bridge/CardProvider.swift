@@ -115,9 +115,9 @@ enum CardProvider {
 
     static func relTime(_ d: Date) -> String {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "zh_CN")
+        f.locale = L10n.locale
         f.unitsStyle = .full
-        return Date().timeIntervalSince(d) < 60 ? "刚刚" : f.localizedString(for: d, relativeTo: Date())
+        return Date().timeIntervalSince(d) < 60 ? L("Just Now", zh: "刚刚") : f.localizedString(for: d, relativeTo: Date())
     }
 
     // MARK: files.list
@@ -149,7 +149,7 @@ enum CardProvider {
                 guard let id = store.identity.id(for: url) else { continue }
                 let dir = (rel as NSString).deletingLastPathComponent
                 add(url, ref: .library(id: id.uuidString, path: rel),
-                    group: dir.isEmpty ? "空间" : dir.replacingOccurrences(of: "/", with: " / "))
+                    group: dir.isEmpty ? L("Space", zh: "空间") : dir.replacingOccurrences(of: "/", with: " / "))
                 if out.count >= limit { break }
             }
         }

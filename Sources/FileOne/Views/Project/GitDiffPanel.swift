@@ -18,7 +18,7 @@ final class GitDiffController: WebSurfaceOwner, WebBridgeClient {
     private init() {
         webView = WebSurfacePool.shared.take(.diff)
         webView.bridge.client = self
-        webView.setAccessibilityLabel("差异")
+        webView.setAccessibilityLabel(L("Diff", zh: "差异"))
     }
 
     func detach() {}
@@ -112,18 +112,18 @@ struct GitDiffPanel: View {
                 case .images(let o, let n, let os, let ns):
                     imageCompare(old: o, new: n, oldSize: os, newSize: ns)
                 case .binary(let os, let ns):
-                    MessageView(symbol: "doc.zipper", title: "二进制文件已变更",
+                    MessageView(symbol: "doc.zipper", title: L("Binary file changed", zh: "二进制文件已变更"),
                                 message: "\(sizeText(os)) → \(sizeText(ns))") {
                         if let url = model.url(for: change.rel), change.kind != .deleted {
-                            Button("用默认应用打开") { FileService.openWithDefaultApp(url) }
+                            Button(L("Open with Default App", zh: "用默认应用打开")) { FileService.openWithDefaultApp(url) }
                         }
                     }
                 case .submodule:
-                    MessageView(symbol: "shippingbox", title: "子模块有变化",
-                                message: "子模块的提交或内容与 HEAD 记录的不同。King 不展开子模块内部的变更。") { EmptyView() }
+                    MessageView(symbol: "shippingbox", title: L("Submodule changed", zh: "子模块有变化"),
+                                message: L("The submodule commit or contents differ from HEAD. King does not expand changes inside submodules.", zh: "子模块的提交或内容与 HEAD 记录的不同。King 不展开子模块内部的变更。")) { EmptyView() }
                 case .failed(let msg):
-                    MessageView(symbol: "exclamationmark.triangle", title: "无法显示差异", message: msg) {
-                        Button("重试") { content = .loading; Task { await load() } }
+                    MessageView(symbol: "exclamationmark.triangle", title: L("Can’t Show Diff", zh: "无法显示差异"), message: msg) {
+                        Button(L("Retry", zh: "重试")) { content = .loading; Task { await load() } }
                     }
                 }
             }
@@ -155,9 +155,9 @@ struct GitDiffPanel: View {
                 let large = diff.lines.count > 20_000 || new.utf8.count > 2 * 1024 * 1024
                 forcedChanges = large
                 var note: String?
-                if large { note = "文件较大，已折叠未变更区域" }
+                if large { note = L("Large file; unchanged regions are collapsed", zh: "文件较大，已折叠未变更区域") }
                 if !diff.hasChanges, c.kind == .modified || c.kind == .renamed {
-                    note = old == new ? "内容未变化，仅文件权限等属性有变化" : "仅换行符或空白有变化"
+                    note = old == new ? L("Contents unchanged; only attributes such as permissions changed", zh: "内容未变化，仅文件权限等属性有变化") : L("Only line endings or whitespace changed", zh: "仅换行符或空白有变化")
                 }
                 content = .text(diff, note: note)
                 controller.show(id: c.rel, diff: diff, fileName: c.name, mode: large ? "changes" : mode,
@@ -196,7 +196,7 @@ struct GitDiffPanel: View {
                 .fixedSize()
             }
             if let oid = model.git.branch?.shortOID {
-                Text("对比 HEAD · \(oid)").font(.ui(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
+                Text(L("Compare with HEAD · \(oid)", zh: "对比 HEAD · \(oid)")).font(.ui(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
             }
             Spacer(minLength: 8)
             if case .text(let d, _) = content, d.hasChanges {
@@ -206,7 +206,7 @@ struct GitDiffPanel: View {
                 stepper
             }
             if change.kind != .deleted {
-                ToolbarButton(symbol: "arrow.up.forward.square", title: "打开文件", help: "在「文件」中打开", kind: .soft) {
+                ToolbarButton(symbol: "arrow.up.forward.square", title: L("Open File", zh: "打开文件"), help: L("Open in Files", zh: "在「文件」中打开"), kind: .soft) {
                     model.openChangeInFiles(change.rel)
                 }
                 .controlSize(.small)
@@ -220,24 +220,24 @@ struct GitDiffPanel: View {
 
     private var modePicker: some View {
         Picker("", selection: $mode) {
-            Text("完整文件").tag("full")
-            Text("仅看变更").tag("changes")
+            Text(L("Full File", zh: "完整文件")).tag("full")
+            Text(L("Changes Only", zh: "仅看变更")).tag("changes")
         }
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
         .disabled(forcedChanges)
-        .hoverTip(forcedChanges ? "文件较大，只显示变更" : "完整文件 / 仅看变更")
+        .hoverTip(forcedChanges ? L("Large file; showing changes only", zh: "文件较大，只显示变更") : L("Full File / Changes Only", zh: "完整文件 / 仅看变更"))
     }
 
     private var stepper: some View {
         HStack(spacing: 0) {
-            ToolbarButton(symbol: "chevron.up", help: "上一处变更 ⌥↑") { step(-1) }
+            ToolbarButton(symbol: "chevron.up", help: L("Previous Change ⌥↑", zh: "上一处变更 ⌥↑")) { step(-1) }
             Text(controller.total > 0 ? "\(controller.index)/\(controller.total)" : "–")
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.tertiary)
                 .frame(minWidth: 38)
-            ToolbarButton(symbol: "chevron.down", help: "下一处变更 ⌥↓") { step(1) }
+            ToolbarButton(symbol: "chevron.down", help: L("Next Change ⌥↓", zh: "下一处变更 ⌥↓")) { step(1) }
         }
     }
 
@@ -251,8 +251,8 @@ struct GitDiffPanel: View {
 
     private var shortcuts: some View {
         Group {
-            Button("下一处变更") { step(1) }.keyboardShortcut(.downArrow, modifiers: .option)
-            Button("上一处变更") { step(-1) }.keyboardShortcut(.upArrow, modifiers: .option)
+            Button(L("Next Change", zh: "下一处变更")) { step(1) }.keyboardShortcut(.downArrow, modifiers: .option)
+            Button(L("Previous Change", zh: "上一处变更")) { step(-1) }.keyboardShortcut(.upArrow, modifiers: .option)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -264,11 +264,11 @@ struct GitDiffPanel: View {
     @ViewBuilder
     private var banners: some View {
         if change.kind == .deleted {
-            banner("trash", "此文件已在工作区删除，以下为 HEAD 中的内容", GitStyle.deleted)
+            banner("trash", L("This file was deleted in the working tree. Contents below are from HEAD.", zh: "此文件已在工作区删除，以下为 HEAD 中的内容"), GitStyle.deleted)
         } else if change.kind == .renamed, let from = change.change.origPath {
-            banner("arrow.right", "由 \(model.git.repo?.projectRel(from) ?? from) 重命名", GitStyle.renamed)
+            banner("arrow.right", L("Renamed from \(model.git.repo?.projectRel(from) ?? from)", zh: "由 \(model.git.repo?.projectRel(from) ?? from) 重命名"), GitStyle.renamed)
         } else if change.kind == .conflicted {
-            banner("exclamationmark.triangle", "此文件有合并冲突，请在编辑器或终端中解决", GitStyle.deleted)
+            banner("exclamationmark.triangle", L("This file has merge conflicts. Resolve them in the editor or Terminal.", zh: "此文件有合并冲突，请在编辑器或终端中解决"), GitStyle.deleted)
         }
         if case .text(_, let note?) = content {
             banner("info.circle", note, .secondary)
@@ -295,7 +295,7 @@ struct GitDiffPanel: View {
         HStack(spacing: 32) {
             figure(old, title: "HEAD", bytes: oldSize)
             Image(systemName: "arrow.right").foregroundStyle(.tertiary)
-            figure(new, title: "工作区", bytes: newSize)
+            figure(new, title: L("Working Tree", zh: "工作区"), bytes: newSize)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -308,7 +308,7 @@ struct GitDiffPanel: View {
                 if let img {
                     Image(nsImage: img).resizable().scaledToFit().padding(10)
                 } else {
-                    Text(title == "HEAD" ? "（新文件）" : "（已删除）").font(.ui(size: 12)).foregroundStyle(.tertiary)
+                    Text(title == "HEAD" ? L("(New File)", zh: "（新文件）") : L("(Deleted)", zh: "（已删除）")).font(.ui(size: 12)).foregroundStyle(.tertiary)
                 }
             }
             .frame(maxWidth: 420, maxHeight: 360)
@@ -319,5 +319,5 @@ struct GitDiffPanel: View {
         }
     }
 
-    private func sizeText(_ bytes: Int) -> String { bytes == 0 ? "无" : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+    private func sizeText(_ bytes: Int) -> String { bytes == 0 ? L("None", zh: "无") : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 }

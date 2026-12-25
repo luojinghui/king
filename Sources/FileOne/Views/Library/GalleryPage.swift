@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import KingServices
+import FileOneCore
 
 /// Scroll container shared by folder and smart galleries: 1320 pt max width, background click
 /// clears the selection, Finder drop zone, keyboard (↩ / space / ← →), Quick Look and ⌘F filter.
@@ -110,7 +111,7 @@ struct DropZoneOverlay: View {
             .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
             .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
-                Label("松开：导入到「\(title)」", systemImage: "square.and.arrow.down")
+                Label(L("Release to import into “\(title)”", zh: "松开：导入到「\(title)」"), systemImage: "square.and.arrow.down")
                     .font(.ui(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
@@ -178,7 +179,7 @@ struct GalleryHeader: View {
                 Text(title).font(.ui(size: 32, weight: .semibold)).lineLimit(1)
             }
             if editing, let folder = descFolder {
-                TextField("添加描述", text: $draft)
+                TextField(L("Add Description", zh: "添加描述"), text: $draft)
                     .textFieldStyle(.plain)
                     .font(.ui(size: 13))
                     .focused($focused)
@@ -193,7 +194,7 @@ struct GalleryHeader: View {
                     .padding(.top, 6)
                     .onTapGesture(count: 2) { beginEdit() }
             } else if descFolder != nil {
-                Text("双击添加描述")
+                Text(L("Double-click to add a description", zh: "双击添加描述"))
                     .font(.ui(size: 13))
                     .foregroundStyle(.quaternary)
                     .padding(.top, 6)
@@ -351,7 +352,7 @@ struct GalleryCardCell: View {
             .simultaneousGesture(TapGesture().onEnded { select() })
             .contextMenu { CardMenu(workspace: workspace, url: item.url, isPinned: item.isPinned, trash: trash) }
             .modifier(LibraryDragDrop(workspace: workspace, item: item, enabled: trash == nil))
-            .accessibilityAction(named: "打开") { workspace.openLibraryItem(item.url) }
+            .accessibilityAction(named: L("Open", zh: "打开")) { workspace.openLibraryItem(item.url) }
     }
 
     private func select() {
@@ -401,8 +402,8 @@ struct GhostCard: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: "plus").font(.ui(size: 20, weight: .light))
-                Text("新建").font(.ui(size: 13))
-                Text("或从 Finder 拖入文件").font(.ui(size: 11)).opacity(0.8)
+                Text(L("New", zh: "新建")).font(.ui(size: 13))
+                Text(L("Or drag files from Finder", zh: "或从 Finder 拖入文件")).font(.ui(size: 11)).opacity(0.8)
             }
             .foregroundStyle(hovering ? Color.accentColor : Color.secondary.opacity(0.7))
             .frame(maxWidth: .infinity)
@@ -416,7 +417,7 @@ struct GhostCard: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .onHover { hovering = $0 }
-        .accessibilityLabel("新建")
+        .accessibilityLabel(L("New", zh: "新建"))
     }
 }
 
@@ -433,10 +434,10 @@ struct GalleryList: View {
         VStack(spacing: 0) {
             row(header: true) {
                 Color.clear
-                headerCell("名称", .name)
-                headerCell("类型", nil)
-                headerCell("修改时间", .modified)
-                Text("大小")
+                headerCell(L("Name", zh: "名称"), .name)
+                headerCell(L("Type", zh: "类型"), nil)
+                headerCell(L("Date Modified", zh: "修改时间"), .modified)
+                Text(L("Size", zh: "大小"))
                 Color.clear
             }
             ForEach(items) { item in
@@ -521,11 +522,11 @@ struct GalleryListRow: View {
                 }
                 if item.isPinned { Image(systemName: "pin.fill").font(.ui(size: 9)).foregroundStyle(LibraryStyle.pinRed) }
             }
-            Text(trash.map { "来自 " + ($0.originalFolder.isEmpty ? "空间" : $0.originalFolder) } ?? item.type.title)
+            Text(trash.map { L("From ", zh: "来自 ") + ($0.originalFolder.isEmpty ? L("Space", zh: "空间") : $0.originalFolder) } ?? item.type.title)
                 .font(.ui(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
             Text(relativeTime(item.modified))
                 .font(.ui(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
-            Text(item.isFolder ? "\(item.childCount ?? 0) 项" : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
+            Text(item.isFolder ? L("\(item.childCount ?? 0) items", zh: "\(item.childCount ?? 0) 项") : ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file))
                 .font(.ui(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
             Menu { CardMenu(workspace: workspace, url: item.url, isPinned: item.isPinned, trash: trash) } label: {
                 Image(systemName: "ellipsis").font(.ui(size: 12)).foregroundStyle(.secondary)

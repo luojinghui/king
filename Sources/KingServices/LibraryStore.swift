@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import FileOneCore
 
 /// The library: a real folder (default `~/Documents/King`) plus its `.king` data (02-library §1).
 ///
@@ -32,7 +33,13 @@ public final class LibraryStore {
     }
 
     public var privateFolder: URL { root.appendingPathComponent(KingLayout.privateFolder, isDirectory: true) }
-    public var inbox: URL { root.appendingPathComponent(KingLayout.inboxName, isDirectory: true) }
+    public var inbox: URL {
+        for name in KingLayout.inboxNames {
+            let url = root.appendingPathComponent(name, isDirectory: true)
+            if FileIO.isDirectory(url) { return url }
+        }
+        return root.appendingPathComponent(KingLayout.inboxName, isDirectory: true)
+    }
     public var exists: Bool { FileIO.isDirectory(root) }
     public var isInitialized: Bool { FileIO.isDirectory(privateFolder) }
 
@@ -48,15 +55,16 @@ public final class LibraryStore {
         let marker = privateFolder.appendingPathComponent("library.json")
         if fresh || !LibraryRelocation.isNonEmptyDirectory(root) || !FileIO.exists(marker) {
             try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+            let welcomeExists = KingLayout.welcomeNames.contains { FileIO.exists(root.appendingPathComponent($0)) }
             let welcome = root.appendingPathComponent(KingLayout.welcomeName)
-            if !FileIO.exists(welcome) {
+            if !welcomeExists {
                 try Data(KingLayout.welcomeContent.utf8).write(to: welcome)
                 try fm.createDirectory(at: privateFolder, withIntermediateDirectories: true)
                 if let id = identity.id(for: welcome) {
                     metadata.set(ItemMeta(pinned: true, color: .teal, emoji: "👋"), for: id)
                 }
                 if let id = identity.id(for: inbox) {
-                    metadata.set(ItemMeta(color: .slate, desc: "拖入或从项目复制的文件默认落在这里"), for: id)
+                    metadata.set(ItemMeta(color: .slate, desc: KingLayout.inboxDescription), for: id)
                 }
             }
         }

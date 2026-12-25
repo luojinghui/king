@@ -39,30 +39,30 @@ struct NewFileSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("新建").font(.ui(size: 17, weight: .semibold))
+            Text(L("New", zh: "新建")).font(.ui(size: 17, weight: .semibold))
             VStack(alignment: .leading, spacing: 8) {
-                Text("类型").font(.ui(size: 12)).foregroundStyle(.secondary)
+                Text(L("Type", zh: "类型")).font(.ui(size: 12)).foregroundStyle(.secondary)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(NewItemType.allCases) { t in tile(t) }
                     customTile
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("名称").font(.ui(size: 12)).foregroundStyle(.secondary)
+                Text(L("Name", zh: "名称")).font(.ui(size: 12)).foregroundStyle(.secondary)
                 FileNameField(text: $name, selectRequest: selectRequest, onSubmit: create)
                     .frame(height: 28)
-                    .accessibilityLabel("文件名")
-                Text("也可以直接输入其他扩展名，如 notes.yaml")
+                    .accessibilityLabel(L("File Name", zh: "文件名"))
+                Text(L("You can also type another extension, such as notes.yaml", zh: "也可以直接输入其他扩展名，如 notes.yaml"))
                     .font(.ui(size: 11)).foregroundStyle(.tertiary)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("位置").font(.ui(size: 12)).foregroundStyle(.secondary)
+                Text(L("Location", zh: "位置")).font(.ui(size: 12)).foregroundStyle(.secondary)
                 Button(action: chooseLocation) {
                     HStack {
                         Image(systemName: "folder").foregroundStyle(.secondary)
                         Text(locationTitle).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Text("更改…").foregroundStyle(.secondary)
+                        Text(L("Change…", zh: "更改…")).foregroundStyle(.secondary)
                     }
                     .font(.ui(size: 13))
                     .padding(.horizontal, 10)
@@ -72,7 +72,7 @@ struct NewFileSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("位置：\(locationTitle)")
+                .accessibilityLabel(L("Location: \(locationTitle)", zh: "位置：\(locationTitle)"))
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -82,9 +82,9 @@ struct NewFileSheet: View {
             }
             HStack {
                 Spacer()
-                Button("取消", role: .cancel) { dismiss() }
+                Button(L("Cancel", zh: "取消"), role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("创建", action: create)
+                Button(L("Create", zh: "创建"), action: create)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(trimmed.isEmpty)
@@ -109,7 +109,7 @@ struct NewFileSheet: View {
         let lib = workspace.libraryRoot
         guard lib.contains(directory) else { return AppSettings.displayPath(directory) }
         let rel = lib.store.relativePath(of: directory) ?? ""
-        return rel.isEmpty ? "空间" : "空间 / " + rel.replacingOccurrences(of: "/", with: " / ")
+        return rel.isEmpty ? L("Space", zh: "空间") : L("Space / ", zh: "空间 / ") + rel.replacingOccurrences(of: "/", with: " / ")
     }
 
     /// Type tile: icon + full name, the whole cell is the hit area.
@@ -150,7 +150,7 @@ struct NewFileSheet: View {
                 .font(.system(size: 13, weight: .medium))
                 .frame(width: 18)
                 .foregroundStyle(on ? Color.accentColor : Color.secondary)
-            Text(on && !ext.isEmpty ? "自定义 .\(ext)" : "自定义")
+            Text(on && !ext.isEmpty ? L("Custom .\(ext)", zh: "自定义 .\(ext)") : L("Custom", zh: "自定义"))
                 .font(.ui(size: 12.5, weight: on ? .semibold : .regular))
                 .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
@@ -162,7 +162,7 @@ struct NewFileSheet: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .strokeBorder(on ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.18),
                           style: StrokeStyle(lineWidth: on ? 1.2 : 1, dash: on ? [] : [3, 2])))
-        .help("在名称中输入任意扩展名，如 notes.yaml")
+        .help(L("Type any extension in the name, such as notes.yaml", zh: "在名称中输入任意扩展名，如 notes.yaml"))
     }
 
     /// Swaps the extension; an untouched default base name follows the type (未命名文档 ↔ 未命名画板).
@@ -184,7 +184,7 @@ struct NewFileSheet: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.directoryURL = directory
-        panel.prompt = "选择"
+        panel.prompt = L("Choose", zh: "选择")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         directory = projectID != nil ? url.standardizedFileURL : workspace.creatableFolder(url)
     }

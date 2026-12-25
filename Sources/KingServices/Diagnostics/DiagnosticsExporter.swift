@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import FileOneCore
 
 /// Builds a zip with everything needed to analyse a crash: King's run logs, crash.log,
 /// macOS crash reports for King, recent unified-log lines and a system summary.
@@ -50,8 +51,8 @@ public struct DiagnosticsExporter: Sendable {
         try unified.write(to: root.appendingPathComponent("unified-log.txt"))
 
         // 4. System summary.
-        var lines = ["# King 诊断信息", "导出时间: \(Date())", ""] + appInfo + [""] + systemInfo()
-        lines.append("macOS 崩溃报告: \(copied) 份")
+        var lines = [L("# King diagnostics", zh: "# King 诊断信息"), L("Exported at: \(Date())", zh: "导出时间: \(Date())"), ""] + appInfo + [""] + systemInfo()
+        lines.append(L("macOS crash reports: \(copied)", zh: "macOS 崩溃报告: \(copied) 份"))
         try lines.joined(separator: "\n").write(to: root.appendingPathComponent("system.txt"), atomically: true, encoding: .utf8)
 
         for (name, data) in extraFiles { try data.write(to: root.appendingPathComponent(name)) }
@@ -65,7 +66,7 @@ public struct DiagnosticsExporter: Sendable {
         ditto.waitUntilExit()
         guard ditto.terminationStatus == 0 else {
             throw NSError(domain: "King.Diagnostics", code: Int(ditto.terminationStatus),
-                          userInfo: [NSLocalizedDescriptionKey: "压缩失败（ditto 退出码 \(ditto.terminationStatus)）"])
+                          userInfo: [NSLocalizedDescriptionKey: L("Compression failed (ditto exit code \(ditto.terminationStatus))", zh: "压缩失败（ditto 退出码 \(ditto.terminationStatus)）")])
         }
     }
 
@@ -89,18 +90,18 @@ public struct DiagnosticsExporter: Sendable {
         let info = ProcessInfo.processInfo
         var lines = [
             "macOS: \(info.operatingSystemVersionString)",
-            "机型: \(Self.sysctl("hw.model") ?? "-")",
+            L("Model: \(Self.sysctl("hw.model") ?? "-")", zh: "机型: \(Self.sysctl("hw.model") ?? "-")"),
             "CPU: \(Self.sysctl("machdep.cpu.brand_string") ?? "-")",
-            "架构: \(Self.machine())\(Self.isTranslated ? "（Rosetta 转译运行）" : "")",
-            "核心数: \(info.processorCount)（活跃 \(info.activeProcessorCount)）",
-            "内存: \(ByteCountFormatter.string(fromByteCount: Int64(info.physicalMemory), countStyle: .memory))",
-            "热状态: \(info.thermalState.rawValue)  低电量模式: \(info.isLowPowerModeEnabled)",
-            "系统运行时间: \(Int(info.systemUptime / 3600)) 小时",
-            "语言/地区: \(Locale.preferredLanguages.prefix(3).joined(separator: ", ")) / \(Locale.current.identifier)",
+            L("Architecture: \(Self.machine())\(Self.isTranslated ? " (Rosetta)" : "")", zh: "架构: \(Self.machine())\(Self.isTranslated ? "（Rosetta 转译运行）" : "")"),
+            L("Cores: \(info.processorCount) (active \(info.activeProcessorCount))", zh: "核心数: \(info.processorCount)（活跃 \(info.activeProcessorCount)）"),
+            L("Memory: \(ByteCountFormatter.string(fromByteCount: Int64(info.physicalMemory), countStyle: .memory))", zh: "内存: \(ByteCountFormatter.string(fromByteCount: Int64(info.physicalMemory), countStyle: .memory))"),
+            L("Thermal state: \(info.thermalState.rawValue)  Low Power Mode: \(info.isLowPowerModeEnabled)", zh: "热状态: \(info.thermalState.rawValue)  低电量模式: \(info.isLowPowerModeEnabled)"),
+            L("System uptime: \(Int(info.systemUptime / 3600)) hours", zh: "系统运行时间: \(Int(info.systemUptime / 3600)) 小时"),
+            L("Language/Region: \(Locale.preferredLanguages.prefix(3).joined(separator: ", ")) / \(Locale.current.identifier)", zh: "语言/地区: \(Locale.preferredLanguages.prefix(3).joined(separator: ", ")) / \(Locale.current.identifier)"),
         ]
         if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
            let free = attrs[.systemFreeSize] as? Int64 {
-            lines.append("主目录所在磁盘剩余: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file))")
+            lines.append(L("Free space on home disk: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file))", zh: "主目录所在磁盘剩余: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file))"))
         }
         let git = Self.run("/usr/bin/xcode-select", ["-p"], timeout: 5)
         lines.append("xcode-select -p: \(String(decoding: git, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))")
@@ -141,14 +142,14 @@ public struct DiagnosticsExporter: Sendable {
         p.standardOutput = out
         p.standardError = out
         p.standardInput = FileHandle.nullDevice
-        do { try p.run() } catch { return Data("无法运行 \(path): \(error.localizedDescription)\n".utf8) }
+        do { try p.run() } catch { return Data(L("Couldn’t run \(path): \(error.localizedDescription)\n", zh: "无法运行 \(path): \(error.localizedDescription)\n").utf8) }
         let timer = DispatchWorkItem { if p.isRunning { p.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
         p.waitUntilExit()
         timer.cancel()
         try? out.close()
         var data = (try? Data(contentsOf: tmp)) ?? Data()
-        if p.terminationReason == .uncaughtSignal { data.append(Data("\n[超时 \(Int(timeout))s，输出已截断]\n".utf8)) }
+        if p.terminationReason == .uncaughtSignal { data.append(Data(L("\n[Timed out after \(Int(timeout))s, output truncated]\n", zh: "\n[超时 \(Int(timeout))s，输出已截断]\n").utf8)) }
         return data
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import KingServices
 import Observation
 import WebKit
+import FileOneCore
 
 /// One heading of the page in the built-in browser (inspector 「大纲」).
 struct BrowseHeading: Identifiable, Equatable {
@@ -43,7 +44,7 @@ final class BrowsePage: Identifiable {
 
     var displayTitle: String {
         if !title.isEmpty { return title }
-        return url?.host() ?? "新标签页"
+        return url?.host() ?? L("New Tab", zh: "新标签页")
     }
 
     var isBlank: Bool { url == nil }
@@ -179,8 +180,8 @@ final class BrowsePage: Identifiable {
         if let web, let body = try? await web.evaluateJavaScript("document.body ? document.body.innerText : ''") as? String {
             text = body
         }
-        if text.count > 200_000 { text = String(text.prefix(200_000)) + "\n\n…（内容过长，已截断）" }
-        let doc = "# \(displayTitle)\n\n网址：\(url?.absoluteString ?? "")\n\n---\n\n\(text)\n"
+        if text.count > 200_000 { text = String(text.prefix(200_000)) + L("\n\n…(Content truncated)", zh: "\n\n…（内容过长，已截断）") }
+        let doc = L("# \(displayTitle)\n\nURL: \(url?.absoluteString ?? "")\n\n---\n\n\(text)\n", zh: "# \(displayTitle)\n\n网址：\(url?.absoluteString ?? "")\n\n---\n\n\(text)\n")
         try? FileManager.default.createDirectory(at: BrowserStore.snapshotFolder, withIntermediateDirectories: true)
         try? Data(doc.utf8).write(to: snapshotURL, options: .atomic)
     }
@@ -362,7 +363,7 @@ final class BrowseWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
         let alert = NSAlert()
-        alert.messageText = frame.request.url?.host() ?? "网页"
+        alert.messageText = frame.request.url?.host() ?? L("Web Page", zh: "网页")
         alert.informativeText = message
         alert.runModal()
         completionHandler()
@@ -371,10 +372,10 @@ final class BrowseWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
         let alert = NSAlert()
-        alert.messageText = frame.request.url?.host() ?? "网页"
+        alert.messageText = frame.request.url?.host() ?? L("Web Page", zh: "网页")
         alert.informativeText = message
-        alert.addButton(withTitle: "好")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("OK", zh: "好"))
+        alert.addButton(withTitle: L("Cancel", zh: "取消"))
         completionHandler(alert.runModal() == .alertFirstButtonReturn)
     }
 

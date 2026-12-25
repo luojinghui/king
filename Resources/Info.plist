@@ -68,9 +68,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.11.0</string>
+	<string>1.11.2</string>
 	<key>CFBundleVersion</key>
-	<string>1.11.0</string>
+	<string>1.11.2</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
@@ -99,13 +99,13 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>在「浏览」中打开的网页进行视频通话时需要使用摄像头。</string>
+	<string>Camera access is needed for video calls on pages opened in Browse.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Jinghui Luo · kingjing424@gmail.com</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>在「浏览」中打开的网页进行语音或视频通话时需要使用麦克风。</string>
+	<string>Microphone access is needed for voice or video calls on pages opened in Browse.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>

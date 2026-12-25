@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// Uploads a file to luojh.com 云传 (`POST /api/cloud`, multipart). The service returns a short
 /// query code; anyone with it can download the file at `https://luojh.com/cloud?pwd=<code>` for 7 days.
@@ -55,10 +56,10 @@ public struct CloudShare: Sendable {
             var data: Payload?
         }
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else {
-            throw error("服务返回无法识别的内容（HTTP \(status)）")
+            throw error(L("Service returned unrecognized content (HTTP \(status))", zh: "服务返回无法识别的内容（HTTP \(status)）"))
         }
         guard (200..<300).contains(status), let payload = reply.data, !payload.password.isEmpty else {
-            throw error("上传失败：\(reply.message ?? "HTTP \(status)")")
+            throw error(L("Upload failed: \(reply.message ?? "HTTP \(status)")", zh: "上传失败：\(reply.message ?? "HTTP \(status)")"))
         }
         return Result(password: payload.password, messageId: payload.messageId)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 import KingServices
 
 // Swift mirror of web/src/bridge/schema.ts (bridge v1). Keep in sync with schema.ts / PROTOCOL.md.
@@ -32,6 +33,8 @@ struct DocLoadMessage: Encodable {
     var formatOnView: Bool?
     var baseURL: String?
     var autoFocus: Bool?
+    /// UI language: `en` or `zh-Hans`.
+    var locale: String? = L10n.language.rawValue
 }
 
 struct ThemeSetMessage: Encodable { let v = Bridge.version; let type = "theme.set"; var theme: String; var dark: Bool }
@@ -60,6 +63,7 @@ struct DiffLoadMessage: Encodable {
     let v = Bridge.version; let type = "diff.load"
     var id: String; var text: String; var kinds: String; var language: String?; var fileName: String
     var mode: String; var theme: String; var dark: Bool; var zoom: Double; var keepScroll: Bool?
+    var locale: String? = L10n.language.rawValue
 }
 struct DiffSetModeMessage: Encodable { let v = Bridge.version; let type = "diff.setMode"; var mode: String }
 struct DiffStepMessage: Encodable { let v = Bridge.version; let type = "diff.step"; var dir: Int }
@@ -81,7 +85,11 @@ struct BoardCommandMessage: Encodable { let v = Bridge.version; let type = "boar
 /// Settings › 画板: canvas grid, edge routing and the default direction of new mind maps.
 struct BoardPrefsMessage: Encodable {
     let v = Bridge.version; let type = "board.prefs"; var grid: String; var edge: String; var mindDir: String
-    @MainActor init(_ s: AppSettings) { grid = s.boardGrid.rawValue; edge = s.edgeStyle.rawValue; mindDir = s.mindmapLayout.rawValue }
+    var locale: String
+    @MainActor init(_ s: AppSettings) {
+        grid = s.boardGrid.rawValue; edge = s.edgeStyle.rawValue; mindDir = s.mindmapLayout.rawValue
+        locale = s.language.rawValue
+    }
 }
 
 struct FindResult: Decodable { var count: Int; var index: Int }

@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import FileOneCore
 
 /// A local agent CLI started in its own process group (spec/v7/13-ai.md §6), so stopping it also stops
 /// whatever it spawned (shells, MCP servers). stdin / stdout carry ACP; stderr is kept as a short log.
@@ -182,11 +183,11 @@ public enum AIError: Error, LocalizedError, Sendable, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .launchFailed(let m): return "无法启动：\(m)"
+        case .launchFailed(let m): return L("Couldn’t start: \(m)", zh: "无法启动：\(m)")
         case .notInstalled(let m): return m
-        case .disconnected(let m): return m.isEmpty ? "AI 进程已退出" : "AI 进程已退出：\(m)"
+        case .disconnected(let m): return m.isEmpty ? L("AI process exited", zh: "AI 进程已退出") : L("AI process exited: \(m)", zh: "AI 进程已退出：\(m)")
         case .rpc(_, let m): return m
-        case .timeout(let m): return "\(m)超时"
+        case .timeout(let m): return L("\(m) timed out", zh: "\(m)超时")
         }
     }
 }

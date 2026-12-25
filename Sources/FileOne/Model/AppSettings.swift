@@ -1,16 +1,26 @@
 import AppKit
 import SwiftUI
 import Observation
+import FileOneCore
 import KingServices
+
+extension AppLanguage: SettingOption {
+    var title: String {
+        switch self {
+        case .english: return "English"
+        case .chinese: return "简体中文"
+        }
+    }
+}
 
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return L("Follow System", zh: "跟随系统")
+        case .light: return L("Light", zh: "浅色")
+        case .dark: return L("Dark", zh: "深色")
         }
     }
     var nsAppearance: NSAppearance? {
@@ -30,13 +40,13 @@ extension SettingOption { var id: String { rawValue } }
 
 enum LaunchBehavior: String, SettingOption {
     case restore, libraryHome, recents
-    var title: String { ["restore": "恢复上次的位置", "libraryHome": "打开空间首页", "recents": "打开最近"][rawValue]! }
+    var title: String { ["restore": L("Restore Last Location", zh: "恢复上次的位置"), "libraryHome": L("Open Space Home", zh: "打开空间首页"), "recents": L("Open Recents", zh: "打开最近")][rawValue]! }
 }
 /// Types offered when creating a file (spec 02 §5). `custom` keeps whatever extension the user typed.
 enum NewItemType: String, SettingOption {
     case markdown, canvas, json, txt, html
     var title: String {
-        ["markdown": "Markdown", "canvas": "无限画板", "json": "JSON", "txt": "纯文本",
+        ["markdown": "Markdown", "canvas": L("Canvas", zh: "无限画板"), "json": "JSON", "txt": L("Plain Text", zh: "纯文本"),
          "html": "HTML"][rawValue]!
     }
     var fileExtension: String {
@@ -50,8 +60,8 @@ enum NewItemType: String, SettingOption {
     }
     var baseName: String {
         switch self {
-        case .canvas: return "未命名画板"
-        default: return "未命名文档"
+        case .canvas: return L("Untitled Canvas", zh: "未命名画板")
+        default: return L("Untitled", zh: "未命名文档")
         }
     }
     var symbolName: String {
@@ -69,62 +79,67 @@ enum NewItemType: String, SettingOption {
 }
 enum NewItemLocation: String, SettingOption {
     case inbox, root
-    var title: String { self == .inbox ? "收件箱" : "空间根目录" }
+    var title: String { self == .inbox ? L("Inbox", zh: "收件箱") : L("Space Root", zh: "空间根目录") }
 }
 enum ExternalDropMode: String, SettingOption {
     case copy, move
-    var title: String { self == .copy ? "复制到目标位置" : "移动到目标位置" }
+    var title: String { self == .copy ? L("Copy to Destination", zh: "复制到目标位置") : L("Move to Destination", zh: "移动到目标位置") }
 }
 enum CardSize: String, SettingOption {
     case small, large
-    var title: String { self == .small ? "小" : "大" }
+    var title: String { self == .small ? L("Small", zh: "小") : L("Large", zh: "大") }
+}
+/// Surface of the window chrome (spec 08 §3.1); independent of the theme palette.
+enum WindowMaterial: String, SettingOption {
+    case solid, glass
+    var title: String { self == .solid ? L("Standard", zh: "标准") : L("Glass", zh: "玻璃") }
 }
 enum CardStyle: String, SettingOption {
     case paper, magazine, minimal
-    var title: String { ["paper": "纸张", "magazine": "杂志", "minimal": "简洁"][rawValue]! }
+    var title: String { ["paper": L("Paper", zh: "纸张"), "magazine": L("Magazine", zh: "杂志"), "minimal": L("Minimal", zh: "简洁")][rawValue]! }
 }
 enum InterfaceFontSize: String, SettingOption {
     case small, standard, large
-    var title: String { ["small": "小", "standard": "标准", "large": "大"][rawValue]! }
+    var title: String { ["small": L("Small", zh: "小"), "standard": L("Standard", zh: "标准"), "large": L("Large", zh: "大")][rawValue]! }
 }
 enum DeleteMode: String, SettingOption {
     case king, system
-    var title: String { self == .king ? "King 回收站" : "系统废纸篓" }
+    var title: String { self == .king ? L("King Trash", zh: "King 回收站") : L("System Trash", zh: "系统废纸篓") }
 }
 enum TrashPurge: String, SettingOption {
     case days7, days30, never
-    var title: String { ["days7": "7 天", "days30": "30 天", "never": "永不"][rawValue]! }
+    var title: String { ["days7": L("7 Days", zh: "7 天"), "days30": L("30 Days", zh: "30 天"), "never": L("Never", zh: "永不")][rawValue]! }
 }
 enum MarkdownEditMode: String, SettingOption {
     case wysiwyg, source
-    var title: String { self == .wysiwyg ? "所见即所得" : "源码" }
+    var title: String { self == .wysiwyg ? L("WYSIWYG", zh: "所见即所得") : L("Source", zh: "源码") }
 }
 enum TextEncodingChoice: String, SettingOption {
     case auto, utf8, gbk, gb18030, big5, shiftJIS
     var title: String {
-        ["auto": "自动识别", "utf8": "UTF-8", "gbk": "GBK", "gb18030": "GB18030", "big5": "Big5", "shiftJIS": "Shift JIS"][rawValue]!
+        ["auto": L("Auto Detect", zh: "自动识别"), "utf8": "UTF-8", "gbk": "GBK", "gb18030": "GB18030", "big5": "Big5", "shiftJIS": "Shift JIS"][rawValue]!
     }
 }
 enum BoardGrid: String, SettingOption {
     case dots, lines, none
-    var title: String { ["dots": "点阵", "lines": "方格", "none": "无"][rawValue]! }
+    var title: String { ["dots": L("Dots", zh: "点阵"), "lines": L("Grid", zh: "方格"), "none": L("None", zh: "无")][rawValue]! }
 }
 enum BoardDropMode: String, SettingOption {
     case attachments, inbox
-    var title: String { self == .attachments ? "复制到画板同目录「附件」后引用" : "复制到收件箱后引用" }
+    var title: String { self == .attachments ? L("Copy to Attachments next to the board, then reference", zh: "复制到画板同目录「附件」后引用") : L("Copy to Inbox, then reference", zh: "复制到收件箱后引用") }
 }
 enum BoardProjectRef: String, SettingOption {
     case reference
-    var title: String { "引用原文件 + 来源标记" }
+    var title: String { L("Reference original + source mark", zh: "引用原文件 + 来源标记") }
 }
 /// Default direction of new mind maps; raw values are board.js `MindDir`.
 enum MindmapLayout: String, SettingOption {
     case right, down, outline
-    var title: String { ["right": "向右展开", "down": "向下展开（组织结构）", "outline": "大纲"][rawValue]! }
+    var title: String { ["right": L("Expand Right", zh: "向右展开"), "down": L("Expand Down (Org Chart)", zh: "向下展开（组织结构）"), "outline": L("Outline", zh: "大纲")][rawValue]! }
 }
 enum EdgeStyle: String, SettingOption {
     case curve, elbow, straight
-    var title: String { ["curve": "曲线", "elbow": "折线", "straight": "直线"][rawValue]! }
+    var title: String { ["curve": L("Curve", zh: "曲线"), "elbow": L("Elbow", zh: "折线"), "straight": L("Straight", zh: "直线")][rawValue]! }
 }
 
 /// Product preferences stored in UserDefaults. Every change applies immediately (spec 08 §1).
@@ -151,6 +166,14 @@ final class AppSettings {
 
     // MARK: 通用
 
+    var language: AppLanguage {
+        didSet {
+            defaults.set(language.rawValue, forKey: L10n.defaultsKey)
+            L10n.language = language
+            BoardController.prefsDidChange()
+            MarkdownEditorStore.shared.languageDidChange()
+        }
+    }
     var launchBehavior: LaunchBehavior { didSet { put(launchBehavior, "launchBehavior") } }
     var restoreSession: Bool { didSet { defaults.set(restoreSession, forKey: "restoreSession") } }
     var defaultNewType: NewItemType { didSet { put(defaultNewType, "defaultNewType") } }
@@ -172,6 +195,7 @@ final class AppSettings {
     var theme: ThemeKey {
         didSet { defaults.set(theme.rawValue, forKey: "theme"); ThemeService.shared.publish() }
     }
+    var windowMaterial: WindowMaterial { didSet { put(windowMaterial, "windowMaterial") } }
     var cardSize: CardSize { didSet { put(cardSize, "cardSize") } }
     var cardStyle: CardStyle { didSet { put(cardStyle, "cardStyle") } }
     var folderThumbnails: Bool { didSet { defaults.set(folderThumbnails, forKey: "folderThumbnails") } }
@@ -235,6 +259,9 @@ final class AppSettings {
         newFileDirectory = d.string(forKey: "newFileDirectory").map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? Self.defaultNewFileDirectory
 
+        let lang = L10n.load()
+        language = lang
+        L10n.language = lang
         launchBehavior = get("launchBehavior", .restore)
         restoreSession = bool("restoreSession", true)
         defaultNewType = get("defaultNewType", .markdown)
@@ -245,6 +272,7 @@ final class AppSettings {
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .system
         appIcon = KingIcon(rawValue: d.string(forKey: "appIcon") ?? "") ?? .ink
         theme = ThemeKey(rawValue: d.string(forKey: "theme") ?? "") ?? .paper
+        windowMaterial = get("windowMaterial", .solid)
         cardSize = get("cardSize", .small)
         cardStyle = get("cardStyle", .paper)
         folderThumbnails = bool("folderThumbnails", true)

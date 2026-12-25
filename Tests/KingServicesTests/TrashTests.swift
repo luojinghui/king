@@ -31,14 +31,14 @@ import Foundation
         let e1 = try #require(try f.trash.moveToTrash(a))
         f.write("收件箱/临时截图.png", "2")
         let r1 = try f.trash.restore(e1)
-        #expect(r1.lastPathComponent == "临时截图（恢复）.png")
+        #expect(r1.lastPathComponent == "临时截图\(TrashService.restoreSuffix).png")
         // Trash the same name twice: stored side by side, both restorable.
         let e2 = try #require(try f.trash.moveToTrash(f.url("收件箱/临时截图.png")))
         f.write("收件箱/临时截图.png", "3")
         let e3 = try #require(try f.trash.moveToTrash(f.url("收件箱/临时截图.png")))
         #expect(e2.storedPath != e3.storedPath)
         f.write("收件箱/临时截图.png", "4")
-        #expect(try f.trash.restore(e2).lastPathComponent == "临时截图（恢复） 2.png")
+        #expect(try f.trash.restore(e2).lastPathComponent == "临时截图\(TrashService.restoreSuffix) 2.png")
     }
 
     @Test func folderRestoreKeepsChildIDs() throws {

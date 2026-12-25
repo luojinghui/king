@@ -6,11 +6,12 @@ import Foundation
     @Test func createUsesNumberedDefaultNames() throws {
         let f = LibraryFixture()
         let names = try (0..<3).map { _ in try f.ops.create(.document, in: f.root).lastPathComponent }
-        #expect(names == ["未命名文档.md", "未命名文档 2.md", "未命名文档 3.md"])
-        #expect(try String(contentsOf: f.url("未命名文档.md"), encoding: .utf8) == "# 未命名文档\n")
-        #expect(try f.ops.create(.folder, in: f.root).lastPathComponent == "未命名文件夹")
+        let base = NewItemKind.document.baseName
+        #expect(names == ["\(base).md", "\(base) 2.md", "\(base) 3.md"])
+        #expect(try String(contentsOf: f.url("\(base).md"), encoding: .utf8) == "# \n\n")
+        #expect(try f.ops.create(.folder, in: f.root).lastPathComponent == NewItemKind.folder.baseName)
         let canvas = try f.ops.create(.canvas, in: f.root)
-        #expect(canvas.lastPathComponent == "未命名画板.kcanvas")
+        #expect(canvas.lastPathComponent == "\(NewItemKind.canvas.baseName).kcanvas")
         let doc = try BoardCodec.read(canvas)
         #expect(doc.kind == .canvas && doc.nodes.isEmpty && doc.format == "king.board" && doc.version == 1)
         #expect(f.identity.existingID(for: canvas) != nil)
@@ -21,6 +22,8 @@ import Foundation
         let md = try f.ops.createFile(named: "  周报.md ", in: f.root)
         #expect(md.lastPathComponent == "周报.md")
         #expect(try String(contentsOf: md, encoding: .utf8) == "# 周报\n\n")
+        let untitled = try f.ops.createFile(named: "未命名文档 2.md", in: f.root)
+        #expect(try String(contentsOf: untitled, encoding: .utf8) == "# \n\n")
         let json = try f.ops.createFile(named: "config.json", in: f.root)
         #expect(try String(contentsOf: json, encoding: .utf8) == "{\n}\n")
         let board = try f.ops.createFile(named: "草图.kcanvas", in: f.root)

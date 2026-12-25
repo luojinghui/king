@@ -189,8 +189,8 @@ import Foundation
     }
 
     @Test func operationMarkers() {
-        #expect(GitParsing.operation(existing: ["MERGE_HEAD"]) == "合并中")
-        #expect(GitParsing.operation(existing: ["rebase-merge", "MERGE_HEAD"]) == "变基中")
+        #expect(GitParsing.operation(existing: ["MERGE_HEAD"]) == L("Merging", zh: "合并中"))
+        #expect(GitParsing.operation(existing: ["rebase-merge", "MERGE_HEAD"]) == L("Rebasing", zh: "变基中"))
         #expect(GitParsing.operation(existing: []) == nil)
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// ⌘K quick open (spec 05 §2): recents when empty; otherwise fuzzy matches over the library and project
 /// index (file names, Markdown titles and headings, `a/b` path fragments), at most 9 rows.
@@ -64,7 +65,7 @@ struct QuickOpenPanel: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(.secondary)
-                    KeyCommandField(text: $query, placeholder: "快速打开：文件名、标题或路径（如 2026/方案）", focusRequest: 1, fontSize: 18,
+                    KeyCommandField(text: $query, placeholder: L("Quick Open: filename, title, or path (e.g. 2026/plan)", zh: "快速打开：文件名、标题或路径（如 2026/方案）"), focusRequest: 1, fontSize: 18,
                                     onChange: { selected = 0 },
                                     onSubmit: { _ in open(items) },
                                     onCancel: { workspace.showQuickOpen = false },
@@ -74,7 +75,7 @@ struct QuickOpenPanel: View {
                                     })
                         .frame(height: 26)
                     if service.isScanning {
-                        ProgressView().controlSize(.small).help("正在更新索引…")
+                        ProgressView().controlSize(.small).help(L("Updating index…", zh: "正在更新索引…"))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -83,10 +84,10 @@ struct QuickOpenPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         if query.trimmingCharacters(in: .whitespaces).isEmpty && !items.isEmpty {
-                            sectionTitle("最近")
+                            sectionTitle(L("Recents", zh: "最近"))
                         }
                         if items.isEmpty {
-                            Text(query.isEmpty ? "还没有最近打开的文件" : (service.isScanning ? "正在建立索引…" : "没有匹配的文件"))
+                            Text(query.isEmpty ? L("No recently opened files", zh: "还没有最近打开的文件") : (service.isScanning ? L("Building index…", zh: "正在建立索引…") : L("No matching files", zh: "没有匹配的文件")))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(20)
@@ -101,16 +102,14 @@ struct QuickOpenPanel: View {
                 .frame(maxHeight: 380)
                 .fixedSize(horizontal: false, vertical: true)
                 Divider()
-                Text("↑↓ 选择 · ↩ 打开 · esc 关闭 · 文档内查找用 ⌘F")
+                Text(L("↑↓ Select · ↩ Open · esc Close · ⌘F to find in document", zh: "↑↓ 选择 · ↩ 打开 · esc 关闭 · 文档内查找用 ⌘F"))
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 30)
             }
             .frame(width: 600)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-            .shadow(color: .black.opacity(0.25), radius: 30, y: 16)
+            .floatingSurface(RoundedRectangle(cornerRadius: 14, style: .continuous), lineWidth: 1, shadow: 0.25, radius: 30, y: 16)
             .padding(.top, 90)
         }
         .onAppear { service.refresh(workspace) }
@@ -130,9 +129,9 @@ struct QuickOpenPanel: View {
         switch e.scope {
         case .library:
             if e.folder.hasPrefix("~") || e.folder.hasPrefix("/") { return e.folder }
-            parts = ["空间"]
+            parts = [L("Space", zh: "空间")]
         case .project(let id):
-            parts = ["项目", workspace.project(id)?.name ?? "项目"]
+            parts = [L("Project", zh: "项目"), workspace.project(id)?.name ?? L("Project", zh: "项目")]
         }
         parts += e.folder.split(separator: "/").map(String.init)
         return parts.joined(separator: " / ")

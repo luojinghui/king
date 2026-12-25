@@ -19,6 +19,7 @@ import type { IconName } from '../icons';
 import { stepSize, TEXT_SIZES, textBold, textSize } from '../nodes/textStyle';
 import { richActive, richState } from '../nodes/RichText';
 import { BLOCK_TYPES, blockLabel, type BlockType, type InlineTag } from '../nodes/richMarkdown';
+import { tr } from '../../shared/i18n';
 
 type Ctx =
   | { k: 'multi'; ids: string[]; box: Box }
@@ -125,11 +126,11 @@ function ColorBtn({ ctl, n }: { ctl: Controller; n: BoardNode }) {
     const w = keys.length * 30 + 10;
     const spec: MenuSpec = {
       x: r.left - cv.left + r.width / 2 - w / 2, y: r.bottom - cv.top + 8, row: true,
-      items: keys.map((k) => ({ label: k || '默认', swatch: hex(k), check: k === (cur ?? ''), run: () => ctl.patchNode(n.id, { color: (k || undefined) as never }) })),
+      items: keys.map((k) => ({ label: k || tr('Default', '默认'), swatch: hex(k), check: k === (cur ?? ''), run: () => ctl.patchNode(n.id, { color: (k || undefined) as never }) })),
     };
     ctl.menu.value = spec;
   };
-  return <button class="sb" title="颜色" onClick={open}><i class="sb-dot" style={{ background: hex(cur) }} /></button>;
+  return <button class="sb" title={tr('Color', "颜色")} onClick={open}><i class="sb-dot" style={{ background: hex(cur) }} /></button>;
 }
 
 /** Participant color: same swatch row, applied to one sequence participant. */
@@ -143,28 +144,28 @@ function SeqColorBtn({ ctl, n, i }: { ctl: Controller; n: Extract<BoardNode, { k
       items: ACCENT_KEYS.map((k) => ({ label: k, swatch: accentHex(k), check: k === cur, run: () => ctl.seqColor(n.id, i, k) })),
     };
   };
-  return <button class="sb" title="参与者颜色" onClick={open}><i class="sb-dot" style={{ background: accentHex(cur) }} /></button>;
+  return <button class="sb" title={tr('Participant color', "参与者颜色")} onClick={open}><i class="sb-dot" style={{ background: accentHex(cur) }} /></button>;
 }
 
 function Actions({ ctl, c }: { ctl: Controller; c: Ctx }) {
   const s = ctl.store;
-  const del = <Btn icon="trash" title="删除 ⌫" danger run={() => ctl.deleteSelection()} />;
+  const del = <Btn icon="trash" title={tr('Delete ⌫', "删除 ⌫")} danger run={() => ctl.deleteSelection()} />;
   switch (c.k) {
     case 'multi': {
       const hasFrame = c.ids.some((id) => s.get(id)?.k === 'frame');
       return <>
-        <span class="sb-count">已选 {c.ids.length} 项</span><Sep />
-        <Btn icon="frame" title="用分组框圈起来" label="成组" disabled={hasFrame && c.ids.every((id) => s.get(id)?.k === 'frame')} run={() => ctl.groupSelection()} />
-        <Btn icon="fit" title="缩放到选中 ⇧2" run={() => ctl.fitSelection()} />
+        <span class="sb-count">{tr(`${c.ids.length} selected`, `已选 ${c.ids.length} 项`)}</span><Sep />
+        <Btn icon="frame" title={tr('Wrap in a group', "用分组框圈起来")} label={tr('Group', "成组")} disabled={hasFrame && c.ids.every((id) => s.get(id)?.k === 'frame')} run={() => ctl.groupSelection()} />
+        <Btn icon="fit" title={tr('Zoom to selection ⇧2', "缩放到选中 ⇧2")} run={() => ctl.fitSelection()} />
         <Sep />{del}
       </>;
     }
     case 'edge': {
       const e = s.edges.peek().find((x) => x.id === c.id);
       return <>
-        <Btn icon="text" title="编辑标签（双击连线）" label={e?.l ? '标签' : '加标签'} run={() => { s.editing.value = { id: c.id, field: 'label' }; }} />
-        <Btn icon="dashed" title="虚线" on={!!e?.dash} run={() => ctl.edgeToggleDash(c.id)} />
-        <Btn icon="swap" title="反转方向" run={() => ctl.edgeFlip(c.id)} />
+        <Btn icon="text" title={tr('Edit label (double-click the line)', "编辑标签（双击连线）")} label={e?.l ? tr('Label', '标签') : tr('Add Label', '加标签')} run={() => { s.editing.value = { id: c.id, field: 'label' }; }} />
+        <Btn icon="dashed" title={tr('Dashed', "虚线")} on={!!e?.dash} run={() => ctl.edgeToggleDash(c.id)} />
+        <Btn icon="swap" title={tr('Reverse', "反转方向")} run={() => ctl.edgeFlip(c.id)} />
         <Sep />{del}
       </>;
     }
@@ -174,27 +175,27 @@ function Actions({ ctl, c }: { ctl: Controller; c: Ctx }) {
       const kids = f?.n.c?.length ?? 0;
       const pick = () => ctl.mindSelect(c.n.id, c.topic);
       return <>
-        <Btn icon="plus" title="子主题 ⇥" label="子主题" run={() => { pick(); ctl.mindAdd('child', true); }} />
-        <Btn icon="plus" title="同级主题 ↩" label="同级" disabled={root} run={() => { pick(); ctl.mindAdd('sibling', true); }} />
-        <Btn icon="text" title="编辑 · 直接打字 / 双击" run={() => { s.editing.value = { id: c.n.id, topic: c.topic }; }} />
-        {kids > 0 && !root && <Btn icon={f?.n.collapsed ? 'chevD' : 'chevU'} title={f?.n.collapsed ? '展开分支' : '折叠分支'} run={() => ctl.mindToggle(c.n.id, c.topic)} />}
+        <Btn icon="plus" title={tr('Child ⇥', "子主题 ⇥")} label={tr('Child', "子主题")} run={() => { pick(); ctl.mindAdd('child', true); }} />
+        <Btn icon="plus" title={tr('Sibling ↩', "同级主题 ↩")} label={tr('Sibling', "同级")} disabled={root} run={() => { pick(); ctl.mindAdd('sibling', true); }} />
+        <Btn icon="text" title={tr('Edit · type or double-click', "编辑 · 直接打字 / 双击")} run={() => { s.editing.value = { id: c.n.id, topic: c.topic }; }} />
+        {kids > 0 && !root && <Btn icon={f?.n.collapsed ? 'chevD' : 'chevU'} title={f?.n.collapsed ? tr('Expand branch', '展开分支') : tr('Collapse branch', '折叠分支')} run={() => ctl.mindToggle(c.n.id, c.topic)} />}
         <Sep />
-        <Btn icon="trash" title="删除主题 ⌫" danger disabled={root} run={() => ctl.mindDelete()} />
+        <Btn icon="trash" title={tr('Delete topic ⌫', "删除主题 ⌫")} danger disabled={root} run={() => ctl.mindDelete()} />
       </>;
     }
     case 'seq': {
       const q = c.n.seq;
       if (c.kind === 'p') {
         return <>
-          <Btn icon="chevL" title="左移 ⌥←" disabled={c.i === 0} run={() => ctl.seqMove(-1)} />
-          <Btn icon="chevR" title="右移 ⌥→" disabled={c.i >= q.parts.length - 1} run={() => ctl.seqMove(1)} />
+          <Btn icon="chevL" title={tr('Move left ⌥←', "左移 ⌥←")} disabled={c.i === 0} run={() => ctl.seqMove(-1)} />
+          <Btn icon="chevR" title={tr('Move right ⌥→', "右移 ⌥→")} disabled={c.i >= q.parts.length - 1} run={() => ctl.seqMove(1)} />
           <Sep />
-          <Btn icon="person" title="在右侧添加参与者" label="参与者" run={() => ctl.seqAddPart(c.n.id)} />
-          <Btn icon="msg" title="从这里发出消息" label="消息" run={() => ctl.seqAddMsg(c.n.id)} />
+          <Btn icon="person" title={tr('Add participant on the right', "在右侧添加参与者")} label={tr('Participant', "参与者")} run={() => ctl.seqAddPart(c.n.id)} />
+          <Btn icon="msg" title={tr('Send a message from here', "从这里发出消息")} label={tr('Message', "消息")} run={() => ctl.seqAddMsg(c.n.id)} />
           <Sep />
           <SeqColorBtn ctl={ctl} n={c.n} i={c.i} />
           <Sep />
-          <Btn icon="trash" title="删除参与者及其消息 ⌫" danger run={() => ctl.seqDelete()} />
+          <Btn icon="trash" title={tr('Delete participant and messages ⌫', "删除参与者及其消息 ⌫")} danger run={() => ctl.seqDelete()} />
         </>;
       }
       const m = q.msgs[c.i];
@@ -202,16 +203,16 @@ function Actions({ ctl, c }: { ctl: Controller; c: Ctx }) {
       const [a, b, , ret] = m;
       const pick = (field: 'a' | 'b') => (e: Event) => ctl.seqPatchMsg(c.n.id, c.i, { [field]: +(e.currentTarget as HTMLSelectElement).value });
       return <>
-        <select class="sb-sel" value={a} title="发送方" onChange={pick('a')}>{q.parts.map((p, j) => <option key={j} value={j}>{p}</option>)}</select>
+        <select class="sb-sel" value={a} title={tr('From', "发送方")} onChange={pick('a')}>{q.parts.map((p, j) => <option key={j} value={j}>{p}</option>)}</select>
         <Icon n="msg" />
-        <select class="sb-sel" value={b} title="接收方" onChange={pick('b')}>{q.parts.map((p, j) => <option key={j} value={j}>{p}</option>)}</select>
+        <select class="sb-sel" value={b} title={tr('To', "接收方")} onChange={pick('b')}>{q.parts.map((p, j) => <option key={j} value={j}>{p}</option>)}</select>
         <Sep />
-        <Btn icon="swap" title="反转方向" disabled={a === b} run={() => ctl.seqFlip()} />
-        <Btn icon="dashed" title={ret ? '返回消息（虚线）' : '设为返回消息（虚线）'} on={!!ret} run={() => ctl.seqPatchMsg(c.n.id, c.i, { ret: !ret })} />
-        <Btn icon="chevU" title="上移 ⌥↑" disabled={c.i === 0} run={() => ctl.seqMove(-1)} />
-        <Btn icon="chevD" title="下移 ⌥↓" disabled={c.i >= q.msgs.length - 1} run={() => ctl.seqMove(1)} />
+        <Btn icon="swap" title={tr('Reverse', "反转方向")} disabled={a === b} run={() => ctl.seqFlip()} />
+        <Btn icon="dashed" title={ret ? tr('Return message (dashed)', '返回消息（虚线）') : tr('Make return message (dashed)', '设为返回消息（虚线）')} on={!!ret} run={() => ctl.seqPatchMsg(c.n.id, c.i, { ret: !ret })} />
+        <Btn icon="chevU" title={tr('Move up ⌥↑', "上移 ⌥↑")} disabled={c.i === 0} run={() => ctl.seqMove(-1)} />
+        <Btn icon="chevD" title={tr('Move down ⌥↓', "下移 ⌥↓")} disabled={c.i >= q.msgs.length - 1} run={() => ctl.seqMove(1)} />
         <Sep />
-        <Btn icon="trash" title="删除消息 ⌫" danger run={() => ctl.seqDelete()} />
+        <Btn icon="trash" title={tr('Delete message ⌫', "删除消息 ⌫")} danger run={() => ctl.seqDelete()} />
       </>;
     }
     case 'node': return <NodeActions ctl={ctl} n={c.n} del={del} />;
@@ -219,7 +220,7 @@ function Actions({ ctl, c }: { ctl: Controller; c: Ctx }) {
 }
 
 const DIRS: { d: MindDir; icon: IconName; title: string }[] = [
-  { d: 'right', icon: 'mind', title: '思维导图 · 向右' }, { d: 'down', icon: 'org', title: '组织结构 · 向下' }, { d: 'outline', icon: 'list', title: '大纲' },
+  { d: 'right', icon: 'mind', title: tr('Mind Map · Right', '思维导图 · 向右') }, { d: 'down', icon: 'org', title: tr('Org Chart · Down', '组织结构 · 向下') }, { d: 'outline', icon: 'list', title: tr('Outline', '大纲') },
 ];
 
 function NodeActions({ ctl, n, del }: { ctl: Controller; n: BoardNode; del: preact.JSX.Element }) {
@@ -229,67 +230,67 @@ function NodeActions({ ctl, n, del }: { ctl: Controller; n: BoardNode; del: prea
       return <>
         {SHAPES.map(({ k, title }) => <Btn key={k} icon={k} title={title} on={n.shape === k} run={() => ctl.patchNode(n.id, { shape: k as ShapeKind })} />)}
         <Sep /><ColorBtn ctl={ctl} n={n} />
-        <Btn icon="flow" title="接着画下一步 ⇥" run={() => ctl.connectNew(n.id, 'r')} />
+        <Btn icon="flow" title={tr('Add next step ⇥', "接着画下一步 ⇥")} run={() => ctl.connectNew(n.id, 'r')} />
         <Sep />{del}
       </>;
     case 'sticky': case 'todo':
       return <>
-        {n.k === 'todo' && <Btn icon="plus" title="添加事项" label="事项" run={() => ctl.todoAdd(n.id)} />}
+        {n.k === 'todo' && <Btn icon="plus" title={tr('Add item', "添加事项")} label={tr('Item', "事项")} run={() => ctl.todoAdd(n.id)} />}
         <ColorBtn ctl={ctl} n={n} /><Sep />{del}
       </>;
     case 'frame':
       return <>
-        <Btn icon="text" title="重命名" run={() => { s.editing.value = { id: n.id, field: 'title' }; }} />
-        <Btn icon="fit" title="适应内容" label="适应内容" run={() => ctl.fitFrameToContent(n.id)} />
+        <Btn icon="text" title={tr('Rename', "重命名")} run={() => { s.editing.value = { id: n.id, field: 'title' }; }} />
+        <Btn icon="fit" title={tr('Fit Content', "适应内容")} label={tr('Fit Content', "适应内容")} run={() => ctl.fitFrameToContent(n.id)} />
         <ColorBtn ctl={ctl} n={n} /><Sep />{del}
       </>;
     case 'mind':
       return <>
-        <Btn icon="plus" title="给中心主题添加分支" label="分支" run={() => { ctl.mindSelect(n.id, n.tree.id); ctl.mindAdd('child', true); }} />
+        <Btn icon="plus" title={tr('Add a branch to the center', "给中心主题添加分支")} label={tr('Branch', "分支")} run={() => { ctl.mindSelect(n.id, n.tree.id); ctl.mindAdd('child', true); }} />
         <Sep />
         {DIRS.map((x) => <Btn key={x.d} icon={x.icon} title={x.title} on={n.dir === x.d} run={() => s.setMindDir(n.id, x.d)} />)}
         <Sep />
-        <Btn icon="flow" title="转为流程图（可编辑图形）" run={() => ctl.mindToFlowchart(n.id)} />
-        <Btn icon="doc" title="复制为 Markdown 大纲" run={() => void copyText(toMarkdown(n.tree))} />
+        <Btn icon="flow" title={tr('Convert to Flowchart', "转为流程图（可编辑图形）")} run={() => ctl.mindToFlowchart(n.id)} />
+        <Btn icon="doc" title={tr('Copy as Markdown Outline', "复制为 Markdown 大纲")} run={() => void copyText(toMarkdown(n.tree))} />
         <ColorBtn ctl={ctl} n={n} /><Sep />{del}
       </>;
     case 'seq':
       return <>
-        <Btn icon="person" title="添加参与者" label="参与者" run={() => ctl.seqAddPart(n.id)} />
-        <Btn icon="msg" title="添加消息（也可以在生命线之间拖动）" label="消息" run={() => ctl.seqAddMsg(n.id)} />
+        <Btn icon="person" title={tr('Add participant', "添加参与者")} label={tr('Participant', "参与者")} run={() => ctl.seqAddPart(n.id)} />
+        <Btn icon="msg" title={tr('Add a message (or drag between lifelines)', "添加消息（也可以在生命线之间拖动）")} label={tr('Message', "消息")} run={() => ctl.seqAddMsg(n.id)} />
         <ColorBtn ctl={ctl} n={n} /><Sep />{del}
       </>;
     case 'flow':
       return <>
-        <Btn icon="convert" title="拆成分组内的图形与连线，之后可以逐个编辑" label="转为可编辑" run={() => ctl.convertFlow(n.id)} />
+        <Btn icon="convert" title={tr('Split into editable shapes and lines', "拆成分组内的图形与连线，之后可以逐个编辑")} label={tr('Make Editable', "转为可编辑")} run={() => ctl.convertFlow(n.id)} />
         <Sep />{del}
       </>;
     case 'card': case 'html':
       return <>
-        <Btn icon="reveal" title="打开" label="打开" run={() => ctl.openRef(n.ref)} />
-        <Sep /><Btn icon="trash" title="从画板移除（不删除文件）⌫" danger run={() => ctl.deleteSelection()} />
+        <Btn icon="reveal" title={tr('Open', "打开")} label={tr('Open', "打开")} run={() => ctl.openRef(n.ref)} />
+        <Sep /><Btn icon="trash" title={tr('Remove from board (keep file) ⌫', "从画板移除（不删除文件）⌫")} danger run={() => ctl.deleteSelection()} />
       </>;
     case 'text':
       return <TextActions ctl={ctl} n={n} del={del} />;
     default:
       return <>
-        <Btn icon="text" title="编辑 · 直接打字 / 双击" run={() => ctl.editSelection()} />
+        <Btn icon="text" title={tr('Edit · type or double-click', "编辑 · 直接打字 / 双击")} run={() => ctl.editSelection()} />
         <Sep />{del}
       </>;
   }
 }
 
 const MARKS: { tag: InlineTag; title: string; icon?: IconName; label?: string }[] = [
-  { tag: 'b', title: '粗体 ⌘B', label: 'B' },
-  { tag: 'i', title: '斜体 ⌘I', label: 'I' },
-  { tag: 's', title: '删除线 ⌘⇧X', label: 'S' },
-  { tag: 'mark', title: '高亮 ⌘⇧H', icon: 'highlight' },
-  { tag: 'code', title: '行内代码 ⌘E', icon: 'code' },
+  { tag: 'b', title: tr('Bold ⌘B', '粗体 ⌘B'), label: 'B' },
+  { tag: 'i', title: tr('Italic ⌘I', '斜体 ⌘I'), label: 'I' },
+  { tag: 's', title: tr('Strikethrough ⌘⇧X', '删除线 ⌘⇧X'), label: 'S' },
+  { tag: 'mark', title: tr('Highlight ⌘⇧H', '高亮 ⌘⇧H'), icon: 'highlight' },
+  { tag: 'code', title: tr('Inline code ⌘E', '行内代码 ⌘E'), icon: 'code' },
 ];
 const LIST_BTNS: { type: BlockType; title: string; icon: IconName }[] = [
-  { type: 'ol', title: '有序列表 · 行首输入 1. 空格', icon: 'olist' },
-  { type: 'ul', title: '无序列表 · 行首输入 - 空格', icon: 'list' },
-  { type: 'todo', title: '待办 · 行首输入 [] 空格', icon: 'todo' },
+  { type: 'ol', title: tr('Numbered list · type 1. at line start', '有序列表 · 行首输入 1. 空格'), icon: 'olist' },
+  { type: 'ul', title: tr('Bulleted list · type - at line start', '无序列表 · 行首输入 - 空格'), icon: 'list' },
+  { type: 'todo', title: tr('To-do · type [] at line start', '待办 · 行首输入 [] 空格'), icon: 'todo' },
 ];
 
 /** Free text. Selected: just 编辑 / 删除 — nothing changes the node until you enter editing. Editing: per-line
@@ -299,7 +300,7 @@ function TextActions({ ctl, n, del }: { ctl: Controller; n: Extract<BoardNode, {
   const ed = richActive.value?.id === n.id ? richActive.value : null;
   if (!ed) {
     return <>
-      <Btn icon="text" title="编辑内容与格式 · 直接打字 / 双击" label="编辑" run={() => ctl.editSelection()} />
+      <Btn icon="text" title={tr('Edit text · type or double-click', "编辑内容与格式 · 直接打字 / 双击")} label={tr('Edit', "编辑")} run={() => ctl.editSelection()} />
       <Sep />{del}
     </>;
   }
@@ -314,22 +315,22 @@ function TextActions({ ctl, n, del }: { ctl: Controller; n: Extract<BoardNode, {
     };
   };
   return <>
-    <button class="sb lbl" title="当前行的样式" onClick={openBlocks}>
-      <span>{block ? blockLabel(block) : '混合'}</span><Icon n="chevD" />
+    <button class="sb lbl" title={tr('Line style', "当前行的样式")} onClick={openBlocks}>
+      <span>{block ? blockLabel(block) : tr('Mixed', '混合')}</span><Icon n="chevD" />
     </button>
     {LIST_BTNS.map((x) => <Btn key={x.type} icon={x.icon} title={x.title} on={block === x.type} run={() => ed.setBlock(x.type)} />)}
     <Sep />
-    <Btn icon="minus" title="缩小字号（整个文本）" disabled={size <= TEXT_SIZES[0]} run={() => ctl.patchNode(n.id, { size: stepSize(size, -1) })} />
-    <span class="sb-count sb-num" title="字号">{size}</span>
-    <Btn icon="plus" title="放大字号（整个文本）" disabled={size >= TEXT_SIZES[TEXT_SIZES.length - 1]} run={() => ctl.patchNode(n.id, { size: stepSize(size, 1) })} />
+    <Btn icon="minus" title={tr('Smaller text', "缩小字号（整个文本）")} disabled={size <= TEXT_SIZES[0]} run={() => ctl.patchNode(n.id, { size: stepSize(size, -1) })} />
+    <span class="sb-count sb-num" title={tr('Size', "字号")}>{size}</span>
+    <Btn icon="plus" title={tr('Larger text', "放大字号（整个文本）")} disabled={size >= TEXT_SIZES[TEXT_SIZES.length - 1]} run={() => ctl.patchNode(n.id, { size: stepSize(size, 1) })} />
     <Sep />
     {MARKS.map((m) => {
       if (m.tag === 'b' && !st.range) {
-        return <button key="b" class={`sb sb-m sb-b${bold ? ' on' : ''}`} title="整个文本加粗（选中文字时只加粗选中部分 ⌘B）" aria-label="整个文本加粗"
+        return <button key="b" class={`sb sb-m sb-b${bold ? ' on' : ''}`} title={tr('Bold all text (or the selection ⌘B)', "整个文本加粗（选中文字时只加粗选中部分 ⌘B）")} aria-label={tr('Bold all text', "整个文本加粗")}
           onClick={() => ctl.patchNode(n.id, { bold: !bold })}>B</button>;
       }
       return (
-        <button key={m.tag} class={`sb${m.label ? ` sb-m sb-${m.tag}` : ''}${st.marks[m.tag] ? ' on' : ''}`} title={st.range ? m.title : `${m.title}（先选中文字）`}
+        <button key={m.tag} class={`sb${m.label ? ` sb-m sb-${m.tag}` : ''}${st.marks[m.tag] ? ' on' : ''}`} title={st.range ? m.title : tr(`${m.title} (select text first)`, `${m.title}（先选中文字）`)}
           aria-label={m.title} disabled={!st.range} onClick={() => ed.toggle(m.tag)}>
           {m.icon ? <Icon n={m.icon} /> : m.label}
         </button>
@@ -337,6 +338,6 @@ function TextActions({ ctl, n, del }: { ctl: Controller; n: Extract<BoardNode, {
     })}
     <ColorBtn ctl={ctl} n={n} />
     <Sep />
-    <Btn icon="check" title="完成编辑 ⌘↩ / esc" run={() => { (document.activeElement as HTMLElement | null)?.blur(); }} />
+    <Btn icon="check" title={tr('Done ⌘↩ / esc', "完成编辑 ⌘↩ / esc")} run={() => { (document.activeElement as HTMLElement | null)?.blur(); }} />
   </>;
 }

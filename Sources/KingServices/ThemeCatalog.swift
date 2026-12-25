@@ -2,7 +2,7 @@ import Foundation
 
 /// Theme identifiers. Raw values match `ThemeKey` in schema.ts and the keys of tokens.json.
 public enum ThemeKey: String, Codable, Sendable, CaseIterable {
-    case paper, mist, moss, dusk, terra, sakura, ocean, graphite
+    case paper, mist, moss, dusk, terra, sakura, ocean, graphite, noir, parchment
 }
 
 public enum Appearance: String, Codable, Sendable, CaseIterable { case light, dark }

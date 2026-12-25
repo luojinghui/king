@@ -8,6 +8,7 @@ import { Editable } from '../nodes/Editable';
 import { Icon } from '../chrome/Icon';
 import { countTopics, layoutMind, mindEdgePath, outlineRows, REGION_PAD as P } from './mind';
 import { regionSize } from '../engine/geometry';
+import { tr } from '../../shared/i18n';
 
 export function MindView({ node }: { node: NodeOf<'mind'> }) {
   const ctl = useContext(BoardContext);
@@ -72,12 +73,12 @@ export function MindView({ node }: { node: NodeOf<'mind'> }) {
         </div>,
         kids > 0 && i.d > 0 && (folded || isSel) && (
           <button key={`f${i.topic.id}`} class={`m-fold${folded ? ' folded' : ''}`} style={{ left: tx, top: ty, '--bc': i.color }}
-            title={folded ? '展开分支' : '折叠分支'} onPointerDown={stop} onClick={(e) => { stop(e); ctl.mindToggle(node.id, i.topic.id); }}>
+            title={folded ? tr('Expand branch', '展开分支') : tr('Collapse branch', '折叠分支')} onPointerDown={stop} onClick={(e) => { stop(e); ctl.mindToggle(node.id, i.topic.id); }}>
             {folded ? countTopics(i.topic) - 1 : <Icon n={down ? 'chevU' : 'chevL'} />}
           </button>
         ),
         isSel && !folded && (
-          <button key={`a${i.topic.id}`} class="m-add" style={{ left: px, top: py }} title="添加子主题 ⇥"
+          <button key={`a${i.topic.id}`} class="m-add" style={{ left: px, top: py }} title={tr('Add child ⇥', "添加子主题 ⇥")}
             onPointerDown={stop} onClick={(e) => { stop(e); ctl.mindSelect(node.id, i.topic.id); ctl.mindAdd('child', true); }}>
             <Icon n="plus" />
           </button>

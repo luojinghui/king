@@ -17,14 +17,14 @@ struct ProjectPreviewPanel: View {
         let session = isFile ? workspace.active : nil
         VStack(spacing: 0) {
             Group {
-                if model.showsChanges, !(session?.isManualEditing ?? false) {
+                if model.showsChanges, !(session?.isManualEditing ?? false), session?.mediaEditor == nil {
                     changesContent
                 } else if isFile {
                     if let session {
                         DocumentPane(workspace: workspace, session: session)
                     } else {
-                        MessageView(symbol: "doc.questionmark", title: "无法预览", message: "文件可能已被移动或删除。") {
-                            Button("刷新") { model.refresh() }
+                        MessageView(symbol: "doc.questionmark", title: L("Can’t Preview", zh: "无法预览"), message: L("The file may have been moved or deleted.", zh: "文件可能已被移动或删除。")) {
+                            Button(L("Refresh", zh: "刷新")) { model.refresh() }
                         }
                     }
                 } else {
@@ -43,17 +43,17 @@ struct ProjectPreviewPanel: View {
             GitDiffPanel(workspace: workspace, model: model, change: c)
                 .id(c.rel)
         } else if let rel = model.selectedChange, git.snapshot != nil {
-            MessageView(symbol: "checkmark.circle", title: "此文件已无变更",
-                        message: "“\((rel as NSString).lastPathComponent)”与 HEAD 一致。") {
+            MessageView(symbol: "checkmark.circle", title: L("This file has no changes", zh: "此文件已无变更"),
+                        message: L("“\((rel as NSString).lastPathComponent)” matches HEAD.", zh: "“\((rel as NSString).lastPathComponent)”与 HEAD 一致。")) {
                 if let url = model.url(for: rel), FileManager.default.fileExists(atPath: url.path) {
-                    Button("打开文件") { model.openChangeInFiles(rel) }
+                    Button(L("Open File", zh: "打开文件")) { model.openChangeInFiles(rel) }
                 }
             }
         } else if git.snapshot != nil, git.changes.isEmpty {
-            MessageView(symbol: "checkmark.circle", title: "工作区很干净", message: "当前分支没有未提交的变更。") { EmptyView() }
+            MessageView(symbol: "checkmark.circle", title: L("Working tree is clean", zh: "工作区很干净"), message: L("The current Branch has no uncommitted changes.", zh: "当前分支没有未提交的变更。")) { EmptyView() }
         } else {
-            MessageView(symbol: "arrow.left.arrow.right", title: "选择一个变更文件",
-                        message: "在左侧列表中点击文件，查看它与 HEAD 的差异。") { EmptyView() }
+            MessageView(symbol: "arrow.left.arrow.right", title: L("Select a changed file", zh: "选择一个变更文件"),
+                        message: L("Click a file in the list on the left to view its diff against HEAD.", zh: "在左侧列表中点击文件，查看它与 HEAD 的差异。")) { EmptyView() }
         }
     }
 }
@@ -68,7 +68,7 @@ private struct ProjectFolderGrid: View {
         let items = model.children[rel] ?? []
         ScrollView {
             if items.isEmpty {
-                Text("空文件夹")
+                Text(L("Empty Folder", zh: "空文件夹"))
                     .font(.ui(size: 13))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
@@ -108,7 +108,7 @@ private struct ProjectCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(item.name).font(.ui(size: 12.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                    if copied { ProjectBadge(text: "已复制", tint: .green) }
+                    if copied { ProjectBadge(text: L("Copied", zh: "已复制"), tint: .green) }
                 }
                 Text(detail).font(.ui(size: 11)).foregroundStyle(.tertiary).lineLimit(1)
             }
@@ -122,7 +122,7 @@ private struct ProjectCard: View {
         .shadow(color: .black.opacity(hovering ? 0.08 : 0.03), radius: hovering ? 6 : 2, y: 1)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .help("双击预览")
+        .help(L("Double-click to preview", zh: "双击预览"))
     }
 
     /// Images and video fill the cover; pages (PDF, documents) sit inset so the whole page shows.
@@ -157,7 +157,7 @@ private struct ProjectCard: View {
     }
 
     private var detail: String {
-        if item.isFolder { return "\(item.childCount ?? 0) 项" }
+        if item.isFolder { return L("\(item.childCount ?? 0) items", zh: "\(item.childCount ?? 0) 项") }
         var parts = [ProjectStyle.size(item.size)]
         if let m = item.modified { parts.append(m.formatted(date: .abbreviated, time: .omitted)) }
         return parts.joined(separator: " · ")

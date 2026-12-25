@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// AI providers available in the composer. Only local CLIs participate in executable discovery.
 public enum AIAgentID: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -11,7 +12,7 @@ public enum AIAgentID: String, CaseIterable, Codable, Sendable, Identifiable {
         case .codex: return "Codex"
         case .grok: return "Grok"
         case .google: return "Google"
-        case .api: return "自定义 API"
+        case .api: return L("Custom API", zh: "自定义 API")
         }
     }
 
@@ -52,18 +53,18 @@ public struct AIAgentSpec: Sendable {
     public static func spec(_ id: AIAgentID) -> AIAgentSpec {
         switch id {
         case .api:
-            return AIAgentSpec(id: id, launchers: [], installHint: "请先在「设置 → AI」中配置 API。", loginCommand: "")
+            return AIAgentSpec(id: id, launchers: [], installHint: L("Configure the API in Settings → AI first.", zh: "请先在「设置 → AI」中配置 API。"), loginCommand: "")
         case .codex:
             return AIAgentSpec(id: id, launchers: [AIAgentLauncher(executable: "codex", arguments: ["app-server"], protocol: .codexAppServer),
                                                    AIAgentLauncher(executable: "codex-acp", arguments: [])],
-                               installHint: "未检测到 codex（安装：npm i -g @openai/codex）", loginCommand: "codex login")
+                               installHint: L("codex not found (install: npm i -g @openai/codex)", zh: "未检测到 codex（安装：npm i -g @openai/codex）"), loginCommand: "codex login")
         case .grok:
             return AIAgentSpec(id: id, launchers: [AIAgentLauncher(executable: "grok", arguments: ["agent", "stdio"])],
-                               installHint: "未检测到 grok", loginCommand: "grok login")
+                               installHint: L("grok not found", zh: "未检测到 grok"), loginCommand: "grok login")
         case .google:
             return AIAgentSpec(id: id, launchers: [AIAgentLauncher(executable: "agy", arguments: ["acp"]),
                                                    AIAgentLauncher(executable: "gemini", arguments: ["--experimental-acp"])],
-                               installHint: "未检测到 agy 或 gemini", loginCommand: "agy login")
+                               installHint: L("agy or gemini not found", zh: "未检测到 agy 或 gemini"), loginCommand: "agy login")
         }
     }
 }

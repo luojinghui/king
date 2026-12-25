@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import FileOneCore
 
 /// Settings panes (spec 08 §1–2), in navigation order.
 enum SettingsPane: String, CaseIterable, Identifiable {
@@ -7,15 +8,15 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .general: return "通用"
-        case .appearance: return "外观与主题"
-        case .library: return "空间"
-        case .projects: return "项目"
-        case .reading: return "阅读"
-        case .board: return "画板"
+        case .general: return L("General", zh: "通用")
+        case .appearance: return L("Appearance & Theme", zh: "外观与主题")
+        case .library: return L("Space", zh: "空间")
+        case .projects: return L("Project", zh: "项目")
+        case .reading: return L("Reading", zh: "阅读")
+        case .board: return L("Board", zh: "画板")
         case .ai: return "AI"
-        case .keys: return "快捷键"
-        case .about: return "关于"
+        case .keys: return L("Shortcuts", zh: "快捷键")
+        case .about: return L("About", zh: "关于")
         }
     }
     var symbol: String {
@@ -41,11 +42,13 @@ struct SettingsView: View {
 
     var body: some View {
         let colors = theme.colors
+        let _ = settings.language
         HStack(spacing: 0) {
             nav
                 .frame(width: 196)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .background(colors.side)
+                .background(colors.side.chromeSurface())
+                .background(WindowBackdrop(solid: colors.side))
             Rectangle().fill(Color.chromeLine).frame(width: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

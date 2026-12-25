@@ -7,9 +7,10 @@
 //    `__foGetMarkdown`, `__foGetAnchor`, `__foSetCentered`, `__foScrollToHeading`.
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx } from '@milkdown/kit/core';
-import { TextSelection } from '@milkdown/kit/prose/state';
+import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
 import { undo, redo, undoDepth, redoDepth } from '@milkdown/kit/prose/history';
-import type { EditorView } from '@milkdown/kit/prose/view';
+import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view';
+import { $prose } from '@milkdown/kit/utils';
 import '@milkdown/crepe/theme/common/prosemirror.css';
 import '@milkdown/crepe/theme/common/reset.css';
 import '@milkdown/crepe/theme/common/block-edit.css';
@@ -31,6 +32,7 @@ import { bootSurface, ensureElement, setZoom } from '../shared/boot';
 import { applyTheme, isThemeKey } from '../tokens';
 import { DomFinder } from '../shared/find';
 import { debounce, throttle } from '../shared/debounce';
+import { setUiLang, tr } from '../shared/i18n';
 
 interface Anchor { index: number; offset: number; text: string; y: number }
 interface LegacyInit { markdown: string; centered?: boolean; anchor?: Anchor | null }
@@ -211,6 +213,21 @@ function onMarkdownUpdated() {
   if (finder.active) refreshFind();
 }
 
+// ---------- title placeholder ----------
+/** New documents start with an empty H1: show the default title there until the user types one. */
+const titlePlaceholder = $prose(() => new Plugin({
+  key: new PluginKey('KING_TITLE_PLACEHOLDER'),
+  props: {
+    decorations: (state) => {
+      const first = state.doc.firstChild;
+      if (first?.type.name !== 'heading' || first.attrs.level !== 1 || first.content.size > 0) return null;
+      return DecorationSet.create(state.doc, [
+        Decoration.node(0, first.nodeSize, { class: 'king-title-placeholder', 'data-title': tr('Untitled', '未命名文档') }),
+      ]);
+    },
+  },
+}));
+
 // ---------- mount ----------
 async function mount(text: string, anchor?: Anchor | null): Promise<void> {
   const seq = ++loadSeq;
@@ -229,8 +246,9 @@ async function mount(text: string, anchor?: Anchor | null): Promise<void> {
     defaultValue: text,
     preserveSource: true,
     features: { [Crepe.Feature.Latex]: false, [Crepe.Feature.AI]: false, [Crepe.Feature.TopBar]: false },
-    featureConfigs: { [Crepe.Feature.Placeholder]: { text: legacy ? 'Type / for commands' : '输入 / 插入内容', mode: 'doc' } },
+    featureConfigs: { [Crepe.Feature.Placeholder]: { text: legacy ? 'Type / for commands' : tr('Type / to insert', '输入 / 插入内容'), mode: 'doc' } },
   });
+  if (!legacy) c.editor.use(titlePlaceholder);
   c.on((l) => l.markdownUpdated(() => { if (c === crepe && baseline !== null) onMarkdownUpdated(); }));
   crepe = c;
   if (anchor) editorEl.style.visibility = 'hidden';
@@ -273,7 +291,7 @@ function setHeader(h: DocHeader | undefined) {
     meta.textContent = h.meta;
     const flag = document.createElement('span');
     flag.className = 'editing-flag';
-    flag.textContent = h.editingLabel || '编辑中 · 自动保存草稿';
+    flag.textContent = h.editingLabel || tr('Editing · drafts autosave', '编辑中 · 自动保存草稿');
     headerEl.append(clock, meta, flag);
   }
   coverEl.hidden = !h?.cover;
@@ -317,6 +335,7 @@ bridge.onMessage((msg: IncomingMessage) => {
   switch (msg.type) {
     case 'doc.load': {
       if (msg.kind !== 'markdown') return undefined;
+      setUiLang(msg.locale);
       docId = msg.id; rev = msg.rev;
       if (isThemeKey(msg.theme)) themeKey = msg.theme;
       applyTheme(themeKey, msg.dark);

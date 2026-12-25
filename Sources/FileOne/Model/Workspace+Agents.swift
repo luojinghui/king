@@ -1,5 +1,6 @@
 import AppKit
 import KingServices
+import FileOneCore
 
 /// AI anywhere (spec/v7/14-agents.md §2, §3): what the dock talks about, getting back to a conversation's
 /// place, and the 「AI 优先」 rules for documents being edited.
@@ -10,7 +11,7 @@ extension Workspace {
         case .document(let url):
             return AgentAnchor(kind: .document, path: url.path, name: url.lastPathComponent)
         case .folder(let url):
-            let name = url.standardizedFileURL.path == libraryRoot.rootURL.standardizedFileURL.path ? "空间" : url.lastPathComponent
+            let name = url.standardizedFileURL.path == libraryRoot.rootURL.standardizedFileURL.path ? L("Space", zh: "空间") : url.lastPathComponent
             return AgentAnchor(kind: .folder, path: url.path, name: name)
         case .project(let id, let sel):
             guard let p = project(id) else { return nil }
@@ -109,7 +110,7 @@ extension Workspace {
     /// 「恢复」: puts the overwritten text back as an unsaved draft.
     func restoreOverwrittenDraft(file: URL, backup: URL) {
         guard let text = try? String(contentsOf: backup, encoding: .utf8) else {
-            errorMessage = "备份已不存在。"
+            errorMessage = L("The backup no longer exists.", zh: "备份已不存在。")
             return
         }
         if location.documentURL?.standardizedFileURL != file.standardizedFileURL {

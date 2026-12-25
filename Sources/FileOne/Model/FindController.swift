@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import FileOneCore
 
 /// Something the ⌘F find bar can search: a document viewer, an editor, later a gallery or board.
 @MainActor
@@ -29,7 +30,7 @@ final class FindController {
     /// Bumped to focus the field and select its text (⌘F while open).
     private(set) var focusRequest = 0
     /// Label after the count, e.g. 「当前文档」.
-    var scope = "当前文档"
+    var scope = L("Current Document", zh: "当前文档")
 
     /// A target registered by the visible content (gallery, board, …) wins over `resolveTarget`.
     @ObservationIgnored weak var registeredTarget: (any FindTarget)?
@@ -42,8 +43,8 @@ final class FindController {
 
     var statusText: String {
         guard !query.isEmpty, let count else { return "" }
-        if count == FindCount.unknown { return "找到" }
-        if count == 0 { return "无结果" }
+        if count == FindCount.unknown { return L("Found", zh: "找到") }
+        if count == 0 { return L("No Results", zh: "无结果") }
         return "\(index + 1) / \(count)"
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -27,7 +28,7 @@ public final class ChatAPIClient: AIAgentClient {
 
     public func newSession(cwd: URL) async throws -> AIAgentSession {
         let model = configuration.model
-        let option = ACPConfigOption(id: "model", name: "模型", category: "model", currentValue: model,
+        let option = ACPConfigOption(id: "model", name: L("Model", zh: "模型"), category: "model", currentValue: model,
                                      choices: [.init(value: model, name: model, description: nil)])
         return AIAgentSession(id: UUID().uuidString, options: [option], commands: [])
     }
@@ -115,8 +116,8 @@ public final class ChatAPIClient: AIAgentClient {
         } catch {
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { return "cancelled" }
             if let error = error as? AIError { throw error }
-            if (error as? URLError)?.code == .timedOut { throw AIError.timeout("API 请求") }
-            throw AIError.rpc(code: -1, message: "无法连接 API，请检查网络与服务地址。")
+            if (error as? URLError)?.code == .timedOut { throw AIError.timeout(L("API request", zh: "API 请求")) }
+            throw AIError.rpc(code: -1, message: L("Couldn’t connect to the API. Check the network and service URL.", zh: "无法连接 API，请检查网络与服务地址。"))
         }
         if Task.isCancelled { return "cancelled" }
         if reason == "length" { return "max_tokens" }
@@ -129,7 +130,7 @@ public final class ChatAPIClient: AIAgentClient {
 /// Decodes one payload per SSE data line, or a single JSON reply for providers that ignore stream=true.
 /// URLSession serializes these callbacks on its delegate queue.
 private final class ChatResponse: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    static let invalid = AIError.rpc(code: -1, message: "API 未返回有效的对话内容，请检查服务地址、模型与 Chat Completions 兼容性。")
+    static let invalid = AIError.rpc(code: -1, message: L("The API did not return valid conversation content. Check the service URL, model, and Chat Completions compatibility.", zh: "API 未返回有效的对话内容，请检查服务地址、模型与 Chat Completions 兼容性。"))
     private let sink: AsyncThrowingStream<Data, Error>.Continuation
     private let lines = LineBuffer()
     private var json: Data?
@@ -149,11 +150,11 @@ private final class ChatResponse: NSObject, URLSessionDataDelegate, @unchecked S
         guard (200..<300).contains(code) else {
             // A provider's error body may echo the token or private request content.
             let hint: String = switch code {
-            case 401, 403: "请检查 API Key 和模型访问权限"
-            case 429: "请求过于频繁或额度不足，请稍后重试或检查额度"
-            default: "请检查服务地址和模型"
+            case 401, 403: L("Check the API Key and model access", zh: "请检查 API Key 和模型访问权限")
+            case 429: L("Too many requests or insufficient quota. Try again later or check quota", zh: "请求过于频繁或额度不足，请稍后重试或检查额度")
+            default: L("Check the service URL and model", zh: "请检查服务地址和模型")
             }
-            sink.finish(throwing: AIError.rpc(code: code, message: "API 请求失败（HTTP \(code)），\(hint)。"))
+            sink.finish(throwing: AIError.rpc(code: code, message: L("API request failed (HTTP \(code)), \(hint).", zh: "API 请求失败（HTTP \(code)），\(hint)。")))
             completionHandler(.cancel)
             return
         }
@@ -165,7 +166,7 @@ private final class ChatResponse: NSObject, URLSessionDataDelegate, @unchecked S
         // Bound malformed responses, including an endless SSE line without a newline.
         bytesReceived += data.count
         guard bytesReceived <= 32 * 1024 * 1024 else {
-            sink.finish(throwing: AIError.rpc(code: -1, message: "API 响应超过 32 MB，已停止接收。"))
+            sink.finish(throwing: AIError.rpc(code: -1, message: L("API response exceeded 32 MB; stopped receiving.", zh: "API 响应超过 32 MB，已停止接收。")))
             dataTask.cancel()
             return
         }

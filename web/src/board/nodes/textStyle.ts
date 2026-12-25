@@ -1,6 +1,7 @@
 // Free text nodes: font size / weight presets and the auto-fit box (width hugs the longest line).
 import type { NodeOf } from '../model';
 import { plainLines, toHtml } from './richMarkdown';
+import { tr } from '../../shared/i18n';
 
 type TextNode = NodeOf<'text'>;
 
@@ -10,10 +11,10 @@ const SUB_SIZE = 13, SUB_LINE = 1.4, SUB_GAP = 6;
 
 /** Heading presets (标题级别). A node matches a preset when both size and weight agree. */
 export const TEXT_LEVELS = [
-  { key: 'h1', label: '大标题', size: 44, bold: true },
-  { key: 'h2', label: '标题', size: 30, bold: true },
-  { key: 'h3', label: '小标题', size: 22, bold: true },
-  { key: 'p', label: '正文', size: 16, bold: false },
+  { key: 'h1', label: tr('Heading', '大标题'), size: 44, bold: true },
+  { key: 'h2', label: tr('Title', '标题'), size: 30, bold: true },
+  { key: 'h3', label: tr('Subhead', '小标题'), size: 22, bold: true },
+  { key: 'p', label: tr('Body', '正文'), size: 16, bold: false },
 ] as const;
 
 /** Sizes the −/+ buttons step through. */

@@ -49,22 +49,22 @@ struct AIOutputSection: View {
 
     private var actions: some View {
         HStack(spacing: 2) {
-            AIIconButton(symbol: "plus.forwardslash.minus", help: assistant.diffVisible ? "关闭差异" : "查看差异",
+            AIIconButton(symbol: "plus.forwardslash.minus", help: assistant.diffVisible ? L("Close diff", zh: "关闭差异") : L("View Diff", zh: "查看差异"),
                          isOn: assistant.diffVisible, disabled: conversation.primaryDiffPath == nil) {
                 assistant.diffVisible.toggle()
             }
             AIHistoryMenu(assistant: assistant, conversation: conversation)
-            AIIconButton(symbol: "square.and.pencil", help: "新对话", disabled: conversation.isBlank) {
+            AIIconButton(symbol: "square.and.pencil", help: L("New Chat", zh: "新对话"), disabled: conversation.isBlank) {
                 assistant.newDockConversation()
             }
-            AIIconButton(symbol: "arrow.up.forward.square", help: "在 Agents 中打开", disabled: conversation.isBlank) {
+            AIIconButton(symbol: "arrow.up.forward.square", help: L("Open in Agents", zh: "在 Agents 中打开"), disabled: conversation.isBlank) {
                 assistant.close()
                 Workspace.shared.go(.agent(conversation.id))
             }
             Rectangle().fill(Color.primary.opacity(0.14)).frame(width: 1, height: 14).padding(.horizontal, 4)
             AIIconButton(symbol: assistant.panelLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                         help: assistant.panelLarge ? "恢复高度" : "更高") { toggleLarge() }
-            AIIconButton(symbol: "chevron.down", help: "收起") {
+                         help: assistant.panelLarge ? L("Restore height", zh: "恢复高度") : L("Taller", zh: "更高")) { toggleLarge() }
+            AIIconButton(symbol: "chevron.down", help: L("Collapse", zh: "收起")) {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { assistant.panelExpanded = false }
             }
         }
@@ -113,9 +113,9 @@ struct AIOutputSection: View {
                     }
             )
             .simultaneousGesture(TapGesture(count: 2).onEnded { toggleLarge() })
-            .hoverTip("拖动调整高度，双击切换更高")
+            .hoverTip(L("Drag to resize, double-click for taller", zh: "拖动调整高度，双击切换更高"))
             .accessibilityElement()
-            .accessibilityLabel("调整 AI 输出高度")
+            .accessibilityLabel(L("Resize AI output", zh: "调整 AI 输出高度"))
             .accessibilityAdjustableAction { dir in
                 let step = dir == .increment ? 0.1 : -0.1
                 assistant.panelLarge = false
@@ -139,14 +139,14 @@ struct AISummaryLabel: View {
             switch conversation.summary {
             case .working(let verb, let target):
                 ProgressView().controlSize(.mini)
-                Text("正在\(verb)").foregroundStyle(.secondary)
+                Text(L("\(verb)…", zh: "正在\(verb)")).foregroundStyle(.secondary)
                 if let target { Text(target).fontWeight(.medium).lineLimit(1).truncationMode(.middle) }
             case .changed(let name, let added, let deleted, let lineDiff):
-                Text("已修改").foregroundStyle(.secondary)
+                Text(L("Modified", zh: "已修改")).foregroundStyle(.secondary)
                 Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                 if lineDiff { AIChangeStat(added: added, deleted: deleted) }
             case .changedMany(let count, let added, let deleted):
-                Text("改了 \(count) 个文件").foregroundStyle(.secondary)
+                Text(L("Changed \(count) files", zh: "改了 \(count) 个文件")).foregroundStyle(.secondary)
                 AIChangeStat(added: added, deleted: deleted)
             case .title(let t):
                 Text(t).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
@@ -182,14 +182,14 @@ struct AIHistoryMenu: View {
         let other = assistant.summaries.filter { $0.anchor.placeKey != key }.prefix(8)
         Menu {
             if !here.isEmpty {
-                Section("此处") { ForEach(Array(here)) { row($0) } }
+                Section(L("Here", zh: "此处")) { ForEach(Array(here)) { row($0) } }
             }
             if !other.isEmpty {
-                Section("最近") { ForEach(Array(other)) { row($0) } }
+                Section(L("Recents", zh: "最近")) { ForEach(Array(other)) { row($0) } }
             }
-            if here.isEmpty && other.isEmpty { Text("暂无对话") }
+            if here.isEmpty && other.isEmpty { Text(L("No conversations", zh: "暂无对话")) }
             Divider()
-            Button("全部…") { assistant.close(); Workspace.shared.go(.agents) }
+            Button(L("All…", zh: "全部…")) { assistant.close(); Workspace.shared.go(.agents) }
         } label: {
             AIIconLabel(symbol: "clock.arrow.circlepath", hovering: hovering)
         }
@@ -198,7 +198,7 @@ struct AIHistoryMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .onHover { hovering = $0 }
-        .hoverTip("历史")
+        .hoverTip(L("History", zh: "历史"))
     }
 
     private func row(_ s: AgentSummary) -> some View {
@@ -232,7 +232,7 @@ struct AITranscript: View {
                     AIChangesLine(conversation: conversation, onDiff: onDiff)
                 }
                 if !live, conversation.status == .interrupted {
-                    Button("继续") { conversation.resumeInterrupted() }
+                    Button(L("Continue", zh: "继续")) { conversation.resumeInterrupted() }
                         .controlSize(.small)
                 }
             }
@@ -253,7 +253,7 @@ struct AITranscript: View {
 /// Shown when the panel is opened before anything was asked.
 struct AIEmptyTranscript: View {
     var body: some View {
-        Text("有什么可以帮你？").font(.ui(size: 13)).foregroundStyle(.tertiary)
+        Text(L("How can I help?", zh: "有什么可以帮你？")).font(.ui(size: 13)).foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
     }
@@ -302,7 +302,7 @@ struct AIItemView: View, Equatable {
                 Text(item.text).font(.ui(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
-                Text(live ? "思考中…" : "思考").font(.ui(size: 12)).foregroundStyle(.tertiary)
+                Text(live ? L("Thinking…", zh: "思考中…") : L("Think", zh: "思考")).font(.ui(size: 12)).foregroundStyle(.tertiary)
             }
         case .tool(let call):
             AIToolRow(call: call)
@@ -317,7 +317,7 @@ struct AIItemView: View, Equatable {
             HStack(spacing: 4) {
                 Text(item.text).foregroundStyle(.secondary)
                 Text("·").foregroundStyle(.tertiary)
-                Button("恢复") {
+                Button(L("Restore", zh: "恢复")) {
                     Workspace.shared.restoreOverwrittenDraft(file: URL(fileURLWithPath: file), backup: URL(fileURLWithPath: backup))
                 }
                 .buttonStyle(.link)
@@ -353,26 +353,26 @@ struct AIToolRow: View {
     }
 
     private var verb: String {
-        if call.status == "failed" { return Self.doing(call) + "失败" }
+        if call.status == "failed" { return Self.doing(call) + L("Failed", zh: "失败") }
         return Self.doing(call)
     }
 
     static func doing(_ call: ACPToolCall) -> String {
         switch call.kind {
-        case "read": return "读取"
-        case "edit": return "编辑"
-        case "delete": return "删除"
-        case "move": return "移动"
-        case "search": return "搜索"
-        case "execute": return "执行"
-        case "fetch": return "获取"
-        case "think": return "思考"
-        default: return call.title ?? "工具"
+        case "read": return L("Read", zh: "读取")
+        case "edit": return L("Edit", zh: "编辑")
+        case "delete": return L("Delete", zh: "删除")
+        case "move": return L("Move", zh: "移动")
+        case "search": return L("Search", zh: "搜索")
+        case "execute": return L("Run", zh: "执行")
+        case "fetch": return L("Fetch", zh: "获取")
+        case "think": return L("Think", zh: "思考")
+        default: return call.title ?? L("Tool", zh: "工具")
         }
     }
 
     private var target: String? {
-        if call.paths.count > 1 { return "\(URL(fileURLWithPath: call.paths[0]).lastPathComponent) 等 \(call.paths.count) 个文件" }
+        if call.paths.count > 1 { return L("\(URL(fileURLWithPath: call.paths[0]).lastPathComponent) · \(call.paths.count) files", zh: "\(URL(fileURLWithPath: call.paths[0]).lastPathComponent) 等 \(call.paths.count) 个文件") }
         if let p = call.paths.first { return URL(fileURLWithPath: p).lastPathComponent }
         guard call.kind != nil, let t = call.title, !t.isEmpty else { return nil }
         return t
@@ -389,7 +389,7 @@ struct AIWorkingIndicator: View {
     var body: some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text(phase == .queued ? "排队中…" : phase == .connecting ? "正在连接…" : phase == .cancelling ? "正在停止…" : "正在生成…")
+            Text(phase == .queued ? L("Queued…", zh: "排队中…") : phase == .connecting ? L("Connecting…", zh: "正在连接…") : phase == .cancelling ? L("Stopping…", zh: "正在停止…") : L("Generating…", zh: "正在生成…"))
                 .font(.ui(size: 11.5)).foregroundStyle(.tertiary)
         }
     }
@@ -409,11 +409,11 @@ struct AIDiffView: View {
         let change = conversation.changes.first { $0.path == path }
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("AI 修改").font(.ui(size: 12.5)).foregroundStyle(.secondary)
+                Text(L("AI edits", zh: "AI 修改")).font(.ui(size: 12.5)).foregroundStyle(.secondary)
                 Text(name).font(.ui(size: 12.5, weight: .semibold)).lineLimit(1)
                 if let change { AIChangeStat(added: change.added, deleted: change.deleted) }
                 Spacer()
-                Button("关闭差异", action: close).controlSize(.small)
+                Button(L("Close diff", zh: "关闭差异"), action: close).controlSize(.small)
             }
             .padding(.horizontal, 20)
             .frame(height: 44)

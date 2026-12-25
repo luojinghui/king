@@ -257,11 +257,11 @@ public enum GitParsing {
 
     /// In-progress operation from marker files in the git directory.
     public static func operation(existing names: Set<String>) -> String? {
-        if names.contains("rebase-merge") || names.contains("rebase-apply") { return "变基中" }
-        if names.contains("MERGE_HEAD") { return "合并中" }
-        if names.contains("CHERRY_PICK_HEAD") { return "拣选中" }
-        if names.contains("REVERT_HEAD") { return "还原中" }
-        if names.contains("BISECT_LOG") { return "二分查找中" }
+        if names.contains("rebase-merge") || names.contains("rebase-apply") { return L("Rebasing", zh: "变基中") }
+        if names.contains("MERGE_HEAD") { return L("Merging", zh: "合并中") }
+        if names.contains("CHERRY_PICK_HEAD") { return L("Cherry-picking", zh: "拣选中") }
+        if names.contains("REVERT_HEAD") { return L("Reverting", zh: "还原中") }
+        if names.contains("BISECT_LOG") { return L("Bisecting", zh: "二分查找中") }
         return nil
     }
 }

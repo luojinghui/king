@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// Codex through its own app server (`codex app-server`, JSON-RPC over stdio), so any `codex` install works
 /// without the codex-acp adapter (spec/v7/13-ai.md §1). Threads map to sessions; events are translated
@@ -38,7 +39,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
     private var skills: [String: String] = [:]   // name → path
     private var threads: [String: ThreadState] = [:]
 
-    static let builtinCommands = [ACPCommand(name: "compact", description: "压缩对话上下文")]
+    static let builtinCommands = [ACPCommand(name: "compact", description: L("Compact conversation context", zh: "压缩对话上下文"))]
 
     public static func start(_ status: AIAgentStatus, cwd: URL, path: [String], handlers: AIAgentHandlers) async throws -> CodexAppServerClient {
         let process = try AgentProcess.launch(status, cwd: cwd, path: path)
@@ -87,7 +88,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             "clientInfo": .object(["name": .string("king"), "title": .string("King"), "version": .string(ACPClient.appVersion)]),
             "capabilities": .null,
         ])
-        _ = try await withTimeout(ACPClient.startTimeout, "连接 Codex ") { try await self.rpc.request("initialize", params) }
+        _ = try await withTimeout(ACPClient.startTimeout, L("Connecting to Codex ", zh: "连接 Codex ")) { try await self.rpc.request("initialize", params) }
         rpc.notify("initialized")
         // Ask for the models now, while the UI is still getting ready to open a session.
         let t = Task<Void, Error> { [weak self] in try await self?.fetchModels() }
@@ -122,7 +123,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
     }
 
     private func fetchModels() async throws {
-        let r = try await withTimeout(ACPClient.startTimeout, "读取模型列表") { try await self.rpc.request("model/list", .object([:])) }
+        let r = try await withTimeout(ACPClient.startTimeout, L("Loading model list", zh: "读取模型列表")) { try await self.rpc.request("model/list", .object([:])) }
         let list = Self.parseModels(r)
         lock.withLock {
             if !list.isEmpty || models.isEmpty { models = list }
@@ -134,14 +135,14 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
         // Model list, skills and the thread (Codex starts MCP servers for it: seconds) load side by side.
         async let modelsLoaded: Void = loadModels()
         async let commandsLoaded = loadSkills(cwd: cwd)
-        let r = try await withTimeout(ACPClient.startTimeout, "创建会话") {
+        let r = try await withTimeout(ACPClient.startTimeout, L("Creating session", zh: "创建会话")) {
             try await self.rpc.request("thread/start", .object([
                 "cwd": .string(cwd.path),
                 "approvalPolicy": .string("on-request"),
                 "sandbox": .string("workspace-write"),
             ]))
         }
-        guard let id = r["thread"]?["id"]?.stringValue else { throw AIError.rpc(code: 0, message: "Codex 没有返回会话") }
+        guard let id = r["thread"]?["id"]?.stringValue else { throw AIError.rpc(code: 0, message: L("Codex did not return a session", zh: "Codex 没有返回会话")) }
         try await modelsLoaded
         let commands = await commandsLoaded
         let model = r["model"]?.stringValue ?? lock.withLock { models.first?.id } ?? ""
@@ -160,7 +161,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
         // Model list, skills and the thread (Codex starts MCP servers for it: seconds) load side by side.
         async let modelsLoaded: Void = loadModels()
         async let commandsLoaded = loadSkills(cwd: cwd)
-        let r = try await withTimeout(ACPClient.startTimeout, "恢复会话") {
+        let r = try await withTimeout(ACPClient.startTimeout, L("Restoring session", zh: "恢复会话")) {
             try await self.rpc.request("thread/resume", .object([
                 "threadId": .string(id),
                 "cwd": .string(cwd.path),
@@ -186,7 +187,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
         let fetch: @Sendable () async throws -> JSONValue = {
             try await rpc.request("skills/list", .object(["cwds": .array([.string(cwd.path)])]))
         }
-        guard let r = try? await withTimeout(15, "读取 skills", fetch) else { return Self.builtinCommands }
+        guard let r = try? await withTimeout(15, L("Loading skills", zh: "读取 skills"), fetch) else { return Self.builtinCommands }
         var found: [String: String] = [:]
         var commands = Self.builtinCommands
         for entry in r["data"]?.arrayValue ?? [] {
@@ -260,7 +261,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             let rest = parts.count > 1 ? String(parts[1]) : ""
             if name == "compact" {
                 _ = try await rpc.request("thread/compact/start", .object(["threadId": .string(session)]))
-                handlers.update(session, .message("已请求压缩上下文。"))
+                handlers.update(session, .message(L("Context compaction requested.", zh: "已请求压缩上下文。")))
                 return "end_turn"
             }
             if let path = lock.withLock({ skills[name] }) {
@@ -285,7 +286,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             threads[session]?.lastMessageItem = nil
         }
         let r = try await rpc.request("turn/start", .object(params))
-        guard let turnID = r["turn"]?["id"]?.stringValue else { throw AIError.rpc(code: 0, message: "Codex 没有开始回复") }
+        guard let turnID = r["turn"]?["id"]?.stringValue else { throw AIError.rpc(code: 0, message: L("Codex did not start a reply", zh: "Codex 没有开始回复")) }
         return try await withCheckedThrowingContinuation { c in
             lock.lock()
             if let done = threads[session]?.finished.removeValue(forKey: turnID) {
@@ -383,7 +384,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             case "interrupted":
                 finishTurn(thread, turn: id, .success("cancelled"))
             case "failed":
-                let msg = turn["error"]?["message"]?.stringValue ?? lock.withLock { threads[thread]?.lastError } ?? "Codex 回复失败"
+                let msg = turn["error"]?["message"]?.stringValue ?? lock.withLock { threads[thread]?.lastError } ?? L("Codex reply failed", zh: "Codex 回复失败")
                 finishTurn(thread, turn: id, .failure(AIError.rpc(code: 0, message: msg)))
             default:
                 finishTurn(thread, turn: id, .success("end_turn"))
@@ -432,8 +433,8 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
     /// Approval requests go to the app's permission handler (which allows everything, spec §3).
     func request(_ method: String, _ p: JSONValue) async -> Result<JSONValue, JSONRPCConnection.RPCError> {
         let thread = p["threadId"]?.stringValue ?? p["conversationId"]?.stringValue ?? ""
-        let allow = ACPPermissionOption(id: "accept", name: "允许", kind: "allow_once")
-        let reject = ACPPermissionOption(id: "decline", name: "拒绝", kind: "reject_once")
+        let allow = ACPPermissionOption(id: "accept", name: L("Allow", zh: "允许"), kind: "allow_once")
+        let reject = ACPPermissionOption(id: "decline", name: L("Deny", zh: "拒绝"), kind: "reject_once")
         switch method {
         case "item/fileChange/requestApproval":
             let item = p["itemId"]?.stringValue ?? ""
@@ -448,7 +449,7 @@ public final class CodexAppServerClient: AIAgentClient, @unchecked Sendable {
             let paths = p["fileChanges"]?.objectValue.map { Array($0.keys) } ?? []
             let ok = await handlers.permission(thread, ACPToolCall(id: p["callId"]?.stringValue ?? "", kind: "edit", paths: paths), [allow, reject]) == "accept"
             return .success(.object(["decision": ok ? .string("approved")
-                                                    : .object(["denied": .object(["rejection": .string("用户正在手动编辑该文件")])])]))
+                                                    : .object(["denied": .object(["rejection": .string(L("The user is editing this file manually", zh: "用户正在手动编辑该文件"))])])]))
         case "execCommandApproval":
             return .success(.object(["decision": .string("approved")]))
         default:

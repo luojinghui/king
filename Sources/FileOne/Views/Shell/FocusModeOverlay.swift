@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// Window focus mode chrome (spec 01 §5): a translucent button group at the top right
 /// (0.5 opacity, 1 on hover) and the optional floating outline below it.
@@ -11,7 +12,7 @@ struct FocusModeOverlay: View {
     static let buttonSize: CGFloat = 30
 
     static func showsOutlineButton(_ s: DocumentSession) -> Bool { s.hasOutline }
-    static func showsEditButton(_ s: DocumentSession) -> Bool { s.canEdit && !s.isLive }
+    static func showsEditButton(_ s: DocumentSession) -> Bool { (s.canEdit && !s.isLive) || s.canEditMedia }
 
     static let groupSpacing: CGFloat = 8
 
@@ -44,24 +45,24 @@ struct FocusModeOverlay: View {
             if Self.showsEditButton(session) {
                 pill {
                     if session.isManualEditing {
-                        ToolbarButton(symbol: "checkmark", help: "完成 ⌘↩", kind: .primary) { workspace.completeEditing(session) }
+                        ToolbarButton(symbol: "checkmark", help: L("Done ⌘↩", zh: "完成 ⌘↩"), kind: .primary) { workspace.completeEditing(session) }
                     } else {
-                        ToolbarButton(symbol: EditPencilIcon.symbol, help: "编辑 ⌘E") { workspace.beginEditing(session) }
+                        ToolbarButton(symbol: EditPencilIcon.symbol, help: L("Edit ⌘E", zh: "编辑 ⌘E")) { workspace.beginEditing(session) }
                     }
                 }
             }
             pill {
                 // Plain icon rather than the toolbar's gradient capsule, to stay quiet in full screen.
-                ToolbarButton(symbol: "sparkle", help: ai.isOpen ? "收起 AI ⌘J" : "AI 助手 ⌘J", isOn: ai.isOpen) {
+                ToolbarButton(symbol: "sparkle", help: ai.isOpen ? L("Hide AI ⌘J", zh: "收起 AI ⌘J") : L("AI Assistant ⌘J", zh: "AI 助手 ⌘J"), isOn: ai.isOpen) {
                     ai.toggle()
                 }
                 if Self.showsOutlineButton(session) {
-                    ToolbarButton(symbol: "list.bullet.indent", help: "大纲", isOn: workspace.focusOutlineVisible) {
+                    ToolbarButton(symbol: "list.bullet.indent", help: L("Outline", zh: "大纲"), isOn: workspace.focusOutlineVisible) {
                         workspace.focusOutlineVisible.toggle()
                     }
                 }
                 ToolbarButton(symbol: "arrow.down.right.and.arrow.up.left",
-                              help: workspace.isNativeFullScreen ? "退出全屏 esc" : "退出聚焦 esc") {
+                              help: workspace.isNativeFullScreen ? L("Exit Full Screen esc", zh: "退出全屏 esc") : L("Exit Focus esc", zh: "退出聚焦 esc")) {
                     workspace.exitFocusMode()
                 }
             }
@@ -74,14 +75,12 @@ struct FocusModeOverlay: View {
     private func pill<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 2, content: content)
             .padding(4)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
+            .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), shadow: 0.1, radius: 12, y: 6)
     }
 
     private var outlinePanel: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("大纲")
+            Text(L("Outline", zh: "大纲"))
                 .font(.ui(size: 11, weight: .semibold))
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 8)
@@ -92,8 +91,6 @@ struct FocusModeOverlay: View {
         .frame(width: LayoutMetrics.focusOutlineWidth)
         .frame(maxHeight: 460)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.08), radius: 12, y: 6)
+        .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), stroke: 0.1, shadow: 0.08, radius: 12, y: 6)
     }
 }

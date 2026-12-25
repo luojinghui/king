@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import FileOneCore
 @testable import KingServices
 
 @Suite struct ContentSearchTests {
@@ -60,7 +61,7 @@ import Foundation
         let re = try run(files, "^peer\\.\\w+$", .init(regex: true))
         #expect(re.totalMatches == 1)
         #expect(re.files[0].matches[0].line == 3 && re.files[0].matches[0].after.isEmpty)
-        #expect(throws: ContentMatcher.Failure.invalidRegex("无效的正则表达式")) {
+        #expect(throws: ContentMatcher.Failure.invalidRegex(L("Invalid regular expression", zh: "无效的正则表达式"))) {
             _ = try ContentMatcher(query: "(", options: .init(regex: true))
         }
     }

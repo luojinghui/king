@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// Thumbnail area of a card, by type (spec 02 §3.2). Shows a type placeholder until the summary
 /// arrives or when it fails.
@@ -207,7 +208,7 @@ struct FolderVisual: View {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("\(item.childCount ?? summary?.childCount ?? 0)")
                     .font(.system(size: 30, weight: .semibold))
-                Text("项").font(.system(size: 11, weight: .medium)).opacity(0.85)
+                Text(L("items", zh: "项")).font(.system(size: 11, weight: .medium)).opacity(0.85)
             }
             .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
             Spacer()

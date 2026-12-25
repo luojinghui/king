@@ -51,6 +51,15 @@ struct DocumentContentView: View {
     }
 
     @ViewBuilder private var viewer: some View {
+        if let editor = session.mediaEditor {
+            MediaEditorView(session: session, editor: editor)
+                .id(ObjectIdentifier(editor))
+        } else {
+            plainViewer
+        }
+    }
+
+    @ViewBuilder private var plainViewer: some View {
         switch session.kind {
         case .markdown:
             WebContentView(session: session, source: session.renderedMarkdown ?? "", isMarkdown: true,
@@ -116,9 +125,9 @@ struct DocumentBanners: View {
                 Banner(symbol: "exclamationmark.triangle.fill", tint: .orange,
                        text: "“\(session.displayName)” was moved or deleted. Your open content is kept.") {
                     Button("Save As…") { workspace.saveAs(session) }
-                    Button("关闭") {
-                        if !session.isDirty || Dialogs.confirm("放弃“\(session.displayName)”的修改并关闭？",
-                                                               info: "文件已不在磁盘上，修改将会丢失。", ok: "关闭") {
+                    Button(L("Close", zh: "关闭")) {
+                        if !session.hasUnsavedChanges || Dialogs.confirm(L("Discard changes to “\(session.displayName)” and close?", zh: "放弃“\(session.displayName)”的修改并关闭？"),
+                                                               info: L("The file is no longer on disk. Changes will be lost.", zh: "文件已不在磁盘上，修改将会丢失。"), ok: L("Close", zh: "关闭")) {
                             workspace.leaveDocument(session)
                         }
                     }
@@ -197,8 +206,7 @@ struct ZoomPill: View {
             stepButton("plus", label: "Zoom In", delta: Self.step, disabled: zoom >= Self.range.upperBound - 0.001)
         }
         .padding(.horizontal, 4)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+        .floatingSurface(Capsule(), lineWidth: 1, shadow: 0, radius: 0, y: 0)
     }
 
     private func stepButton(_ symbol: String, label: String, delta: Double, disabled: Bool) -> some View {

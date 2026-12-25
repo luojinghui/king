@@ -13,6 +13,7 @@ import { boxOf, inside, intersects, isResizable, membersOf, regionFit, resizeBox
 import { TOOL_KEYS } from './tools';
 import { parseSeqKey, partAt } from '../diagrams/seqEdit';
 import { findTopic, isWithin } from '../diagrams/mind';
+import { tr } from '../../shared/i18n';
 
 export interface InteractionUI { marquee: Signal<Box | null>; dropLabel: Signal<string | null> }
 
@@ -399,7 +400,7 @@ export function attachInteraction(ctl: Controller, el: HTMLElement, ui: Interact
     if (!k) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-    ui.dropLabel.value = k === 'files' ? '松开：复制到画板「附件」并引用' : '松开：在画板中引用';
+    ui.dropLabel.value = k === 'files' ? tr('Drop: copy to Attachments and reference', '松开：复制到画板「附件」并引用') : tr('Drop: reference on the board', '松开：在画板中引用');
   }
   function dragLeave(e: DragEvent) {
     const r = e.relatedTarget as Node | null;

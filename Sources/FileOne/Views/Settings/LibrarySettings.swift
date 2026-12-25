@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import KingServices
+import FileOneCore
 
 extension Notification.Name {
     /// Posted after the library root changed (moved or switched); `object` is the new root URL.
@@ -16,40 +17,40 @@ struct LibraryPane: View {
     private var cacheURL: URL { KingDirectories.standard.caches }
 
     var body: some View {
-        PaneHeader(title: "空间", subtitle: "空间是磁盘上真实的文件夹")
+        PaneHeader(title: L("Space", zh: "空间"), subtitle: L("A Space is a real folder on disk.", zh: "空间是磁盘上真实的文件夹"))
         if let notice {
             Label(notice, systemImage: "checkmark.circle.fill")
                 .font(.ui(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
         }
-        SettingsGroup(title: "位置") {
-            SettingRow(title: "空间位置", detail: AppSettings.displayPath(settings.libraryURL), monoDetail: true) {
+        SettingsGroup(title: L("Location", zh: "位置")) {
+            SettingRow(title: L("Space Location", zh: "空间位置"), detail: AppSettings.displayPath(settings.libraryURL), monoDetail: true) {
                 HStack(spacing: 6) {
                     Button("Finder") { NSWorkspace.shared.activateFileViewerSelecting([settings.libraryURL]) }
-                    Button("更改…") { showRelocate = true }.buttonStyle(.borderedProminent)
+                    Button(L("Change…", zh: "更改…")) { showRelocate = true }.buttonStyle(.borderedProminent)
                 }
             }
-            SettingRow(title: "元数据", detail: "置顶、颜色、手动顺序、画板引用 · 随空间一起移动和同步") {
+            SettingRow(title: L("Metadata", zh: "元数据"), detail: L("Pins, colors, manual order, and Board references · move and sync with the Space.", zh: "置顶、颜色、手动顺序、画板引用 · 随空间一起移动和同步")) {
                 Text(".king/meta.json").font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(.tertiary)
             }
-            SettingRow(title: "显示隐藏文件") { SettingSwitch(isOn: $settings.showHiddenFiles) }
+            SettingRow(title: L("Show Hidden Files", zh: "显示隐藏文件")) { SettingSwitch(isOn: $settings.showHiddenFiles) }
         }
-        SettingsGroup(title: "回收站") {
-            SettingRow(title: "删除的文件", detail: settings.deleteMode == .king ? "先进入 King 回收站，可恢复到原位置" : "直接移到系统废纸篓") {
+        SettingsGroup(title: L("Trash", zh: "回收站")) {
+            SettingRow(title: L("Deleted Files", zh: "删除的文件"), detail: settings.deleteMode == .king ? L("Goes to King Trash first and can be restored to the original location.", zh: "先进入 King 回收站，可恢复到原位置") : L("Moves directly to the system Trash.", zh: "直接移到系统废纸篓")) {
                 OptionPopup(value: $settings.deleteMode)
             }
-            SettingRow(title: "自动清除", detail: "当前 \(Workspace.shared.libraryRoot.trashCount) 项") {
+            SettingRow(title: L("Auto-Empty", zh: "自动清除"), detail: L("Currently \(Workspace.shared.libraryRoot.trashCount) items", zh: "当前 \(Workspace.shared.libraryRoot.trashCount) 项")) {
                 OptionSegments(value: $settings.trashPurge)
             }
         }
-        SettingsGroup(title: "缓存与索引") {
-            SettingRow(title: "缩略图与索引缓存",
+        SettingsGroup(title: L("Cache & Index", zh: "缓存与索引")) {
+            SettingRow(title: L("Thumbnail & Index Cache", zh: "缩略图与索引缓存"),
                        detail: "\(AppSettings.displayPath(cacheURL)) · \(ByteCountFormatter.string(fromByteCount: cacheSize, countStyle: .file))") {
-                Button("清除") { clearCache() }
+                Button(L("Clear", zh: "清除")) { clearCache() }
             }
-            SettingRow(title: "重建索引", detail: "重新扫描文件身份、快速打开索引和缩略图") {
-                Button("重建") { rebuildIndex() }
+            SettingRow(title: L("Rebuild Index", zh: "重建索引"), detail: L("Rescans file identity, Quick Open index, and thumbnails.", zh: "重新扫描文件身份、快速打开索引和缩略图")) {
+                Button(L("Rebuild", zh: "重建")) { rebuildIndex() }
             }
         }
         .task { cacheSize = await Self.directorySize(cacheURL) }
@@ -67,7 +68,7 @@ struct LibraryPane: View {
         }
         cacheSize = 0
         QuickOpenService.shared.clear()
-        notice = "已清除缩略图缓存和快速打开索引"
+        notice = L("Cleared thumbnail cache and Quick Open index.", zh: "已清除缩略图缓存和快速打开索引")
     }
 
     private func rebuildIndex() {
@@ -75,7 +76,7 @@ struct LibraryPane: View {
         _ = store.externalChange()
         Workspace.shared.libraryRoot.refresh()
         QuickOpenService.shared.refresh(Workspace.shared, force: true)
-        notice = "已重建索引"
+        notice = L("Index rebuilt.", zh: "已重建索引")
     }
 
     nonisolated static func directorySize(_ url: URL) async -> Int64 {
@@ -98,10 +99,10 @@ struct RelocateLibrarySheet: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .documents: return "文稿"
-            case .iCloud: return "iCloud 云盘 · 多设备同步"
+            case .documents: return L("Documents", zh: "文稿")
+            case .iCloud: return L("iCloud Drive · Sync across devices", zh: "iCloud 云盘 · 多设备同步")
             case .dropbox: return "Dropbox"
-            case .custom: return "自定义位置…"
+            case .custom: return L("Custom Location…", zh: "自定义位置…")
             }
         }
         var url: URL? {
@@ -148,9 +149,9 @@ struct RelocateLibrarySheet: View {
     }
 
     @ViewBuilder private var form: some View {
-        Text("更改空间位置").font(.ui(size: 15, weight: .semibold))
+        Text(L("Change Space Location", zh: "更改空间位置")).font(.ui(size: 15, weight: .semibold))
         VStack(alignment: .leading, spacing: 2) {
-            Text("当前位置").font(.ui(size: 11.5)).foregroundStyle(.secondary)
+            Text(L("Current Location", zh: "当前位置")).font(.ui(size: 11.5)).foregroundStyle(.secondary)
             Text(AppSettings.displayPath(current)).font(.ui(size: 12, design: .monospaced)).textSelection(.enabled)
         }
         VStack(alignment: .leading, spacing: 8) {
@@ -170,8 +171,8 @@ struct RelocateLibrarySheet: View {
             }
         }
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("移动现有空间到新位置（推荐；不勾选则只切换指向，原位置的文件保留）", isOn: $moveFiles)
-            Toggle("同步更新画板引用与最近记录", isOn: $updateReferences)
+            Toggle(L("Move the existing Space to the new location (recommended; if unchecked, only the pointer changes and files stay in the original location).", zh: "移动现有空间到新位置（推荐；不勾选则只切换指向，原位置的文件保留）"), isOn: $moveFiles)
+            Toggle(L("Also update Board references and Recents", zh: "同步更新画板引用与最近记录"), isOn: $updateReferences)
         }
         .font(.ui(size: 12.5))
         if let error {
@@ -179,15 +180,15 @@ struct RelocateLibrarySheet: View {
         }
         HStack {
             Spacer()
-            Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(moveFiles ? "移动" : "切换") { start() }
+            Button(L("Cancel", zh: "取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(moveFiles ? L("Move", zh: "移动") : L("Switch", zh: "切换")) { start() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isSame)
         }
     }
 
     @ViewBuilder private var progressView: some View {
-        Text("正在移动 \(progress?.total ?? 0) 个文件与 .king 元数据……").font(.ui(size: 14, weight: .semibold))
+        Text(L("Moving \(progress?.total ?? 0) files and .king metadata…", zh: "正在移动 \(progress?.total ?? 0) 个文件与 .king 元数据……")).font(.ui(size: 14, weight: .semibold))
         ProgressView(value: Double(progress?.completed ?? 0), total: Double(max(progress?.total ?? 0, 1)))
         Text("\(AppSettings.displayPath(current)) → \(target.map(AppSettings.displayPath) ?? "")")
             .font(.ui(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
@@ -195,7 +196,7 @@ struct RelocateLibrarySheet: View {
         if let path = progress?.currentPath, !path.isEmpty {
             Text(path).font(.ui(size: 11)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
         }
-        Text("移动期间空间为只读状态。").font(.ui(size: 11.5)).foregroundStyle(.secondary)
+        Text(L("The Space is read-only while moving.", zh: "移动期间空间为只读状态。")).font(.ui(size: 11.5)).foregroundStyle(.secondary)
     }
 
     private func select(_ d: Destination) {
@@ -204,7 +205,7 @@ struct RelocateLibrarySheet: View {
             panel.canChooseFiles = false
             panel.canChooseDirectories = true
             panel.canCreateDirectories = true
-            panel.prompt = "选择"
+            panel.prompt = L("Choose", zh: "选择")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             customURL = url
         }
@@ -217,10 +218,10 @@ struct RelocateLibrarySheet: View {
         error = nil
         if moveFiles, LibraryRelocation.isNonEmptyDirectory(target) {
             let alert = NSAlert()
-            alert.messageText = "目标文件夹不是空的"
-            alert.informativeText = "\(AppSettings.displayPath(target)) 中已有文件。合并时同名文件会追加序号。"
-            alert.addButton(withTitle: "合并")
-            alert.addButton(withTitle: "选择其他位置")
+            alert.messageText = L("Destination Folder Is Not Empty", zh: "目标文件夹不是空的")
+            alert.informativeText = L("\(AppSettings.displayPath(target)) already contains files. Merging appends a number to duplicate names.", zh: "\(AppSettings.displayPath(target)) 中已有文件。合并时同名文件会追加序号。")
+            alert.addButton(withTitle: L("Merge", zh: "合并"))
+            alert.addButton(withTitle: L("Choose Another Location", zh: "选择其他位置"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         Workspace.shared.saveSession()
@@ -236,11 +237,11 @@ struct RelocateLibrarySheet: View {
                 let moved = try await LibraryRelocation(from: source, to: target).run { p in
                     Task { @MainActor in progress = p }
                 }
-                finish(moved, message: "空间已移动到 \(AppSettings.displayPath(moved)) · 所有路径已更新")
+                finish(moved, message: L("Space moved to \(AppSettings.displayPath(moved)) · All paths updated.", zh: "空间已移动到 \(AppSettings.displayPath(moved)) · 所有路径已更新"))
             } catch {
                 // LibraryRelocation rolled back; the original library is intact.
                 running = false
-                self.error = "移动失败，原空间保持不变：\(error.localizedDescription)"
+                self.error = L("Move failed; the original Space is unchanged: \(error.localizedDescription)", zh: "移动失败，原空间保持不变：\(error.localizedDescription)")
             }
         }
     }
@@ -249,7 +250,7 @@ struct RelocateLibrarySheet: View {
         do {
             // Loads an existing `.king/` or initializes a new library there.
             try LibraryStore(root: target).initializeIfNeeded()
-            finish(target, message: "已切换到 \(AppSettings.displayPath(target))")
+            finish(target, message: L("Switched to \(AppSettings.displayPath(target))", zh: "已切换到 \(AppSettings.displayPath(target))"))
         } catch {
             self.error = error.localizedDescription
         }

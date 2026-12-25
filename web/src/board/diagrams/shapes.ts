@@ -3,6 +3,7 @@
 // the starter template, and conversions from the legacy `flow` region and from mind maps.
 import type { Accent, BoardEdge, BoardNode, FlowNode, FlowNodeKind, MindTopic, ShapeKind } from '../../bridge/schema';
 import { layoutMind } from './mind';
+import { tr } from '../../shared/i18n';
 
 export interface ShapeGroup { nodes: BoardNode[]; edges: BoardEdge[] }
 type Id = (p: string) => string;
@@ -44,13 +45,13 @@ function group(id: Id, x: number, y: number, title: string, color: Accent, specs
 
 /** Starter flowchart: 开始 → 处理 → 判断 →(是) 结束, 判断 →(否) 调整 → back to 处理. */
 export function flowTemplate(id: Id, x: number, y: number): ShapeGroup {
-  return group(id, x, y, '流程图', 'rose', [
-    { key: 'a', kind: 'start', x: 0, y: 22, w: 120, h: 56, t: '开始' },
-    { key: 'b', kind: 'proc', x: 190, y: 18, w: 150, h: 64, t: '处理步骤' },
-    { key: 'c', kind: 'dec', x: 410, y: 0, w: 150, h: 100, t: '是否通过？' },
-    { key: 'd', kind: 'end', x: 630, y: 22, w: 120, h: 56, t: '结束' },
-    { key: 'e', kind: 'proc', x: 410, y: 180, w: 150, h: 64, t: '调整' },
-  ], [['a', 'b'], ['b', 'c'], ['c', 'd', '是'], ['c', 'e', '否'], ['e', 'b']]);
+  return group(id, x, y, tr('Flowchart', '流程图'), 'rose', [
+    { key: 'a', kind: 'start', x: 0, y: 22, w: 120, h: 56, t: tr('Start', '开始') },
+    { key: 'b', kind: 'proc', x: 190, y: 18, w: 150, h: 64, t: tr('Step', '处理步骤') },
+    { key: 'c', kind: 'dec', x: 410, y: 0, w: 150, h: 100, t: tr('Pass?', '是否通过？') },
+    { key: 'd', kind: 'end', x: 630, y: 22, w: 120, h: 56, t: tr('End', '结束') },
+    { key: 'e', kind: 'proc', x: 410, y: 180, w: 150, h: 64, t: tr('Adjust', '调整') },
+  ], [['a', 'b'], ['b', 'c'], ['c', 'd', tr('Yes', '是')], ['c', 'e', tr('No', '否')], ['e', 'b']]);
 }
 
 /** Legacy `flow` region → editable shapes (positions scaled up a little: shapes are larger than flow boxes). */
@@ -60,7 +61,7 @@ export function flowToShapes(id: Id, x: number, y: number, title: string, flow: 
     key: n.id, kind: n.k, x: n.x * S, y: n.y * S, t: n.t,
     w: Math.max(n.k === 'dec' ? 130 : 110, n.w * 1.1), h: Math.max(n.k === 'dec' ? 90 : 52, n.h * 1.25),
   }));
-  return group(id, x, y, title || '流程图', 'rose', specs, flow.edges.map(([a, , b, , l]) => [a, b, l]));
+  return group(id, x, y, title || tr('Flowchart', '流程图'), 'rose', specs, flow.edges.map(([a, , b, , l]) => [a, b, l]));
 }
 
 /** Mind map → flowchart shapes, laid out like the right-hand mind layout. */
@@ -71,5 +72,5 @@ export function mindToShapes(id: Id, x: number, y: number, title: string, tree: 
     keys.set(it.topic, `n${i}`);
     return { key: `n${i}`, kind: it.d === 0 ? 'start' : 'proc', x: it.x * 1.7, y: it.y * 1.9, w: Math.max(110, it.w + 40), h: 52, t: it.topic.t };
   });
-  return group(id, x, y, title || '流程图', 'rose', specs, L.edges.map(([p, c]) => [keys.get(p.topic)!, keys.get(c.topic)!]));
+  return group(id, x, y, title || tr('Flowchart', '流程图'), 'rose', specs, L.edges.map(([p, c]) => [keys.get(p.topic)!, keys.get(c.topic)!]));
 }

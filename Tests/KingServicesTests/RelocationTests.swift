@@ -100,6 +100,6 @@ import Foundation
         try store.initializeIfNeeded()
         try await store.relocate(to: tmp.path("B"))
         #expect(FileIO.comparablePath(store.root) == FileIO.comparablePath(tmp.path("B")))
-        #expect(store.pinnedItems().map(\.name) == ["欢迎使用 King.md"])
+        #expect(store.pinnedItems().map(\.name) == [KingLayout.welcomeName])
     }
 }

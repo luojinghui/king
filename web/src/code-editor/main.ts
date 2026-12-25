@@ -23,6 +23,7 @@ import { resolveLanguage, defaultSoftWrap, type LangId } from './lang';
 import { languageExtension } from './languages';
 import { kingHighlight, kingTheme } from './theme';
 import { findField, runFind, clearFind, revealMatch, revealExtensions } from './find';
+import { setUiLang, tr } from '../shared/i18n';
 import { jsonErrorField, jsonErrorDecorations, setJsonError, formatDraft } from './json';
 import { HtmlSplit } from './split';
 
@@ -109,10 +110,10 @@ function showError(err: JsonError | null) {
   if (!err) return;
   status.textContent = '';
   const b = document.createElement('b');
-  b.textContent = '无效 JSON';
+  b.textContent = tr('Invalid JSON', '无效 JSON');
   const loc = document.createElement('span');
   loc.className = 'loc';
-  loc.textContent = `第 ${err.line} 行，第 ${err.col} 列`;
+  loc.textContent = tr(`Line ${err.line}, column ${err.col}`, `第 ${err.line} 行，第 ${err.col} 列`);
   const m = document.createElement('span');
   m.textContent = err.message;
   status.append(b, loc, m);
@@ -249,6 +250,7 @@ bridge.onMessage((msg: IncomingMessage) => {
   switch (msg.type) {
     case 'doc.load': {
       if (msg.kind !== 'code') return undefined;
+      setUiLang(msg.locale);
       emitChanged.flush(); // previous document's pending draft
       docId = msg.id; rev = msg.rev;
       original = msg.text;

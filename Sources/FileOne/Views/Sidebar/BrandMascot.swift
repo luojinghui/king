@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import FileOneCore
 
 // MARK: - Model
 
@@ -483,7 +484,7 @@ struct BrandHeader: View {
             HStack(spacing: 4) {
                 word
                 Spacer(minLength: 8)
-                ToolbarButton(symbol: "magnifyingglass", help: "搜索 ⌘K", action: search)
+                ToolbarButton(symbol: "magnifyingglass", help: L("Search ⌘K", zh: "搜索 ⌘K"), action: search)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { searchWidth = $0; layout() }
             }
             .padding(.leading, Self.leading)

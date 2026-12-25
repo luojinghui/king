@@ -10,6 +10,7 @@ import { Icon } from '../chrome/Icon';
 import { ACCENTS } from '../theme';
 import { REGION_PAD as P } from './mind';
 import { partTint, partX, SEQ, seqGeom } from './seq';
+import { tr } from '../../shared/i18n';
 
 const FONT = '-apple-system,PingFang SC,sans-serif';
 
@@ -97,8 +98,8 @@ export function SeqView({ node }: { node: NodeOf<'seq'> }) {
     })}
     {(active || sel) && !s.readOnly.value && <>
       <button class="sq-addp" style={{ left: cx(node.seq.parts.length) - SEQ.bw / 2, top: P, width: SEQ.bw, height: SEQ.bh }}
-        title="添加参与者" onPointerDown={stop} onClick={(e) => { stop(e); ctl.seqAddPart(node.id); }}><Icon n="plus" />参与者</button>
-      <div class="sq-tip" style={{ left: P, top: g.h - 22 }}>从一条生命线拖到另一条即可添加消息</div>
+        title={tr('Add participant', "添加参与者")} onPointerDown={stop} onClick={(e) => { stop(e); ctl.seqAddPart(node.id); }}><Icon n="plus" />{tr('Participant', '参与者')}</button>
+      <div class="sq-tip" style={{ left: P, top: g.h - 22 }}>{tr('Drag from one lifeline to another to add a message', '从一条生命线拖到另一条即可添加消息')}</div>
     </>}
   </>;
 }

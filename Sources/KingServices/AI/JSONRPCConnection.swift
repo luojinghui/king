@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// JSON-RPC 2.0 over newline-delimited JSON, both directions (ACP agents also send requests to the client).
 /// Transport-agnostic: feed incoming lines with `receive(_:)`, outgoing lines go to `send`.
@@ -73,7 +74,7 @@ public final class JSONRPCConnection: @unchecked Sendable {
         guard let c else { return }
         if let err = obj["error"], err != .null {
             c.resume(throwing: AIError.rpc(code: Int(err["code"]?.doubleValue ?? 0),
-                                           message: err["message"]?.stringValue ?? "未知错误"))
+                                           message: err["message"]?.stringValue ?? L("Unknown error", zh: "未知错误")))
         } else {
             c.resume(returning: obj["result"] ?? .null)
         }

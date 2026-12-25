@@ -28,12 +28,12 @@ enum GitStyle {
 
     static func title(_ k: GitChangeKind) -> String {
         switch k {
-        case .modified: return "已修改"
-        case .added: return "新增"
-        case .untracked: return "未跟踪"
-        case .deleted: return "已删除"
-        case .renamed: return "已重命名"
-        case .conflicted: return "冲突"
+        case .modified: return L("Modified", zh: "已修改")
+        case .added: return L("Added", zh: "新增")
+        case .untracked: return L("Untracked", zh: "未跟踪")
+        case .deleted: return L("Deleted", zh: "已删除")
+        case .renamed: return L("Renamed", zh: "已重命名")
+        case .conflicted: return L("Conflict", zh: "冲突")
         }
     }
 
@@ -41,7 +41,7 @@ enum GitStyle {
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "zh_CN")
+        f.locale = L10n.locale
         f.unitsStyle = .short
         return f
     }()
@@ -70,9 +70,9 @@ struct GitLineCounts: View {
     var body: some View {
         HStack(spacing: 5) {
             if change.isSubmodule {
-                Text("子模块").foregroundStyle(.tertiary)
+                Text(L("Submodule", zh: "子模块")).foregroundStyle(.tertiary)
             } else if change.isBinary {
-                Text("二进制").foregroundStyle(.tertiary)
+                Text(L("Binary", zh: "二进制")).foregroundStyle(.tertiary)
             } else {
                 if let a = change.added, a > 0 { Text("+\(a)").foregroundStyle(GitStyle.added) }
                 if let d = change.deleted, d > 0 { Text("−\(d)").foregroundStyle(GitStyle.deleted) }
@@ -97,8 +97,8 @@ struct ProjectChangesList: View {
         let list = model.filteredChanges
         VStack(spacing: 0) {
             if let error = git.error, git.snapshot == nil {
-                stateView(symbol: "exclamationmark.triangle", title: "无法读取 Git 状态", message: error) {
-                    Button("重试") { git.scheduleRefresh(delay: 0) }
+                stateView(symbol: "exclamationmark.triangle", title: L("Can’t read Git status", zh: "无法读取 Git 状态"), message: error) {
+                    Button(L("Retry", zh: "重试")) { git.scheduleRefresh(delay: 0) }
                 }
             } else if git.snapshot == nil {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 40)
@@ -112,11 +112,11 @@ struct ProjectChangesList: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if layout == "tree" { grouped(list) } else { ForEach(list) { row($0, showsDir: true, indent: 0) } }
                             if list.isEmpty {
-                                Text("没有匹配“\(model.trimmedFilter)”的变更文件")
+                                Text(L("No changed files matching “\(model.trimmedFilter)”", zh: "没有匹配“\(model.trimmedFilter)”的变更文件"))
                                     .font(.ui(size: 12)).foregroundStyle(.tertiary).padding(12)
                             }
                             if let n = git.snapshot?.truncated, n > 0 {
-                                Text("还有 \(n) 个文件未显示，请使用筛选")
+                                Text(L("\(n) more files not shown; use the filter", zh: "还有 \(n) 个文件未显示，请使用筛选"))
                                     .font(.ui(size: 11)).foregroundStyle(.tertiary).padding(12)
                             }
                         }
@@ -140,11 +140,11 @@ struct ProjectChangesList: View {
         let a = list.compactMap(\.change.added).reduce(0, +)
         let d = list.compactMap(\.change.deleted).reduce(0, +)
         return HStack(spacing: 7) {
-            Text("\(list.count) 个文件变更")
+            Text(L("\(list.count) files changed", zh: "\(list.count) 个文件变更"))
             Text("+\(a)").foregroundStyle(GitStyle.added).font(.system(size: 11, design: .monospaced))
             Text("−\(d)").foregroundStyle(GitStyle.deleted).font(.system(size: 11, design: .monospaced))
             Spacer(minLength: 4)
-            Text("对比 HEAD")
+            Text(L("Compare with HEAD", zh: "对比 HEAD"))
         }
         .font(.ui(size: 11))
         .foregroundStyle(.tertiary)
@@ -188,10 +188,10 @@ struct ProjectChangesList: View {
                 .foregroundStyle(GitStyle.added)
                 .frame(width: 44, height: 44)
                 .background(GitStyle.added.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text("工作区很干净").font(.ui(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-            Text("当前分支没有未提交的变更").font(.ui(size: 12)).foregroundStyle(.tertiary)
+            Text(L("Working tree is clean", zh: "工作区很干净")).font(.ui(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+            Text(L("The current Branch has no uncommitted changes", zh: "当前分支没有未提交的变更")).font(.ui(size: 12)).foregroundStyle(.tertiary)
             if let oid = model.git.branch?.shortOID {
-                Text("最近提交 \(oid)").font(.system(size: 11, design: .monospaced)).foregroundStyle(.tertiary)
+                Text(L("Latest commit \(oid)", zh: "最近提交 \(oid)")).font(.system(size: 11, design: .monospaced)).foregroundStyle(.tertiary)
             }
             Spacer()
         }
@@ -263,13 +263,14 @@ private struct ProjectChangeRow: View {
     private var menu: some View {
         let url = model.url(for: change.rel)
         let exists = url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
-        Button("查看差异") { model.selectChange(change) }
-        Button("在「文件」中定位") { model.openChangeInFiles(change.rel) }.disabled(!exists)
+        Button(L("View Diff", zh: "查看差异")) { model.selectChange(change) }
+        Button(L("Reveal in Files", zh: "在「文件」中定位")) { model.openChangeInFiles(change.rel) }.disabled(!exists)
         Divider()
         if let url {
-            Button("复制路径") { FileService.copyPath(url) }
-            Button("在 Finder 中显示") { FileService.revealInFinder(url) }.disabled(!exists)
-            Button("用默认应用打开") { FileService.openWithDefaultApp(url) }.disabled(!exists)
+            Button(L("Copy Path", zh: "复制路径")) { FileService.copyPath(url) }
+            Button(L("Show in Finder", zh: "在 Finder 中显示")) { FileService.revealInFinder(url) }.disabled(!exists)
+            Button(L("Open with Default App", zh: "用默认应用打开")) { FileService.openWithDefaultApp(url) }.disabled(!exists)
+            if exists { ExportPDFMenuItem(workspace: workspace, url: url) }
         }
     }
 }
@@ -299,8 +300,8 @@ struct ProjectGitFooter: View {
                     if b.behind > 0 { Text("↓\(b.behind)") }
                 }
                 .font(.system(size: 10.5, design: .monospaced))
-                .hoverTip("领先 \(b.upstream ?? "上游") \(b.ahead) 个提交，落后 \(b.behind) 个"
-                          + (git.lastFetch.map { "\n上次获取于 \(GitStyle.relative($0))" } ?? ""))
+                .hoverTip(L("Ahead of \(b.upstream ?? "upstream") by \(b.ahead) commits, behind by \(b.behind)", zh: "领先 \(b.upstream ?? "上游") \(b.ahead) 个提交，落后 \(b.behind) 个")
+                          + (git.lastFetch.map { L("\nLast fetched \(GitStyle.relative($0))", zh: "\n上次获取于 \(GitStyle.relative($0))") } ?? ""))
             }
             if let op = git.snapshot?.operation {
                 Text(op)
@@ -312,11 +313,11 @@ struct ProjectGitFooter: View {
             }
             Spacer(minLength: 4)
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                Text(model.fileCount.map { "\($0.formatted()) 个文件" } ?? "正在索引…")
-                    .hoverTip("同步于 \(ProjectStyle.synced(model.syncedAt, now: ctx.date))")
+                Text(model.fileCount.map { L("\($0.formatted()) files", zh: "\($0.formatted()) 个文件") } ?? L("Indexing…", zh: "正在索引…"))
+                    .hoverTip(L("Synced \(ProjectStyle.synced(model.syncedAt, now: ctx.date))", zh: "同步于 \(ProjectStyle.synced(model.syncedAt, now: ctx.date))"))
             }
             Image(systemName: "lock")
-                .hoverTip("目录只读：文件内容可编辑，目录结构只读，不能在此新建、移动文件")
+                .hoverTip(L("Folder is read-only: file contents can be edited, but the folder structure is read-only. You cannot create or move files here.", zh: "目录只读：文件内容可编辑，目录结构只读，不能在此新建、移动文件"))
         }
         .font(.ui(size: 11))
         .foregroundStyle(.tertiary)
@@ -353,15 +354,15 @@ struct ProjectGitFooter: View {
 
     private func branchLabel(_ git: ProjectGit) -> String {
         guard let b = git.branch else { return "…" }
-        if !b.hasCommits { return "\(b.head ?? "main")（无提交）" }
+        if !b.hasCommits { return L("\(b.head ?? "main") (no commits)", zh: "\(b.head ?? "main")（无提交）") }
         if let h = b.head { return h }
-        return "\(b.shortOID ?? "")（分离）"
+        return L("\(b.shortOID ?? "") (detached)", zh: "\(b.shortOID ?? "")（分离）")
     }
 
     private func chipHelp(_ git: ProjectGit) -> String {
-        guard let b = git.branch else { return "分支" }
-        if let op = git.snapshot?.operation { return "\(branchLabel(git)) · \(op)，暂不能切换分支" }
-        return (b.head ?? "分离 HEAD \(b.shortOID ?? "")") + " · 点击切换分支"
+        guard let b = git.branch else { return L("Branch", zh: "分支") }
+        if let op = git.snapshot?.operation { return L("\(branchLabel(git)) · \(op); can’t switch Branch yet", zh: "\(branchLabel(git)) · \(op)，暂不能切换分支") }
+        return (b.head ?? L("Detached HEAD \(b.shortOID ?? "")", zh: "分离 HEAD \(b.shortOID ?? "")")) + L(" · Click to switch Branch", zh: " · 点击切换分支")
     }
 }
 
@@ -408,7 +409,7 @@ private struct BranchPopover: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").font(.ui(size: 12)).foregroundStyle(.tertiary)
-                TextField("切换到分支…（输入以筛选）", text: $query)
+                TextField(L("Switch to Branch… (type to filter)", zh: "切换到分支…（输入以筛选）"), text: $query)
                     .textFieldStyle(.plain)
                     .font(.ui(size: 13))
                     .focused($searchFocused)
@@ -428,14 +429,14 @@ private struct BranchPopover: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if all.isEmpty {
-                            Text(git.branch?.hasCommits == false ? "还没有提交，暂无可切换的分支" : "正在读取分支…")
+                            Text(git.branch?.hasCommits == false ? L("No commits yet; no Branches to switch to", zh: "还没有提交，暂无可切换的分支") : L("Loading Branches…", zh: "正在读取分支…"))
                                 .font(.ui(size: 12)).foregroundStyle(.tertiary).padding(14)
                         } else if list.isEmpty {
-                            Text("没有匹配“\(query)”的分支").font(.ui(size: 12)).foregroundStyle(.tertiary).padding(14)
+                            Text(L("No Branches matching “\(query)”", zh: "没有匹配“\(query)”的分支")).font(.ui(size: 12)).foregroundStyle(.tertiary).padding(14)
                         }
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, row in
-                            if i == 0, localCount > 0 { section("本地分支", localCount) }
-                            if i == localCount { section("远程分支", list.count - localCount) }
+                            if i == 0, localCount > 0 { section(L("Local Branches", zh: "本地分支"), localCount) }
+                            if i == localCount { section(L("Remote Branches", zh: "远程分支"), list.count - localCount) }
                             BranchRow(row: row, highlighted: i == highlighted,
                                       onHover: { hoveredID = $0 ? row.id : (hoveredID == row.id ? nil : hoveredID) },
                                       action: { switchTo(row.branch) })
@@ -456,9 +457,9 @@ private struct BranchPopover: View {
             Divider()
             HStack(spacing: 6) {
                 Image(systemName: "clock").font(.ui(size: 11))
-                Text(git.lastFetch.map { "获取于 \(GitStyle.relative($0))" } ?? "尚未获取远程")
+                Text(git.lastFetch.map { L("Fetched \(GitStyle.relative($0))", zh: "获取于 \(GitStyle.relative($0))") } ?? L("Remotes not fetched yet", zh: "尚未获取远程"))
                 Spacer()
-                Text("↑↓ 选择 · ↩ 切换").foregroundStyle(.quaternary)
+                Text(L("↑↓ Select · ↩ Switch", zh: "↑↓ 选择 · ↩ 切换")).foregroundStyle(.quaternary)
             }
             .font(.ui(size: 11))
             .foregroundStyle(.tertiary)
@@ -520,7 +521,7 @@ private struct BranchRow: View, Equatable {
             }
             Spacer(minLength: 4)
             if b.isRemote {
-                Text("远程")
+                Text(L("Remote", zh: "远程"))
                     .font(.ui(size: 10)).foregroundStyle(.tertiary)
                     .padding(.horizontal, 4)
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.15)))
@@ -555,11 +556,11 @@ struct SwitchBranchDialog: View {
         let target = pending.branch.isRemote ? pending.branch.localName : pending.branch.name
         VStack(alignment: .leading, spacing: 12) {
             Label {
-                Text("切换到「\(target)」？").font(.ui(size: 14, weight: .semibold))
+                Text(L("Switch to “\(target)”?", zh: "切换到「\(target)」？")).font(.ui(size: 14, weight: .semibold))
             } icon: {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(GitStyle.modified)
             }
-            Text("工作区有 **\(pending.dirtyCount)** 个未提交的变更。切换分支会影响整个仓库 `\(ProjectStyle.abbreviated(git.repo?.root.path ?? ""))`。")
+            Text(L("The working tree has **\(pending.dirtyCount)** uncommitted changes. Switching Branches affects the entire repository `\(ProjectStyle.abbreviated(git.repo?.root.path ?? ""))`.", zh: "工作区有 **\(pending.dirtyCount)** 个未提交的变更。切换分支会影响整个仓库 `\(ProjectStyle.abbreviated(git.repo?.root.path ?? ""))`。"))
                 .font(.ui(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -568,7 +569,7 @@ struct SwitchBranchDialog: View {
                     Text("\(d.kind.rawValue) \(d.path)").lineLimit(1).truncationMode(.middle)
                 }
                 if pending.dirtyCount > pending.dirty.count {
-                    Text("… 以及另外 \(pending.dirtyCount - pending.dirty.count) 个文件").foregroundStyle(.tertiary)
+                    Text(L("… and \(pending.dirtyCount - pending.dirty.count) more files", zh: "… 以及另外 \(pending.dirtyCount - pending.dirty.count) 个文件")).foregroundStyle(.tertiary)
                 }
             }
             .font(.system(size: 11.5, design: .monospaced))
@@ -577,14 +578,14 @@ struct SwitchBranchDialog: View {
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 8))
-            option(false, title: "带着变更切换",
-                   detail: "变更保留在工作区，随你来到新分支。若与目标分支冲突，Git 会拒绝切换，不会改动任何文件。")
-            option(true, title: "储藏变更后切换",
-                   detail: "先执行 git stash（含未跟踪文件），切换后工作区干净。之后可在原分支用 git stash pop 取回。")
+            option(false, title: L("Carry Changes and Switch", zh: "带着变更切换"),
+                   detail: L("Changes stay in the working tree and come with you to the new Branch. If they conflict with the target Branch, Git will refuse the switch and leave files unchanged.", zh: "变更保留在工作区，随你来到新分支。若与目标分支冲突，Git 会拒绝切换，不会改动任何文件。"))
+            option(true, title: L("Stash Changes and Switch", zh: "储藏变更后切换"),
+                   detail: L("Runs git stash first (including untracked files), so the working tree is clean after the switch. Restore later on the original Branch with git stash pop.", zh: "先执行 git stash（含未跟踪文件），切换后工作区干净。之后可在原分支用 git stash pop 取回。"))
             HStack {
                 Spacer()
-                Button("取消") { git.pendingSwitch = nil; dismiss() }.keyboardShortcut(.cancelAction)
-                Button("切换") {
+                Button(L("Cancel", zh: "取消")) { git.pendingSwitch = nil; dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Switch", zh: "切换")) {
                     let p = pending
                     dismiss()
                     Task { await git.performSwitch(to: p.branch, stash: stash, carried: stash ? 0 : p.dirtyCount, workspace: workspace) }

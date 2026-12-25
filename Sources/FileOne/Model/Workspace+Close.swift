@@ -36,7 +36,7 @@ extension Workspace {
         guard let record = project(id) else { return false }
         if let m = ProjectModels.shared.existingModel(id), m.showsChanges {
             // 变更 shows a diff (or the editor opened from it), not the selected folder.
-            guard m.selectedChange != nil || active?.isManualEditing == true else { return false }
+            guard m.selectedChange != nil || active?.isManualEditing == true || active?.mediaEditor != nil else { return false }
             exitFocusMode()
             m.selectedChange = nil
             selectInProject(nil)

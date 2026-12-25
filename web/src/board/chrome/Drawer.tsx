@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { FileListItem, FileType } from '../../bridge/schema';
 import type { DrawerFilter } from '../engine/store';
 import { BoardContext } from '../engine/controller';
+import { tr } from '../../shared/i18n';
 import { request } from '../port';
 import { accentHex } from '../theme';
 import { BADGE, TICON } from '../card/meta';
@@ -12,7 +13,7 @@ import { Icon } from './Icon';
 export const DRAG_MIME = 'application/x-king-file';
 
 const FILTERS: { k: DrawerFilter; label: string }[] = [
-  { k: 'all', label: '全部' }, { k: 'doc', label: '文档' }, { k: 'web', label: '网页' }, { k: 'image', label: '图片' },
+  { k: 'all', label: 'all' }, { k: 'doc', label: 'doc' }, { k: 'web', label: 'web' }, { k: 'image', label: 'image' },
 ];
 const filterOf = (t: FileType): DrawerFilter => (t === 'html' ? 'web' : t === 'png' ? 'image' : 'doc');
 
@@ -23,7 +24,7 @@ export function filterItems(items: FileListItem[], query: string, filter: Drawer
     if (it.type === 'canvas' || it.type === 'flow' || it.type === 'folder') continue;
     if (filter !== 'all' && filterOf(it.type) !== filter) continue;
     if (q && !it.name.toLowerCase().includes(q)) continue;
-    const g = it.group || '空间';
+    const g = it.group || tr('Space', '空间');
     (groups.get(g) ?? groups.set(g, []).get(g)!).push(it);
   }
   return groups;
@@ -75,7 +76,7 @@ export function Drawer() {
   if (!dr.open) return null;
   const filter = dr.filter ?? 'all';
   const groups = filterItems(items ?? [], dr.query, filter);
-  const tree = buildTree(groups, dr.scope === 'library' ? '空间' : undefined);
+  const tree = buildTree(groups, dr.scope === 'library' ? tr('Space', '空间') : undefined);
   const searching = !!dr.query.trim();
   const isOpen = (key: string, depth: number) => (searching || depth === 0) !== toggled.has(`${dr.scope}:${key}`);
   const toggle = (key: string) => setToggled((t) => { const n = new Set(t); const k = `${dr.scope}:${key}`; n.has(k) ? n.delete(k) : n.add(k); return n; });
@@ -101,19 +102,19 @@ export function Drawer() {
   const set = (p: Partial<typeof dr>) => { s.drawer.value = { ...s.drawer.peek(), ...p }; };
   return (
     <div class="cv-drawer" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
-      <div class="dh"><Icon n="import" /><span>引入文件</span><button class="tb" title="关闭" onClick={() => set({ open: false, query: '' })}><Icon n="close" /></button></div>
+      <div class="dh"><Icon n="import" /><span>{tr('Import', '引入文件')}</span><button class="tb" title={tr('Close', "关闭")} onClick={() => set({ open: false, query: '' })}><Icon n="close" /></button></div>
       <div class="ins-seg">
-        <button class={dr.scope === 'library' ? 'on' : ''} onClick={() => set({ scope: 'library', query: '' })}>空间</button>
-        <button class={dr.scope === 'project' ? 'on' : ''} onClick={() => set({ scope: 'project', query: '' })}>项目</button>
+        <button class={dr.scope === 'library' ? 'on' : ''} onClick={() => set({ scope: 'library', query: '' })}>{tr('Space', '空间')}</button>
+        <button class={dr.scope === 'project' ? 'on' : ''} onClick={() => set({ scope: 'project', query: '' })}>{tr('Project', '项目')}</button>
       </div>
       <div class="dr-types">
-        {FILTERS.map((f) => <button key={f.k} class={filter === f.k ? 'on' : ''} onClick={() => set({ filter: f.k })}>{f.label}</button>)}
+        {FILTERS.map((f) => <button key={f.k} class={filter === f.k ? 'on' : ''} onClick={() => set({ filter: f.k })}>{tr(({ all: 'All', doc: 'Docs', web: 'Web', image: 'Images' } as const)[f.k], ({ all: '全部', doc: '文档', web: '网页', image: '图片' } as const)[f.k])}</button>)}
       </div>
-      <div class="pv-filter"><Icon n="search" /><input ref={inputRef} placeholder="筛选文件" value={dr.query} onInput={(e) => set({ query: (e.currentTarget as HTMLInputElement).value })} onKeyDown={(e) => e.stopPropagation()} /></div>
+      <div class="pv-filter"><Icon n="search" /><input ref={inputRef} placeholder={tr('Filter files', "筛选文件")} value={dr.query} onInput={(e) => set({ query: (e.currentTarget as HTMLInputElement).value })} onKeyDown={(e) => e.stopPropagation()} /></div>
       <div class="dr-list">
-        {items === null ? null : groups.size === 0 ? <div class="dr-empty">没有文件</div> : dirBody(tree, 0)}
+        {items === null ? null : groups.size === 0 ? <div class="dr-empty">{tr('No files', '没有文件')}</div> : dirBody(tree, 0)}
       </div>
-      <div class="dr-tip">拖到画布建立引用 · 单击放到视图中央<br />{filter === 'web' || dr.scope === 'library' ? '网页（HTML）以可交互的实时页面嵌入' : '项目文件以引用方式放入画板，并标记来源'}</div>
+      <div class="dr-tip">{tr('Drag onto the canvas to reference · click to place in view', '拖到画布建立引用 · 单击放到视图中央')}<br />{filter === 'web' || dr.scope === 'library' ? tr('HTML pages embed as live views', '网页（HTML）以可交互的实时页面嵌入') : tr('Project files are referenced and marked with their source', '项目文件以引用方式放入画板，并标记来源')}</div>
     </div>
   );
 }

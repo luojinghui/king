@@ -1,6 +1,7 @@
 import SwiftUI
 import Quartz
 import KingServices
+import FileOneCore
 
 /// Space-bar preview (spec 02 §4): min(760, 80%) × 76%, title bar with type icon, name, pin,
 /// 打开 and close. Documents use Quick Look, folders show their child cards, boards their thumbnail.
@@ -45,22 +46,22 @@ struct QuickLookOverlay: View {
             Text(url.lastPathComponent).font(.ui(size: 13, weight: .semibold)).lineLimit(1)
             Spacer()
             if let item, !inTrash, lib.contains(url) {
-                ToolbarButton(symbol: item.isPinned ? "pin.fill" : "pin", help: item.isPinned ? "取消置顶" : "置顶") {
+                ToolbarButton(symbol: item.isPinned ? "pin.fill" : "pin", help: item.isPinned ? L("Unpin", zh: "取消置顶") : L("Pin", zh: "置顶")) {
                     workspace.togglePin(url)
                 }
             }
             if inTrash, let entry = workspace.trashEntry(for: url) {
-                ToolbarButton(symbol: "arrow.uturn.backward", title: "恢复", help: "恢复到原位置", kind: .primary) {
+                ToolbarButton(symbol: "arrow.uturn.backward", title: L("Restore", zh: "恢复"), help: L("Restore to Original Location", zh: "恢复到原位置"), kind: .primary) {
                     lib.quickLookURL = nil
                     workspace.restoreFromTrash(entry)
                 }
             } else {
-                ToolbarButton(symbol: "arrow.up.right", title: "打开", help: "打开 ↩", kind: .primary) {
+                ToolbarButton(symbol: "arrow.up.right", title: L("Open", zh: "打开"), help: L("Open ↩", zh: "打开 ↩"), kind: .primary) {
                     lib.quickLookURL = nil
                     workspace.open(url)
                 }
             }
-            ToolbarButton(symbol: "xmark", help: "关闭 空格") { lib.quickLookURL = nil }
+            ToolbarButton(symbol: "xmark", help: L("Close spacebar", zh: "关闭 空格")) { lib.quickLookURL = nil }
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)
@@ -74,7 +75,7 @@ struct QuickLookOverlay: View {
             let children = lib.items(in: url)
             ScrollView {
                 if children.isEmpty {
-                    GalleryEmptyText(text: "这个文件夹是空的")
+                    GalleryEmptyText(text: L("This folder is empty", zh: "这个文件夹是空的"))
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 16) {
                         ForEach(children) { child in

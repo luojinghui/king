@@ -108,8 +108,8 @@ import Foundation
         let blocks = AgentContext(anchor: doc).promptBlocks(userText: "/compact")
         #expect(blocks.count == 3 && blocks[0]["text"]?.stringValue == "/compact")
         #expect(blocks[1]["uri"]?.stringValue == "file:///lib/a.md")
-        #expect(blocks[2]["text"]?.stringValue?.contains("项目「P」") == true)
-        #expect(blocks[2]["text"]?.stringValue?.contains("直接编辑该文件") == true)
+        #expect(blocks[2]["text"]?.stringValue?.contains("项目「P」") == true || blocks[2]["text"]?.stringValue?.contains("Project") == true)
+        #expect(blocks[2]["text"]?.stringValue?.contains("直接编辑该文件") == true || blocks[2]["text"]?.stringValue?.contains("edit this file directly") == true)
     }
 
     @Test func promptDescribesPlacesReferencesAndAttachments() throws {
@@ -132,7 +132,7 @@ import Foundation
         #expect(blocks.filter { $0["type"]?.stringValue == "resource_link" }.compactMap { $0["uri"]?.stringValue }
                 == ["file:///lib/%E5%91%A8%E6%8A%A5", "file:///w"])
         let texts = blocks.compactMap { $0["type"]?.stringValue == "text" ? $0["text"]?.stringValue : nil }
-        #expect(texts.contains { $0.contains("新建文件时默认放在这里") && $0.contains("项目「W」：/w（分支 main）") && $0.contains("r.pdf：/d/r.pdf") })
+        #expect(texts.contains { ($0.contains("新建文件时默认放在这里") || $0.contains("put new files here by default")) && ($0.contains("项目「W」：/w（分支 main）") || $0.contains("Project “W”: /w (branch main)")) && ($0.contains("r.pdf：/d/r.pdf") || $0.contains("r.pdf: /d/r.pdf")) })
         #expect(texts.contains { $0.contains("long text") })
         #expect(texts.last?.contains("用户：之前") == true)
         // Without image support the image goes by path.

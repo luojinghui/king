@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// Sidebar footer badge for self-updates (shown by `SidebarFooter` while `phase != .idle`): a progress
 /// ring while downloading and a highlighted arrow once the update is ready. Clicking opens
@@ -62,18 +63,18 @@ struct UpdateBadge: View {
     }
 
     private var help: String {
-        let v = updater.version.map { "King \($0)" } ?? "新版本"
+        let v = updater.version.map { "King \($0)" } ?? L("New Version", zh: "新版本")
         switch updater.phase {
         case .idle: return ""
-        case .checking: return "正在检查更新…"
+        case .checking: return L("Checking for Updates…", zh: "正在检查更新…")
         case .downloading:
-            if let p = updater.downloadProgress { return "正在下载 \(v)（\(Int(p * 100))%）" }
-            return "正在下载 \(v)…"
-        case .extracting: return "正在准备 \(v)…"
-        case .ready: return "\(v) 已就绪，点击安装"
-        case .pendingOnQuit: return "\(v) 将在退出时安装"
-        case .installing: return "正在安装 \(v)…"
-        case .failed(let message): return "更新失败：\(message)"
+            if let p = updater.downloadProgress { return L("Downloading \(v) (\(Int(p * 100))%)", zh: "正在下载 \(v)（\(Int(p * 100))%）") }
+            return L("Downloading \(v)…", zh: "正在下载 \(v)…")
+        case .extracting: return L("Preparing \(v)…", zh: "正在准备 \(v)…")
+        case .ready: return L("\(v) is ready. Click to install.", zh: "\(v) 已就绪，点击安装")
+        case .pendingOnQuit: return L("\(v) will install when you quit", zh: "\(v) 将在退出时安装")
+        case .installing: return L("Installing \(v)…", zh: "正在安装 \(v)…")
+        case .failed(let message): return L("Update failed: \(message)", zh: "更新失败：\(message)")
         }
     }
 }
@@ -137,26 +138,26 @@ private struct UpdatePopover: View {
 
     private var title: String {
         switch updater.phase {
-        case .ready, .pendingOnQuit: return "\(versionName) 已准备好"
-        case .failed: return "更新失败"
-        case .installing: return "正在安装 \(versionName)"
-        case .checking: return "正在检查更新"
-        default: return "正在下载 \(versionName)"
+        case .ready, .pendingOnQuit: return L("\(versionName) is ready", zh: "\(versionName) 已准备好")
+        case .failed: return L("Update Failed", zh: "更新失败")
+        case .installing: return L("Installing \(versionName)", zh: "正在安装 \(versionName)")
+        case .checking: return L("Checking for Updates", zh: "正在检查更新")
+        default: return L("Downloading \(versionName)", zh: "正在下载 \(versionName)")
         }
     }
 
     private var subtitle: String {
         switch updater.phase {
-        case .ready: return "重启 King 即可完成升级。"
-        case .pendingOnQuit: return "将在退出 King 时自动安装，也可以现在重启安装。"
-        case .installing: return "King 将自动重启。若有未保存的文档，请先处理保存提示。"
+        case .ready: return L("Restart King to finish the upgrade.", zh: "重启 King 即可完成升级。")
+        case .pendingOnQuit: return L("It will install automatically when you quit King, or you can restart now.", zh: "将在退出 King 时自动安装，也可以现在重启安装。")
+        case .installing: return L("King will restart automatically. If you have unsaved documents, handle the save prompts first.", zh: "King 将自动重启。若有未保存的文档，请先处理保存提示。")
         case .failed(let message): return message
-        case .extracting: return "正在校验并解压更新包…"
-        case .checking: return "正在连接更新服务器…"
+        case .extracting: return L("Verifying and extracting the update…", zh: "正在校验并解压更新包…")
+        case .checking: return L("Connecting to the update server…", zh: "正在连接更新服务器…")
         case .downloading:
             let mb = { (b: UInt64) in String(format: "%.1f MB", Double(b) / 1_048_576) }
             if updater.expectedBytes > 0 { return "\(mb(updater.receivedBytes)) / \(mb(updater.expectedBytes))" }
-            return "已下载 \(mb(updater.receivedBytes))"
+            return L("Downloaded \(mb(updater.receivedBytes))", zh: "已下载 \(mb(updater.receivedBytes))")
         case .idle: return ""
         }
     }
@@ -174,17 +175,17 @@ private struct UpdatePopover: View {
             Spacer()
             switch updater.phase {
             case .ready:
-                Button("退出时安装") { updater.installOnQuit(); close() }
-                Button("重启并安装") { updater.installNow() }.keyboardShortcut(.defaultAction)
+                Button(L("Install on Quit", zh: "退出时安装")) { updater.installOnQuit(); close() }
+                Button(L("Restart and Install", zh: "重启并安装")) { updater.installNow() }.keyboardShortcut(.defaultAction)
             case .pendingOnQuit:
-                Button("立即重启安装") { updater.installNow() }.keyboardShortcut(.defaultAction)
+                Button(L("Restart and Install Now", zh: "立即重启安装")) { updater.installNow() }.keyboardShortcut(.defaultAction)
             case .installing:
-                Button("重新尝试重启") { updater.installNow() }
+                Button(L("Try Restart Again", zh: "重新尝试重启")) { updater.installNow() }
             case .downloading, .extracting:
-                Button("取消下载") { updater.cancel(); close() }
+                Button(L("Cancel Download", zh: "取消下载")) { updater.cancel(); close() }
             case .failed:
-                Button("关闭") { updater.cancel(); close() }
-                Button("重试") { updater.checkForUpdates(); close() }.keyboardShortcut(.defaultAction)
+                Button(L("Close", zh: "关闭")) { updater.cancel(); close() }
+                Button(L("Retry", zh: "重试")) { updater.checkForUpdates(); close() }.keyboardShortcut(.defaultAction)
             case .checking, .idle:
                 EmptyView()
             }

@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// Card context / ⋯ menu (spec 02 §4). Trash cards: 恢复 · 快速预览 ─ 永久删除.
 struct CardMenu: View {
@@ -11,46 +12,47 @@ struct CardMenu: View {
     var body: some View {
         let lib = workspace.libraryRoot
         if let trash {
-            Button("恢复到原位置") { workspace.restoreFromTrash(trash) }
-            Button("快速预览") { lib.quickLookURL = url }
+            Button(L("Restore to Original Location", zh: "恢复到原位置")) { workspace.restoreFromTrash(trash) }
+            Button(L("Quick Preview", zh: "快速预览")) { lib.quickLookURL = url }
             Divider()
-            Button("永久删除", role: .destructive) { workspace.purgeFromTrash(trash) }
+            Button(L("Delete Permanently", zh: "永久删除"), role: .destructive) { workspace.purgeFromTrash(trash) }
         } else {
             let inLibrary = lib.contains(url)
             let isFolder = lib.isFolder(url)
-            Button("打开") { workspace.open(url) }
-            Button("快速预览") { lib.quickLookURL = url }
+            Button(L("Open", zh: "打开")) { workspace.open(url) }
+            Button(L("Quick Preview", zh: "快速预览")) { lib.quickLookURL = url }
             if !isFolder {
-                Button("引用到画板…") {}.disabled(true)
+                Button(L("Reference on Board…", zh: "引用到画板…")) {}.disabled(true)
             }
             if inLibrary {
                 Divider()
-                Button(isPinned ? "取消置顶" : "置顶") { workspace.togglePin(url) }
-                Menu("颜色") {
+                Button(isPinned ? L("Unpin", zh: "取消置顶") : L("Pin", zh: "置顶")) { workspace.togglePin(url) }
+                Menu(L("Color", zh: "颜色")) {
                     ForEach(Accent.allCases, id: \.self) { a in
                         Button { workspace.setAccent(a, for: url) } label: {
                             Label { Text(a.title) } icon: { Image(nsImage: Self.swatch(a)) }
                         }
                     }
                     Divider()
-                    Button("自动") { workspace.setAccent(nil, for: url) }
+                    Button(L("Auto", zh: "自动")) { workspace.setAccent(nil, for: url) }
                 }
-                Button("重命名") {
+                Button(L("Rename", zh: "重命名")) {
                     workspace.selection = url
                     workspace.beginInlineRename(url)
                 }
             }
             Divider()
-            Button("复制路径") { FileService.copyPath(url) }
-            Button("在 Finder 中显示") { FileService.revealInFinder(url) }
+            Button(L("Copy Path", zh: "复制路径")) { FileService.copyPath(url) }
+            Button(L("Show in Finder", zh: "在 Finder 中显示")) { FileService.revealInFinder(url) }
+            ExportPDFMenuItem(workspace: workspace, url: url)
             if workspace.location == .smart(.recent) {
                 Divider()
                 // Only forgets the record; the file stays where it is.
-                Button("从最近中移除") { workspace.library.removeRecent(url) }
+                Button(L("Remove from Recents", zh: "从最近中移除")) { workspace.library.removeRecent(url) }
             }
             if inLibrary {
                 Divider()
-                Button("移到回收站", role: .destructive) { workspace.trashLibraryItem(url) }
+                Button(L("Move to Trash", zh: "移到回收站"), role: .destructive) { workspace.trashLibraryItem(url) }
             }
         }
     }
@@ -84,7 +86,7 @@ struct AccentSwatches: View {
                         .overlay(Circle().strokeBorder(on ? a.color : .clear, lineWidth: 1.5))
                 }
                 .buttonStyle(.plain)
-                .hoverTip(a.title + (on && selected == nil ? "（自动）" : ""))
+                .hoverTip(a.title + (on && selected == nil ? L("(Auto)", zh: "（自动）") : ""))
                 .accessibilityLabel(a.title)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

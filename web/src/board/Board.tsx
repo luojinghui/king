@@ -16,6 +16,7 @@ import { Dock, DropZone, Empty, Menu, TopBar, ZoomControl, isPlaceTool } from '.
 import { Drawer } from './chrome/Drawer';
 import { SelectionBar } from './chrome/SelectionBar';
 import { boardPrefs } from './engine/prefs';
+import { tr } from '../shared/i18n';
 
 const rank = (k: string | undefined) => (k === 'frame' ? 0 : k === 'mind' || k === 'flow' || k === 'seq' ? 1 : 2);
 
@@ -35,7 +36,7 @@ function TopicGhost() {
   const d = ctl.store.topicDrag.value;
   if (!d || !ctl.canvasEl) return null;
   const r = ctl.canvasEl.getBoundingClientRect();
-  return <div class={`topic-ghost${d.target ? ' ok' : ''}`} style={{ left: d.cx - r.left + 12, top: d.cy - r.top + 10 }}>{d.label}{d.target ? ' → 放到这里' : ''}</div>;
+  return <div class={`topic-ghost${d.target ? ' ok' : ''}`} style={{ left: d.cx - r.left + 12, top: d.cy - r.top + 10 }}>{d.label}{d.target ? tr(' → Drop here', ' → 放到这里') : ''}</div>;
 }
 
 export function Board() {

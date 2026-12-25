@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n';
 // Rich content of free text nodes, stored as a small Markdown subset in `t` (one block per line):
 //   blocks  `# ` `## ` `### ` headings · `1. ` ordered · `- ` bullet · `- [ ] ` / `- [x] ` to-do · else paragraph
 //   inline  **bold** · *italic* · ~~strike~~ · ==highlight== · `code` · `\` escapes a marker
@@ -8,13 +9,13 @@ export interface Block { type: BlockType; done?: boolean; md: string }
 export type InlineTag = 'b' | 'i' | 's' | 'mark' | 'code';
 
 export const BLOCK_TYPES: { type: BlockType; label: string; md: string }[] = [
-  { type: 'p', label: '正文', md: '' },
-  { type: 'h1', label: '一级标题', md: '# ' },
-  { type: 'h2', label: '二级标题', md: '## ' },
-  { type: 'h3', label: '三级标题', md: '### ' },
-  { type: 'ol', label: '有序列表', md: '1. ' },
-  { type: 'ul', label: '无序列表', md: '- ' },
-  { type: 'todo', label: '待办', md: '- [ ] ' },
+  { type: 'p', label: tr('Body', '正文'), md: '' },
+  { type: 'h1', label: tr('Heading 1', '一级标题'), md: '# ' },
+  { type: 'h2', label: tr('Heading 2', '二级标题'), md: '## ' },
+  { type: 'h3', label: tr('Heading 3', '三级标题'), md: '### ' },
+  { type: 'ol', label: tr('Numbered List', '有序列表'), md: '1. ' },
+  { type: 'ul', label: tr('Bulleted List', '无序列表'), md: '- ' },
+  { type: 'todo', label: tr('To-do', '待办'), md: '- [ ] ' },
 ];
 export const blockLabel = (t: BlockType) => BLOCK_TYPES.find((b) => b.type === t)!.label;
 
@@ -95,7 +96,7 @@ export function toHtml(t: string, boxes = false): string {
   return parseBlocks(t).map((b, ln) => {
     n = b.type === 'ol' ? n + 1 : 0;
     const attrs = `class="rb" data-b="${b.type}"${b.type === 'ol' ? ` data-n="${n}"` : ''}${b.done ? ' data-done="1"' : ''}`;
-    const ck = boxes && b.type === 'todo' ? `<button class="rb-ck" data-ln="${ln}" title="${b.done ? '标记为未完成' : '标记为完成'}"></button>` : '';
+    const ck = boxes && b.type === 'todo' ? `<button class="rb-ck" data-ln="${ln}" title="${b.done ? tr('Mark incomplete', '标记为未完成') : tr('Mark done', '标记为完成')}"></button>` : '';
     return `<div ${attrs}>${ck}${inlineHtml(inlineOf(b.md)) || '<br>'}</div>`;
   }).join('');
 }

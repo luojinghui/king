@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// Where a card is shown; trash cards have their own actions and look.
 enum CardContext: Equatable {
@@ -154,7 +155,7 @@ struct LibraryCard: View {
                         .foregroundStyle(accent.mix(with: .primary, by: 0.2))
                         .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
                 }
-                Text(subtitle ?? ((item.isFolder ? "\(item.childCount ?? 0) 项 · " : "")
+                Text(subtitle ?? ((item.isFolder ? L("\(item.childCount ?? 0) items · ", zh: "\(item.childCount ?? 0) 项 · ") : "")
                                   + relativeTime(item.modified)))
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -192,14 +193,14 @@ struct LibraryCard: View {
         HStack(spacing: 4) {
             switch context {
             case .trash(let entry):
-                CardActionButton(symbol: "arrow.uturn.backward", help: "恢复") { workspace.restoreFromTrash(entry) }
+                CardActionButton(symbol: "arrow.uturn.backward", help: L("Restore", zh: "恢复")) { workspace.restoreFromTrash(entry) }
                 Menu { CardMenu(workspace: workspace, url: item.url, isPinned: false, trash: entry) } label: {
                     CardActionLabel(symbol: "ellipsis")
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             case .gallery:
                 if lib.contains(item.url) {
-                    CardActionButton(symbol: item.isPinned ? "pin.fill" : "pin", help: item.isPinned ? "取消置顶" : "置顶",
+                    CardActionButton(symbol: item.isPinned ? "pin.fill" : "pin", help: item.isPinned ? L("Unpin", zh: "取消置顶") : L("Pin", zh: "置顶"),
                                      tint: item.isPinned ? LibraryStyle.pinRed : nil) {
                         workspace.togglePin(item.url)
                     }
@@ -208,7 +209,7 @@ struct LibraryCard: View {
                     CardActionLabel(symbol: "ellipsis")
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("更多")
+                .accessibilityLabel(L("More", zh: "更多"))
             case .preview:
                 EmptyView()
             }
@@ -258,7 +259,7 @@ struct InlineRenameField: View {
     var body: some View {
         let lib = workspace.libraryRoot
         VStack(alignment: .leading, spacing: 2) {
-            TextField("名称", text: $text)
+            TextField(L("Name", zh: "名称"), text: $text)
                 .textFieldStyle(.plain)
                 .font(.ui(size: 13, weight: .medium))
                 .padding(.horizontal, 4)

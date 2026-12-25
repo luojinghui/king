@@ -5,8 +5,9 @@ import { isGroup, isKnown, isRef } from '../model';
 import { PENS } from './ink';
 import { membersOf } from './geometry';
 import { plainText } from '../nodes/richMarkdown';
+import { tr } from '../../shared/i18n';
 
-export const SHAPE_LABEL = { rect: '矩形', round: '圆角矩形', ellipse: '椭圆', diamond: '菱形' } as const;
+export const SHAPE_LABEL = { rect: tr('Rectangle', '矩形'), round: tr('Rounded', '圆角矩形'), ellipse: tr('Ellipse', '椭圆'), diamond: tr('Diamond', '菱形') } as const;
 
 export function nodeLabel(n: BoardNode, cards: (key: string) => CardData | undefined): string {
   switch (n.k) {

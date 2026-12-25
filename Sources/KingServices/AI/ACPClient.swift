@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// One running agent CLI spoken to over ACP (spec/v7/13-ai.md §2–§4). Several sessions may share it.
 public final class ACPClient: AIAgentClient, @unchecked Sendable {
@@ -70,7 +71,7 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
                 }
                 return .success(.object(["outcome": .object(["outcome": .string("cancelled")])]))
             case "fs/read_text_file":
-                guard let path = params["path"]?.stringValue else { return .failure(.init(code: -32602, message: "缺少 path")) }
+                guard let path = params["path"]?.stringValue else { return .failure(.init(code: -32602, message: L("Missing path", zh: "缺少 path"))) }
                 do {
                     let text = try await h.readFile(path, params["line"]?.doubleValue.map(Int.init), params["limit"]?.doubleValue.map(Int.init))
                     return .success(.object(["content": .string(text)]))
@@ -79,7 +80,7 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
                 }
             case "fs/write_text_file":
                 guard let path = params["path"]?.stringValue, let content = params["content"]?.stringValue else {
-                    return .failure(.init(code: -32602, message: "缺少 path 或 content"))
+                    return .failure(.init(code: -32602, message: L("Missing path or content", zh: "缺少 path 或 content")))
                 }
                 do {
                     try await h.writeFile(path, content)
@@ -104,7 +105,7 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
             ]),
             "clientInfo": .object(["name": .string("King"), "title": .string("King"), "version": .string(Self.appVersion)]),
         ])
-        let r = try await withTimeout(Self.startTimeout, "连接 AI ") { try await self.rpc.request("initialize", params) }
+        let r = try await withTimeout(Self.startTimeout, L("Connecting to AI ", zh: "连接 AI ")) { try await self.rpc.request("initialize", params) }
         agentName = r["agentInfo"]?["name"]?.stringValue
         initialCommands = ACPCommand.list(r["_meta"]?["availableCommands"])
         canLoadSessions = r["agentCapabilities"]?["loadSession"]?.boolValue == true
@@ -113,8 +114,8 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
 
     public func newSession(cwd: URL) async throws -> Session {
         let params: JSONValue = .object(["cwd": .string(cwd.path), "mcpServers": .array([])])
-        let r = try await withTimeout(Self.startTimeout, "创建会话") { try await self.rpc.request("session/new", params) }
-        guard let id = r["sessionId"]?.stringValue else { throw AIError.rpc(code: 0, message: "AI 没有返回会话") }
+        let r = try await withTimeout(Self.startTimeout, L("Creating session", zh: "创建会话")) { try await self.rpc.request("session/new", params) }
+        guard let id = r["sessionId"]?.stringValue else { throw AIError.rpc(code: 0, message: L("AI did not return a session", zh: "AI 没有返回会话")) }
         return Session(id: id, options: ACPConfigOption.fromSession(r), commands: initialCommands)
     }
 
@@ -123,7 +124,7 @@ public final class ACPClient: AIAgentClient, @unchecked Sendable {
         loading.withLock { _ = $0.insert(id) }
         defer { loading.withLock { _ = $0.remove(id) } }
         let params: JSONValue = .object(["sessionId": .string(id), "cwd": .string(cwd.path), "mcpServers": .array([])])
-        let r = try await withTimeout(Self.startTimeout, "恢复会话") { try await self.rpc.request("session/load", params) }
+        let r = try await withTimeout(Self.startTimeout, L("Restoring session", zh: "恢复会话")) { try await self.rpc.request("session/load", params) }
         return Session(id: id, options: ACPConfigOption.fromSession(r), commands: initialCommands)
     }
 

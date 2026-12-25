@@ -1,5 +1,6 @@
 import AppKit
 import KingServices
+import FileOneCore
 
 /// Wires KingLog / CrashCapture into the app lifecycle and runs the 「导出诊断日志」 flow.
 @MainActor
@@ -19,7 +20,7 @@ enum AppDiagnostics {
         let unclean = CrashCapture.install(sessionInfo: session)
         KingLog.info("app", "launch \(session) · pid \(info.processIdentifier) · bundle \(Bundle.main.bundlePath)")
         if let unclean {
-            KingLog.warn("app", "上次运行未正常退出（崩溃、被强制退出或断电）：\(unclean.previous)")
+            KingLog.warn("app", L("Last run did not exit normally (crash, force quit, or power loss): \(unclean.previous)", zh: "上次运行未正常退出（崩溃、被强制退出或断电）：\(unclean.previous)"))
         }
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         source.setEventHandler {
@@ -59,11 +60,11 @@ enum AppDiagnostics {
         var exporter = DiagnosticsExporter()
         let ws = Workspace.shared
         exporter.appInfo = [
-            "King 版本: \(version)",
+            L("King version: \(version)", zh: "King 版本: \(version)"),
             "Bundle: \(Bundle.main.bundlePath)",
-            "当前常驻内存: \(residentMemory())",
-            "已添加项目: \(ws.projects.projects.count)",
-            "当前位置: \(String(describing: ws.location))",
+            L("Current resident memory: \(residentMemory())", zh: "当前常驻内存: \(residentMemory())"),
+            L("Projects added: \(ws.projects.projects.count)", zh: "已添加项目: \(ws.projects.projects.count)"),
+            L("Current location: \(String(describing: ws.location))", zh: "当前位置: \(String(describing: ws.location))"),
         ]
         if let id = Bundle.main.bundleIdentifier, let domain = UserDefaults.standard.persistentDomain(forName: id),
            let data = try? PropertyListSerialization.data(fromPropertyList: domain, format: .xml, options: 0) {
@@ -85,9 +86,9 @@ enum AppDiagnostics {
         guard !isExporting else { return }
         let stamp = timestamp
         let panel = NSSavePanel()
-        panel.title = "导出诊断日志"
-        panel.message = "含运行日志、崩溃报告和系统信息，可能包含文件路径。"
-        panel.nameFieldStringValue = "King-诊断-\(version)-\(stamp).zip"
+        panel.title = L("Export Diagnostics", zh: "导出诊断日志")
+        panel.message = L("Includes run logs, crash reports, and system info. May contain file paths.", zh: "含运行日志、崩溃报告和系统信息，可能包含文件路径。")
+        panel.nameFieldStringValue = L("King-Diagnostics-\(version)-\(stamp).zip", zh: "King-诊断-\(version)-\(stamp).zip")
         panel.allowedContentTypes = [.zip]
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, let dest = panel.url else { return }
@@ -107,7 +108,7 @@ enum AppDiagnostics {
                     NSWorkspace.shared.activateFileViewerSelecting([dest])
                 case .failure(let error):
                     KingLog.error("diagnostics", "export failed: \(error.localizedDescription)")
-                    Dialogs.inform("导出诊断日志失败", info: error.localizedDescription)
+                    Dialogs.inform(L("Failed to Export Diagnostics", zh: "导出诊断日志失败"), info: error.localizedDescription)
                 }
             }
         }
@@ -119,12 +120,12 @@ enum AppDiagnostics {
     static func sendWithPrompt(onStateChange: ((Bool) -> Void)? = nil) {
         guard !isExporting else { return }
         let alert = NSAlert()
-        alert.messageText = "发送诊断日志"
-        alert.informativeText = "日志将上传到 luojh.com 云传，7 天内有效。发送后把查询码发给开发者即可。\n\n日志可能包含文件路径。"
+        alert.messageText = L("Send Diagnostics", zh: "发送诊断日志")
+        alert.informativeText = L("Logs will be uploaded to luojh.com Cloud Transfer and expire in 7 days. After sending, share the query code with the developer.\n\nLogs may contain file paths.", zh: "日志将上传到 luojh.com 云传，7 天内有效。发送后把查询码发给开发者即可。\n\n日志可能包含文件路径。")
         let editor = DescriptionEditor()
         alert.accessoryView = editor.view
-        alert.addButton(withTitle: "发送")
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("Send", zh: "发送"))
+        alert.addButton(withTitle: L("Cancel", zh: "取消"))
         alert.window.initialFirstResponder = editor.textView
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -132,14 +133,21 @@ enum AppDiagnostics {
 
         let exporter = makeExporter()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("king-send-\(UUID().uuidString)", isDirectory: true)
-        let zip = dir.appendingPathComponent("King-诊断-\(version)-\(timestamp).zip")
+        let zip = dir.appendingPathComponent(L("King-Diagnostics-\(version)-\(timestamp).zip", zh: "King-诊断-\(version)-\(timestamp).zip"))
         // The description comes first so it is what you see when opening the query code.
-        let text = """
+        let text = L("""
+
+        [Issue]
+        \(note.isEmpty ? "(Not provided)" : note)
+
+        [Environment] King \(version) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString) · \(DiagnosticsExporter.machine())
+
+        """, zh: """
         【问题描述】
         \(note.isEmpty ? "（未填写）" : note)
 
         【环境】King \(version) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString) · \(DiagnosticsExporter.machine())
-        """
+        """)
         KingLog.info("diagnostics", "send to cloud")
 
         isExporting = true
@@ -163,7 +171,7 @@ enum AppDiagnostics {
                     showShared(share)
                 case .failure(let error):
                     KingLog.error("diagnostics", "send failed: \(error.localizedDescription)")
-                    Dialogs.inform("发送诊断日志失败", info: error.localizedDescription + "\n\n可改用「导出…」保存 zip 后手动发送。")
+                    Dialogs.inform(L("Failed to Send Diagnostics", zh: "发送诊断日志失败"), info: error.localizedDescription + L("\n\nYou can use Export… to save a zip and send it manually.", zh: "\n\n可改用「导出…」保存 zip 后手动发送。"))
                 }
             }
         }
@@ -176,7 +184,7 @@ enum AppDiagnostics {
 
         init() {
             let width: CGFloat = 340
-            let label = NSTextField(labelWithString: "问题描述（可选）：什么操作后出现、是否必现等")
+            let label = NSTextField(labelWithString: L("Description (optional): what you were doing, whether it always happens, etc.", zh: "问题描述（可选）：什么操作后出现、是否必现等"))
             label.font = .systemFont(ofSize: 11)
             label.textColor = .secondaryLabelColor
             label.frame = NSRect(x: 0, y: 112, width: width, height: 16)
@@ -202,12 +210,12 @@ enum AppDiagnostics {
     }
 
     private static func showShared(_ share: CloudShare.Result) {
-        let copyText = "云传查看密码：\(share.password)\n链接：\(share.link.absoluteString)"
+        let copyText = L("Cloud Transfer password: \(share.password)\nLink: \(share.link.absoluteString)", zh: "云传查看密码：\(share.password)\n链接：\(share.link.absoluteString)")
         let alert = NSAlert()
-        alert.messageText = "诊断日志已发送"
-        alert.informativeText = "查询码：\(share.password)\n\n把查询码发给开发者即可，7 天内有效。"
-        alert.addButton(withTitle: "复制查询码")
-        alert.addButton(withTitle: "完成")
+        alert.messageText = L("Diagnostics Sent", zh: "诊断日志已发送")
+        alert.informativeText = L("Query code: \(share.password)\n\nShare the query code with the developer. Valid for 7 days.", zh: "查询码：\(share.password)\n\n把查询码发给开发者即可，7 天内有效。")
+        alert.addButton(withTitle: L("Copy Query Code", zh: "复制查询码"))
+        alert.addButton(withTitle: L("Done", zh: "完成"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             NSPasteboard.general.clearContents()

@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// Folder-only library tree. The arrow only expands; the name navigates. The current folder
 /// (or the current document's folder) is highlighted; hovering swaps the count for ＋ and ⋯.
@@ -66,10 +67,10 @@ private struct FolderRow: View {
             Spacer(minLength: 0)
             if hovering {
                 HStack(spacing: 1) {
-                    SidebarRowMenu(symbol: "plus", help: "在此新建") {
+                    SidebarRowMenu(symbol: "plus", help: L("New Here", zh: "在此新建")) {
                         NewItemMenuItems(workspace: workspace, folder: url)
                     }
-                    SidebarRowMenu(symbol: "ellipsis", help: "更多") { FolderActions(workspace: workspace, url: url) }
+                    SidebarRowMenu(symbol: "ellipsis", help: L("More", zh: "更多")) { FolderActions(workspace: workspace, url: url) }
                 }
             } else {
                 SidebarCount(library.children(of: url).count)
@@ -99,7 +100,7 @@ private struct FolderRow: View {
         .padding(.trailing, -4)
         .opacity(hasSubfolders ? 1 : 0)
         .disabled(!hasSubfolders)
-        .accessibilityLabel(expanded ? "折叠" : "展开")
+        .accessibilityLabel(expanded ? L("Collapse", zh: "折叠") : L("Expand", zh: "展开"))
     }
 
     private var folderColor: Color {
@@ -130,19 +131,19 @@ struct FolderActions: View {
     let url: URL
 
     var body: some View {
-        Button("打开") { workspace.go(.folder(url)) }
-        Menu("新建") { NewItemMenuItems(workspace: workspace, folder: url) }
+        Button(L("Open", zh: "打开")) { workspace.go(.folder(url)) }
+        Menu(L("New", zh: "新建")) { NewItemMenuItems(workspace: workspace, folder: url) }
         Divider()
-        Button("重命名…") { workspace.renameTarget = url }
-        Button("复制路径") { FileService.copyPath(url) }
-        Button("在 Finder 中显示") { FileService.revealInFinder(url) }
+        Button(L("Rename…", zh: "重命名…")) { workspace.renameTarget = url }
+        Button(L("Copy Path", zh: "复制路径")) { FileService.copyPath(url) }
+        Button(L("Show in Finder", zh: "在 Finder 中显示")) { FileService.revealInFinder(url) }
         let parent = url.deletingLastPathComponent()
         if workspace.libraryRoot.store.hasFolderOrder(in: parent) {
-            Button("恢复默认排序") {
+            Button(L("Restore Default Sort", zh: "恢复默认排序")) {
                 withAnimation(.easeOut(duration: 0.15)) { workspace.libraryRoot.store.resetFolderOrder(in: parent) }
             }
         }
         Divider()
-        Button("移到回收站", role: .destructive) { workspace.moveToTrash(url) }
+        Button(L("Move to Trash", zh: "移到回收站"), role: .destructive) { workspace.moveToTrash(url) }
     }
 }

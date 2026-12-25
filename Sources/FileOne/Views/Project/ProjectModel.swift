@@ -44,13 +44,13 @@ enum ProjectStyle {
 
     static func accentName(_ a: Accent) -> String {
         switch a {
-        case .blue: return "蓝"
-        case .amber: return "琥珀"
-        case .green: return "绿"
-        case .rose: return "玫瑰"
-        case .violet: return "紫"
-        case .teal: return "青"
-        case .slate: return "石板"
+        case .blue: return L("Blue", zh: "蓝")
+        case .amber: return L("Amber", zh: "琥珀")
+        case .green: return L("Green", zh: "绿")
+        case .rose: return L("Rose", zh: "玫瑰")
+        case .violet: return L("Violet", zh: "紫")
+        case .teal: return L("Teal", zh: "青")
+        case .slate: return L("Slate", zh: "石板")
         }
     }
 
@@ -68,9 +68,9 @@ enum ProjectStyle {
 
     static func synced(_ date: Date?, now: Date = Date()) -> String {
         guard let date else { return "—" }
-        if now.timeIntervalSince(date) < 60 { return "刚刚" }
+        if now.timeIntervalSince(date) < 60 { return L("Just Now", zh: "刚刚") }
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "zh_CN")
+        f.locale = L10n.locale
         return f.localizedString(for: date, relativeTo: now)
     }
 }
@@ -672,13 +672,13 @@ final class ProjectModel {
 
     func requestCopy(selection: URL?) {
         let items = targets(selection: selection)
-        guard !items.isEmpty else { showToast("请先选择或勾选要复制的文件"); return }
+        guard !items.isEmpty else { showToast(L("Select or check files to copy first", zh: "请先选择或勾选要复制的文件")); return }
         copyRequest = ProjectItemsRequest(items: items)
     }
 
     func requestBoard(selection: URL?) {
         let items = targets(selection: selection)
-        guard !items.isEmpty else { showToast("请先选择或勾选要引用的文件"); return }
+        guard !items.isEmpty else { showToast(L("Select or check files to reference first", zh: "请先选择或勾选要引用的文件")); return }
         boardRequest = ProjectItemsRequest(items: items)
     }
 
@@ -711,8 +711,8 @@ enum ProjectActions {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.directoryURL = project.rootURL.deletingLastPathComponent()
-        panel.message = "选择项目“\(project.name)”所在的文件夹以授予访问权限"
-        panel.prompt = "授权"
+        panel.message = L("Choose the folder containing Project “\(project.name)” to grant access", zh: "选择项目“\(project.name)”所在的文件夹以授予访问权限")
+        panel.prompt = L("Authorize", zh: "授权")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         workspace.projects.reauthorize(project.id, with: url)
         ProjectModels.shared.model(project.id, workspace: workspace).load(force: true)

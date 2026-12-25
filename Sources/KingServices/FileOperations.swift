@@ -14,11 +14,11 @@ public enum FileOperationError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidName(let e): return e.errorDescription
-        case .exists(let n): return "「\(n)」已存在"
-        case .moveIntoSelf: return "不能把文件夹移动到它自己或它的子目录中"
-        case .notFound(let n): return "找不到「\(n)」"
-        case .outsideLibrary: return "该位置不在空间中"
-        case .cancelled: return "已取消"
+        case .exists(let n): return L("“\(n)” already exists", zh: "「\(n)」已存在")
+        case .moveIntoSelf: return L("Can’t move a folder into itself or its subdirectory", zh: "不能把文件夹移动到它自己或它的子目录中")
+        case .notFound(let n): return L("Couldn’t find “\(n)”", zh: "找不到「\(n)」")
+        case .outsideLibrary: return L("That location is not in the Space", zh: "该位置不在空间中")
+        case .cancelled: return L("Canceled", zh: "已取消")
         }
     }
 }
@@ -57,9 +57,9 @@ public enum NewItemKind: String, Sendable, CaseIterable {
 
     public var baseName: String {
         switch self {
-        case .document: return "未命名文档"
-        case .folder: return "未命名文件夹"
-        case .canvas: return "未命名画板"
+        case .document: return L("Untitled", zh: "未命名文档")
+        case .folder: return L("Untitled Folder", zh: "未命名文件夹")
+        case .canvas: return L("Untitled Canvas", zh: "未命名画板")
         }
     }
 
@@ -98,7 +98,7 @@ public struct FileOperations: Sendable {
         case .folder:
             try fm.createDirectory(at: url, withIntermediateDirectories: false)
         case .document:
-            try Data("# \(kind.baseName)\n".utf8).write(to: url, options: .withoutOverwriting)
+            try Self.starterContent(for: name).write(to: url, options: .withoutOverwriting)
         case .canvas:
             try BoardCodec.encode(BoardDocument(kind: .canvas)).write(to: url, options: .withoutOverwriting)
         }
@@ -121,13 +121,14 @@ public struct FileOperations: Sendable {
         return url
     }
 
-    /// Initial bytes of a new file by extension.
+    /// Initial bytes of a new file by extension. A default-named Markdown document (「未命名文档」) starts with
+    /// an empty heading: the editor shows the default title there as a placeholder.
     public static func starterContent(for name: String) throws -> Data {
         let ext = (name as NSString).pathExtension.lowercased()
         let base = (name as NSString).deletingPathExtension
         switch ext {
         case "md", "markdown":
-            return Data("# \(base)\n\n".utf8)
+            return Data((FileNaming.isDefaultDocumentBase(base) ? "# \n\n" : "# \(base)\n\n").utf8)
         case ItemType.canvasExtension:
             return try BoardCodec.encode(BoardDocument(kind: .canvas))
         case "json":
@@ -135,7 +136,7 @@ public struct FileOperations: Sendable {
         case "html", "htm":
             return Data("""
             <!doctype html>
-            <html lang="zh-CN">
+            <html lang="\(L10n.isChinese ? "zh-CN" : "en")">
             <head>
               <meta charset="utf-8">
               <title>\(base)</title>

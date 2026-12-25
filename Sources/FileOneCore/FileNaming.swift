@@ -9,11 +9,12 @@ public enum FileNamingError: Error, LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .empty: return "Enter a file name."
-        case .invalidCharacters: return "File names can't contain “/” or “:”."
-        case .reserved: return "“.” and “..” can't be used as file names."
-        case .tooLong: return "The file name is too long."
-        case .exists(let name): return "“\(name)” already exists in this folder. Choose a different name."
+        case .empty: return L("Enter a file name.", zh: "请输入文件名。")
+        case .invalidCharacters: return L("File names can't contain “/” or “:”.", zh: "文件名不能包含 “/” 或 “:”。")
+        case .reserved: return L("“.” and “..” can't be used as file names.", zh: "不能使用 “.” 或 “..” 作为文件名。")
+        case .tooLong: return L("The file name is too long.", zh: "文件名太长。")
+        case .exists(let name): return L("“\(name)” already exists in this folder. Choose a different name.",
+                                         zh: "“\(name)”已在此文件夹中。请换一个名称。")
         }
     }
 }
@@ -58,8 +59,13 @@ extension FileNaming {
     /// Characters kept from the title / first text when a new document names itself.
     public static let autoNameLength = 10
 
-    /// `未命名文档` / `未命名文档 2`: the base names a new Markdown document gets before it names itself.
-    public static func isDefaultDocumentBase(_ base: String, defaultBase: String = "未命名文档") -> Bool {
+    /// `Untitled` / `未命名文档` / numbered variants: names a new Markdown document gets before it names itself.
+    public static func isDefaultDocumentBase(_ base: String, defaultBase: String? = nil) -> Bool {
+        if let defaultBase { return matchesDefaultBase(base, defaultBase) }
+        return matchesDefaultBase(base, "Untitled") || matchesDefaultBase(base, "未命名文档")
+    }
+
+    private static func matchesDefaultBase(_ base: String, _ defaultBase: String) -> Bool {
         guard base.hasPrefix(defaultBase) else { return false }
         let rest = base.dropFirst(defaultBase.count)
         if rest.isEmpty { return true }

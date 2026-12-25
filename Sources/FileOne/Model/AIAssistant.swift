@@ -419,8 +419,8 @@ final class AIAssistant {
     func place(for a: AgentAnchor) -> AgentPlace? {
         let lib = workspace.libraryRoot
         func container(_ url: URL) -> String? {
-            if lib.contains(url) { return "空间（\(lib.rootURL.path)）" }
-            if let p = workspace.projectContaining(url) { return "项目「\(p.name)」（\(p.rootURL.path)）" }
+            if lib.contains(url) { return L("Space (\(lib.rootURL.path))", zh: "空间（\(lib.rootURL.path)）") }
+            if let p = workspace.projectContaining(url) { return L("Project \"\(p.name)\" (\(p.rootURL.path))", zh: "项目「\(p.name)」（\(p.rootURL.path)）") }
             return nil
         }
         switch a.kind {
@@ -472,7 +472,7 @@ final class AIAssistant {
 
     func saveAPI(_ configuration: ChatAPIConfiguration?) async throws {
         guard !savingAPI, !busyConversations.contains(where: { $0.agent == .api }) else {
-            throw AIError.rpc(code: -1, message: "请等待 API 请求结束或停止生成后再修改配置。")
+            throw AIError.rpc(code: -1, message: L("Wait for the API request to finish or stop generating before changing settings.", zh: "请等待 API 请求结束或停止生成后再修改配置。"))
         }
         savingAPI = true
         defer { savingAPI = false }
@@ -497,7 +497,7 @@ final class AIAssistant {
         let stop = try await client.prompt(session: UUID().uuidString, blocks: [
             .object(["type": .string("text"), "text": .string("Reply with OK.")])
         ])
-        guard stop == "end_turn" else { throw AIError.rpc(code: -1, message: "测试请求未成功完成。") }
+        guard stop == "end_turn" else { throw AIError.rpc(code: -1, message: L("The test request did not complete successfully.", zh: "测试请求未成功完成。")) }
     }
 
     func detectIfNeeded() {
@@ -717,7 +717,7 @@ final class AIAssistant {
     }
 
     static func thoughtTitle(_ c: ACPConfigOption.Choice) -> String {
-        ["none": "关闭", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高", "ultra": "极致", "persistent": "持续"][c.value.lowercased()] ?? c.name
+        ["none": L("Close", zh: "关闭"), "minimal": L("Minimal", zh: "极低"), "low": L("Low", zh: "低"), "medium": L("Medium", zh: "中"), "high": L("High", zh: "高"), "xhigh": L("Extra High", zh: "超高"), "max": L("Max", zh: "最高"), "ultra": L("Ultra", zh: "极致"), "persistent": L("Persistent", zh: "持续")][c.value.lowercased()] ?? c.name
     }
 
     // MARK: Clients
@@ -872,7 +872,7 @@ final class AIAssistant {
         for r in list where store.summary(r.id) == nil {
             let url = URL(fileURLWithPath: r.filePath)
             let anchor = r.filePath.hasPrefix(BrowserStore.snapshotFolder.path + "/")
-                ? AgentAnchor(kind: .webPage, path: r.filePath, name: "网页")
+                ? AgentAnchor(kind: .webPage, path: r.filePath, name: L("Web Page", zh: "网页"))
                 : AgentAnchor(kind: .document, path: url.path, name: url.lastPathComponent)
             let summary = AgentSummary(id: r.id, title: r.title.isEmpty ? url.lastPathComponent : String(r.title.prefix(40)),
                                        anchor: anchor, created: r.updated, updated: r.updated)

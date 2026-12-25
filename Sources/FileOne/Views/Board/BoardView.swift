@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import FileOneCore
 import KingServices
 
 /// Whether a document URL opens on the board surface (.kcanvas / .kflow).
@@ -39,7 +40,7 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
         self.session = session
         webView = WebSurfacePool.shared.take(.board)
         webView.bridge.client = self
-        webView.setAccessibilityLabel("画板 \(session.displayName)")
+        webView.setAccessibilityLabel(L("Board \(session.displayName)", zh: "画板 \(session.displayName)"))
         webView.fileDropHandler = { [weak self] urls, point in self?.importDropped(urls, at: point) }
         webView.linkHandler = { url in if !url.isFileURL { NSWorkspace.shared.open(url) } }
         webView.magnifyHandler = { [weak self] scale, point in self?.magnify(scale, at: point) }
@@ -233,17 +234,20 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
         let ws = Workspace.shared
         let folder: URL, label: String
         if ws.settings.boardDrop == .inbox {
-            folder = ws.libraryRoot.rootURL.appendingPathComponent(KingLayout.inboxName, isDirectory: true)
-            label = "收件箱"
+            folder = ws.libraryRoot.store.inbox
+            label = KingLayout.inboxName
         } else {
-            folder = s.url.deletingLastPathComponent().appendingPathComponent("附件", isDirectory: true)
-            label = s.url.deletingLastPathComponent().lastPathComponent + "/附件"
+            let parent = s.url.deletingLastPathComponent()
+            let chinese = parent.appendingPathComponent("附件", isDirectory: true)
+            let english = parent.appendingPathComponent("Attachments", isDirectory: true)
+            folder = FileService.isDirectory(chinese) || !FileService.isDirectory(english) ? chinese : english
+            label = parent.lastPathComponent + L("/Attachments", zh: "/附件")
         }
         Task { [weak self] in
             guard let result = await CardProvider.importDropped(urls, into: folder), let self else { return }
             for card in result.cards { self.cards[card.ref.key] = card }
             await self.webView.send(BoardDropMessage(cards: result.cards, clientX: point.x, clientY: point.y))
-            ws.libraryRoot.showToast("已复制 \(result.cards.count) 个文件到「\(label)」并引用")
+            ws.libraryRoot.showToast(L("Copied \(result.cards.count) files to “\(label)” and referenced them.", zh: "已复制 \(result.cards.count) 个文件到「\(label)」并引用"))
         }
     }
 
@@ -258,7 +262,7 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
             if let m = BridgeJSON.decode(DocChanged.self, from: body), m.id == docID { scheduleWrite(m.text) }
         case "nav.open":
             guard let m = BridgeJSON.decode(NavOpen.self, from: body), let url = CardProvider.url(for: m.ref) else {
-                Workspace.shared.libraryRoot.showToast("找不到引用的文件")
+                Workspace.shared.libraryRoot.showToast(L("Referenced file not found", zh: "找不到引用的文件"))
                 return nil
             }
             flush()
@@ -299,11 +303,11 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
         case "files.create":
             guard let m = BridgeJSON.decode(FilesCreate.self, from: body), let s = session,
                   let card = await CardProvider.createFile(named: m.name, besides: s.url) else {
-                Workspace.shared.libraryRoot.showToast("无法新建文件")
+                Workspace.shared.libraryRoot.showToast(L("Couldn’t create file", zh: "无法新建文件"))
                 return nil
             }
             cards[card.ref.key] = card
-            Workspace.shared.libraryRoot.showToast("已新建「\(card.name)」并放到画板中")
+            Workspace.shared.libraryRoot.showToast(L("Created “\(card.name)” and placed it on the Board.", zh: "已新建「\(card.name)」并放到画板中"))
             return BridgeJSON.object(card)
         case "files.importDropped":
             break   // Finder drops are handled natively (KingWebView.performDragOperation).
@@ -320,7 +324,7 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
         switch action {
         case "relocate":
             let panel = NSOpenPanel()
-            panel.message = "重新定位“\((ref.path as NSString).lastPathComponent)”"
+            panel.message = L("Relocate “\((ref.path as NSString).lastPathComponent)”", zh: "重新定位“\((ref.path as NSString).lastPathComponent)”")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             if let id = ref.libraryID, Workspace.shared.libraryRoot.contains(url) {
                 Workspace.shared.libraryRoot.store.identity.register(url, as: id)
@@ -355,7 +359,7 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
     /// Opens a referenced file (inspector 「打开原文件」 / 「引用的文件」).
     func openRef(_ ref: FileRef) {
         guard let url = CardProvider.url(for: ref) else {
-            Workspace.shared.libraryRoot.showToast("找不到引用的文件")
+            Workspace.shared.libraryRoot.showToast(L("Referenced file not found", zh: "找不到引用的文件"))
             return
         }
         flush()
@@ -367,16 +371,16 @@ final class BoardController: WebSurfaceOwner, WebBridgeClient, FindTarget {
         guard case .project(let pid, let path) = ref, let uuid = UUID(uuidString: pid),
               let project = Workspace.shared.projects.project(uuid), let url = CardProvider.url(for: ref) else { return }
         let ws = Workspace.shared, lib = ws.libraryRoot
-        let inbox = lib.rootURL.appendingPathComponent(KingLayout.inboxName, isDirectory: true)
+        let inbox = lib.store.inbox
         let target = ws.settings.projectCopyDestination == .inbox && FileService.isDirectory(inbox) ? inbox : lib.rootURL
-        let folderName = target.path == lib.rootURL.path ? "空间" : target.lastPathComponent
+        let folderName = target.path == lib.rootURL.path ? L("Space", zh: "空间") : target.lastPathComponent
         Task {
             do {
                 let result = try await lib.store.operations.copyFromProject([url], projectRoot: project.rootURL, to: target, keepStructure: false)
                 ws.projects.markCopied(project.id, relativePaths: [path])
                 lib.refresh()
                 lib.fresh.formUnion(result.created.map(\.standardizedFileURL.path))
-                lib.showToast("已复制「\(url.lastPathComponent)」到「\(folderName)」", action: "查看") {
+                lib.showToast(L("Copied “\(url.lastPathComponent)” to “\(folderName)”", zh: "已复制「\(url.lastPathComponent)」到「\(folderName)」"), action: L("View", zh: "查看")) {
                     if let one = result.created.first { ws.go(FileService.isDirectory(one) ? .folder(one) : .document(one)) }
                 }
             } catch {
@@ -421,8 +425,8 @@ struct BoardDocumentPane: View {
         VStack(spacing: 0) {
             DocumentBanners(session: session, workspace: workspace)
             if let error = session.loadError {
-                MessageView(symbol: "exclamationmark.triangle", title: "无法打开“\(session.displayName)”", message: error) {
-                    Button("重试") { session.load() }
+                MessageView(symbol: "exclamationmark.triangle", title: L("Couldn’t Open “\(session.displayName)”", zh: "无法打开“\(session.displayName)”"), message: error) {
+                    Button(L("Retry", zh: "重试")) { session.load() }
                 }
             } else {
                 BoardView(session: session, version: session.contentVersion)

@@ -5,7 +5,7 @@ import tokens from '../src/tokens/tokens.json';
 describe('tokens → CSS variables', () => {
   it('covers every theme in tokens.json', () => {
     expect(new Set(THEME_KEYS)).toEqual(new Set(Object.keys(tokens.themes)));
-    expect(THEME_KEYS).toHaveLength(8);
+    expect(THEME_KEYS).toHaveLength(10);
   });
 
   for (const theme of THEME_KEYS) {

@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 
 /// The toolbar's ✦ AI capsule (spec/v7/13-ai.md §2): a slowly turning gradient outline with a soft glow;
 /// filled while the assistant is open. Static when Reduce Motion is on.
@@ -49,8 +50,8 @@ struct AIToolbarButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .hoverTip(on ? "收起 AI ⌘J" : assistant.isBusy ? "AI 任务执行中 ⌘J" : "AI 助手 ⌘J")
-        .accessibilityLabel("AI 助手")
+        .hoverTip(on ? L("Hide AI ⌘J", zh: "收起 AI ⌘J") : assistant.isBusy ? L("AI task running ⌘J", zh: "AI 任务执行中 ⌘J") : L("AI Assistant ⌘J", zh: "AI 助手 ⌘J"))
+        .accessibilityLabel(L("AI Assistant", zh: "AI 助手"))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

@@ -31,7 +31,7 @@ After `npm run build`, open `web/dev/editor.html` directly in a browser (file://
 open "dev/editor.html?surface=md"          # md | code | json | json-bad | html | css | yaml | txt
 ```
 
-Query options: `theme=paper|mist|moss|dusk|terra|sakura|ocean|graphite`, `dark=1`, `edit=0`, `find=<text>`, `quiet=1` (no console logging), `assets=<url>`.
+Query options: `theme=paper|mist|moss|dusk|terra|sakura|ocean|graphite|noir|parchment`, `dark=1`, `edit=0`, `find=<text>`, `quiet=1` (no console logging), `assets=<url>`.
 The toolbar switches surface / theme / dark / edit mode / zoom, runs find (↩ / ⇧↩), formats JSON and toggles soft wrap. Messages the page posts appear in the console (`[king mock]`) and in `window.kingMock.log`.
 
 Alternatively serve over HTTP from the repo root: `npx esbuild --servedir=.. --serve=8000` (run inside `web/`), then open `http://localhost:8000/web/dev/editor.html`.

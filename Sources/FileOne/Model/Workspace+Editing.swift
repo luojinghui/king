@@ -6,7 +6,9 @@ extension Workspace {
     // MARK: Editing
 
     func beginEditing(_ s: DocumentSession? = nil) {
-        guard let s = s ?? active, s.canEdit, !s.isEditing else { return }
+        guard let s = s ?? active else { return }
+        if s.canEditMedia { beginMediaEditing(s); return }
+        guard s.canEdit, !s.isEditing else { return }
         // Web editors (md/code) switch with `mode.set` and keep the loaded text.
         s.beginEditing()
     }
@@ -14,12 +16,15 @@ extension Workspace {
     /// ⌘E: starts editing, or completes it (Markdown and HTML save; JSON cancels).
     func toggleEditing(_ s: DocumentSession? = nil) {
         guard let s = s ?? active, !s.isLive else { return }
+        if s.mediaEditor != nil { cancelMediaEditing(s); return }
         if !s.isEditing { beginEditing(s) } else if s.editsInPlace { finishEditing(s) } else { cancelEditing(s) }
     }
 
     /// 「✓ 完成」 / ⌘↩: saves and returns to viewing.
     func completeEditing(_ s: DocumentSession? = nil) {
-        guard let s = s ?? active, s.isManualEditing else { return }
+        guard let s = s ?? active else { return }
+        if s.mediaEditor != nil { requestMediaSave(s); return }
+        guard s.isManualEditing else { return }
         if s.editsInPlace { finishEditing(s) } else { save(s) }
     }
 
@@ -78,8 +83,8 @@ extension Workspace {
 
     func cancelEditing(_ s: DocumentSession? = nil) {
         guard let s = s ?? active, s.isManualEditing else { return }
-        if s.isDirty, !Dialogs.confirm("放弃对“\(s.displayName)”的修改？",
-                                       info: "上次保存后的修改将会丢失。", ok: "放弃") {
+        if s.isDirty, !Dialogs.confirm(L("Discard changes to \"\(s.displayName)\"?", zh: "放弃对“\(s.displayName)”的修改？"),
+                                       info: L("Changes since the last save will be lost.", zh: "上次保存后的修改将会丢失。"), ok: L("Discard", zh: "放弃")) {
             return
         }
         s.discardEditing()
@@ -153,6 +158,7 @@ extension Workspace {
 
     @discardableResult
     func saveAs(_ s: DocumentSession) -> Bool {
+        if s.mediaEditor != nil { requestMediaSave(s); return false }
         guard let draft = s.draft ?? s.decoded?.text, var decoded = s.decoded else { return false }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = s.displayName
@@ -182,6 +188,12 @@ extension Workspace {
     func confirmCloseAll() -> Bool {
         if closeConfirmed { return true }
         for s in sessions where s.isDirty && s.autosaves && s.conflict == nil { save(s) }
+        // Media edits are saved through their own panel, so quitting can only keep editing or drop them.
+        let media = sessions.filter { $0.mediaEditor?.hasChanges == true }
+        if !media.isEmpty {
+            let names = media.map { "“\($0.displayName)”" }.joined(separator: "、")
+            guard Dialogs.confirm(L("Discard changes to \(names)?", zh: "放弃对\(names)的修改？"), info: L("Image or video edits have not been saved.", zh: "图片或视频的编辑还没有保存。"), ok: L("Discard", zh: "放弃")) else { return false }
+        }
         let dirty = sessions.filter(\.isDirty)
         if dirty.isEmpty { closeConfirmed = true; return true }
         let choice = dirty.count == 1
@@ -216,12 +228,13 @@ extension Workspace {
     // MARK: External changes
 
     func reloadFromDisk(_ s: DocumentSession) {
-        if s.isDirty, !Dialogs.confirm("Reload “\(s.displayName)” from disk?",
+        if s.hasUnsavedChanges, !Dialogs.confirm("Reload “\(s.displayName)” from disk?",
                                        info: "Your unsaved edits will be replaced by the version on disk.", ok: "Reload") {
             return
         }
         s.draft = nil
         s.mode = .view
+        endMediaEditing(s)
         MarkdownEditorStore.shared.remove(s.id)
         s.load()
     }
@@ -265,6 +278,8 @@ extension Workspace {
                 } else if s.conflict != .changedOnDisk {
                     s.conflict = .changedOnDisk
                 }
+            } else if s.mediaEditor?.hasChanges == true {
+                if s.conflict != .changedOnDisk { s.conflict = .changedOnDisk }
             } else {
                 s.load()
                 autoNameAfterReload(s)
@@ -352,7 +367,7 @@ enum Dialogs {
         alert.messageText = message
         alert.informativeText = info
         alert.addButton(withTitle: ok)
-        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: L("Cancel", zh: "取消"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 }

@@ -2,7 +2,7 @@
 import tokens from './tokens.json';
 import type { Accent, StickyColor, ThemeKey } from '../bridge/schema';
 
-export const THEME_KEYS: ThemeKey[] = ['paper', 'mist', 'moss', 'dusk', 'terra', 'sakura', 'ocean', 'graphite'];
+export const THEME_KEYS: ThemeKey[] = ['paper', 'mist', 'moss', 'dusk', 'terra', 'sakura', 'ocean', 'graphite', 'noir', 'parchment'];
 export const ACCENTS: Accent[] = ['blue', 'amber', 'green', 'rose', 'violet', 'teal', 'slate'];
 export const STICKIES: StickyColor[] = ['yellow', 'green', 'pink', 'blue', 'violet'];
 

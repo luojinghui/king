@@ -8,6 +8,7 @@ import { BoardContext } from '../engine/controller';
 import { boxOf, intersects } from '../engine/geometry';
 import { viewRect } from '../engine/camera';
 import { Icon } from '../chrome/Icon';
+import { tr } from '../../shared/i18n';
 
 /** World-space margin kept live around the viewport to avoid reload churn while panning. */
 const LIVE_MARGIN = 200;
@@ -30,8 +31,8 @@ export function HtmlNode({ n, cls }: { n: NodeOf<'html'>; cls: string }) {
     <div class={`cv-node htmlnode${cls}${c?.missing ? ' missing' : ''}`} data-nid={n.id} style={{ left: n.x, top: n.y, width: n.w ?? 380, height: n.h ?? 280 }}>
       <div class="hh" data-nid={n.id} data-handle="1">
         <Icon n="globe" /><b>{name}</b>
-        <span class={`live${live ? '' : ' paused'}`}>{c?.missing ? (c.missing === 'trashed' ? '已在回收站' : '缺失') : live ? '实时' : '已暂停'}</span>
-        <button class="tb" title="打开" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); ctl.openRef(n.ref); }}><Icon n="reveal" /></button>
+        <span class={`live${live ? '' : ' paused'}`}>{c?.missing ? (c.missing === 'trashed' ? tr('In Trash', '已在回收站') : tr('Missing', '缺失')) : live ? tr('Live', '实时') : tr('Paused', '已暂停')}</span>
+        <button class="tb" title={tr('Open', "打开")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); ctl.openRef(n.ref); }}><Icon n="reveal" /></button>
       </div>
       {live
         ? <iframe src={c!.htmlURL} sandbox="allow-scripts" loading="lazy" title={name} />

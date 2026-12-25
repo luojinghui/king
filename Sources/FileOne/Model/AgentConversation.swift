@@ -149,7 +149,7 @@ final class AgentConversation: Identifiable {
     /// No message was sent yet.
     var isBlank: Bool { !items.contains { if case .user = $0.kind { return true }; return false } }
     var isBusy: Bool { phase != .idle }
-    var displayTitle: String { title.isEmpty ? "新对话" : title }
+    var displayTitle: String { title.isEmpty ? L("New Chat", zh: "新对话") : title }
 
     // MARK: Anchor
 
@@ -181,7 +181,7 @@ final class AgentConversation: Identifiable {
         dropSession()
         modelNotice = nil
         showCached()
-        if hasOutput { appendItem(AIItem(kind: .notice(isError: false), text: "已切换到 \(id.title)，下一条消息会带上之前的对话。")) }
+        if hasOutput { appendItem(AIItem(kind: .notice(isError: false), text: L("Switched to \(id.title). The next message will include the previous conversation.", zh: "已切换到 \(id.title)，下一条消息会带上之前的对话。"))) }
         prewarm()
     }
 
@@ -209,7 +209,7 @@ final class AgentConversation: Identifiable {
                     hub.recordOptions(updated, for: agent)
                 }
             } catch {
-                appendItem(AIItem(kind: .notice(isError: true), text: "无法切换「\(option.name)」：\(error.localizedDescription)"))
+                appendItem(AIItem(kind: .notice(isError: true), text: L("Could not switch to \"\(option.name)\": \(error.localizedDescription)", zh: "无法切换「\(option.name)」：\(error.localizedDescription)")))
             }
         }
     }
@@ -279,7 +279,7 @@ final class AgentConversation: Identifiable {
     @discardableResult
     private func ensureSession() async throws -> (any AIAgentClient, String) {
         guard let status = hub.status(agent), status.isReady else {
-            throw AIError.notInstalled(hub.status(agent).map { AIAgentSpec.spec($0.id).installHint } ?? "请在「设置 → AI」中配置 API 或本机 CLI")
+            throw AIError.notInstalled(hub.status(agent).map { AIAgentSpec.spec($0.id).installHint } ?? L("Configure an API or local CLI in Settings → AI", zh: "请在「设置 → AI」中配置 API 或本机 CLI"))
         }
         let cwd = self.cwd ?? hub.workingDirectory(anchor: anchor, references: references)
         let epoch = sessionEpoch
@@ -318,7 +318,7 @@ final class AgentConversation: Identifiable {
             }
             hub.recordOptions(s.options, isDefault: !resumed, for: agentID)
             if let gone = hub.missingPreferredModel(in: s.options, agent: agentID) {
-                modelNotice = "模型「\(gone)」已不可用，已改用 \(agentID.title) 的默认模型。"
+                modelNotice = L("Model \"\(gone)\" is no longer available. Using the default model for \(agentID.title).", zh: "模型「\(gone)」已不可用，已改用 \(agentID.title) 的默认模型。")
             }
             // Shown in one step, with the user's choices applied: no flash of the CLI's default model.
             var updated = s.options
@@ -345,7 +345,7 @@ final class AgentConversation: Identifiable {
         // Nothing was running: the next message reconnects, no need to report it.
         guard phase != .idle else { return }
         let tail = stderr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").suffix(3).joined(separator: "\n")
-        appendItem(AIItem(kind: .notice(isError: true), text: tail.isEmpty ? "\(agent.title) 已退出" : "\(agent.title) 已退出：\(tail)"))
+        appendItem(AIItem(kind: .notice(isError: true), text: tail.isEmpty ? L("\(agent.title) exited", zh: "\(agent.title) 已退出") : L("\(agent.title) exited: \(tail)", zh: "\(agent.title) 已退出：\(tail)")))
         generation += 1
         finishTurn(failed: true)
     }
@@ -396,11 +396,11 @@ final class AgentConversation: Identifiable {
         attachments = []
         var meta = agent.title
         if let m = agent == .api ? hub.apiConfiguration?.model : modelOption?.currentChoice?.name { meta += " · \(m)" }
-        if let t = thoughtLabel { meta += " · 思考：\(t)" }
+        if let t = thoughtLabel { meta += L(" · Thinking: \(t)", zh: " · 思考：\(t)") }
         appendItem(AIItem(kind: .user(meta: meta), text: text, attachments: atts, references: refs))
         if title.isEmpty {
             let first = text.split(separator: "\n").first.map(String.init) ?? ""
-            title = first.isEmpty ? (atts.first?.name ?? "新对话") : String(first.prefix(40))
+            title = first.isEmpty ? (atts.first?.name ?? L("New Chat", zh: "新对话")) : String(first.prefix(40))
         }
         unread = false
         modelNotice = nil
@@ -412,7 +412,7 @@ final class AgentConversation: Identifiable {
         hub.conversationStarted(self)
 
         let gen = generation
-        let prompt = text.isEmpty ? "请看附件。" : text
+        let prompt = text.isEmpty ? L("See the attachment.", zh: "请看附件。") : text
         let page = agent != .api && anchor.kind == .webPage ? anchor.pageID.flatMap(workspace.browser.page) : nil
         turnTask = Task {
             var failed = false
@@ -440,16 +440,16 @@ final class AgentConversation: Identifiable {
                 let stop = try await c.prompt(session: sid, blocks: blocks)
                 guard gen == generation else { return }
                 if stop == "cancelled" {
-                    appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
+                    appendItem(AIItem(kind: .notice(isError: false), text: L("Stopped", zh: "已停止")))
                 } else if stop == "max_tokens" || stop == "max_turn_requests" {
-                    appendItem(AIItem(kind: .notice(isError: true), text: "输出达到上限，已停止。"))
+                    appendItem(AIItem(kind: .notice(isError: true), text: L("Output limit reached. Stopped.", zh: "输出达到上限，已停止。")))
                 } else if stop == "refusal" {
-                    appendItem(AIItem(kind: .notice(isError: true), text: "AI 拒绝了这个请求。"))
+                    appendItem(AIItem(kind: .notice(isError: true), text: L("The AI declined this request.", zh: "AI 拒绝了这个请求。")))
                 }
             } catch {
                 guard gen == generation else { return }
                 if error is CancellationError || phase == .cancelling {
-                    appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
+                    appendItem(AIItem(kind: .notice(isError: false), text: L("Stopped", zh: "已停止")))
                 } else {
                     // Never reached the CLI: give the message back so it can be sent again.
                     let unsent = phase == .connecting && draft.isEmpty && references.isEmpty && attachments.isEmpty
@@ -458,7 +458,7 @@ final class AgentConversation: Identifiable {
                         references = refs
                         attachments = atts
                     }
-                    appendItem(AIItem(kind: .notice(isError: true), text: describe(error) + (unsent ? "\n消息已放回输入框，可以重新发送。" : "")))
+                    appendItem(AIItem(kind: .notice(isError: true), text: describe(error) + (unsent ? L("\nThe message was put back in the input box. You can send it again.", zh: "\n消息已放回输入框，可以重新发送。") : "")))
                     failed = true
                 }
             }
@@ -470,7 +470,7 @@ final class AgentConversation: Identifiable {
     /// 「继续」 after an interruption (spec §4.3).
     func resumeInterrupted() {
         guard phase == .idle else { return }
-        draft = "上次任务被中断，请检查文件现状后继续完成。"
+        draft = L("The last task was interrupted. Check the files, then continue.", zh: "上次任务被中断，请检查文件现状后继续完成。")
         send()
     }
 
@@ -480,7 +480,7 @@ final class AgentConversation: Identifiable {
         case .queued, .connecting:
             turnTask?.cancel()
             generation += 1
-            appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
+            appendItem(AIItem(kind: .notice(isError: false), text: L("Stopped", zh: "已停止")))
             finishTurn(failed: false)
             return
         case .running: break
@@ -500,7 +500,7 @@ final class AgentConversation: Identifiable {
             // The agent ignored the cancel: stop the process; it restarts on the next message.
             if agent != .api { hub.restartClient(agent) }
             generation += 1
-            appendItem(AIItem(kind: .notice(isError: false), text: "已停止"))
+            appendItem(AIItem(kind: .notice(isError: false), text: L("Stopped", zh: "已停止")))
             finishTurn(failed: false)
         }
     }
@@ -538,8 +538,8 @@ final class AgentConversation: Identifiable {
     private func describe(_ error: Error) -> String {
         let msg = error.localizedDescription
         if agent == .api { return msg }
-        if msg.lowercased().contains("auth") || msg.contains("登录") {
-            return "\(agent.title) 需要先登录：在终端运行 \(AIAgentSpec.spec(agent).loginCommand)"
+        if msg.lowercased().contains("auth") || msg.contains(L("Log In", zh: "登录")) {
+            return L("\(agent.title) needs to log in first: run \(AIAgentSpec.spec(agent).loginCommand) in Terminal", zh: "\(agent.title) 需要先登录：在终端运行 \(AIAgentSpec.spec(agent).loginCommand)")
         }
         return msg
     }
@@ -616,7 +616,7 @@ final class AgentConversation: Identifiable {
         let backup = folder.appendingPathComponent("backup-\(UUID().uuidString.prefix(8))-\(file.lastPathComponent).txt")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? Data(draft.utf8).write(to: backup, options: .atomic)
-        appendItem(AIItem(kind: .backup(file: file.path, backup: backup.path), text: "覆盖了你刚输入的 \(chars) 字"))
+        appendItem(AIItem(kind: .backup(file: file.path, backup: backup.path), text: L("Overwrote the \(chars) characters you just typed", zh: "覆盖了你刚输入的 \(chars) 字")))
         scheduleSave()
     }
 
@@ -779,8 +779,8 @@ final class AgentConversation: Identifiable {
         for item in items {
             switch item.kind {
             case .user(let meta):
-                agentName = meta.components(separatedBy: " · 思考").first ?? meta
-                parts.append("用户：\(item.text)")
+                agentName = meta.components(separatedBy: L(" · Thinking", zh: " · 思考")).first ?? meta
+                parts.append(L("User: \(item.text)", zh: "用户：\(item.text)"))
             case .assistant:
                 parts.append("\(agentName)：\(item.text)")
             default: break

@@ -3,6 +3,7 @@
 import type { Accent, SeqMsg } from '../../bridge/schema';
 import { partX, randomTint, SEQ, seqRows, type SeqData } from './seq';
 import { REGION_PAD } from './mind';
+import { tr } from '../../shared/i18n';
 
 /** Selected / edited element of a sequence diagram: participant or message index. */
 export type SeqPart = { kind: 'p' | 'm'; i: number };
@@ -99,10 +100,10 @@ export function nextMsg(q: SeqData, sel: SeqPart | null): { m: SeqMsg; at: numbe
   const other = (p: number) => (n < 2 ? p : p + 1 < n ? p + 1 : p - 1);
   if (sel?.kind === 'm' && q.msgs[sel.i]) {
     const [, b] = q.msgs[sel.i];
-    return { m: [b, other(b), '消息'], at: sel.i + 1 };
+    return { m: [b, other(b), tr('Message', '消息')], at: sel.i + 1 };
   }
   const a = sel?.kind === 'p' && sel.i < n ? sel.i : 0;
-  return { m: [a, other(a), '消息'], at: q.msgs.length };
+  return { m: [a, other(a), tr('Message', '消息')], at: q.msgs.length };
 }
 
 /** Message index a new message dropped at region-local `y` is inserted at (before the first row below y). */

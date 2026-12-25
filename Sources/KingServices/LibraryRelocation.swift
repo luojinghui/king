@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 public enum RelocationError: Error, Equatable, LocalizedError {
     case sameLocation
@@ -9,10 +10,10 @@ public enum RelocationError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .sameLocation: return "目标与当前位置相同"
-        case .sourceMissing: return "找不到当前空间"
-        case .nestedLocation: return "不能把空间移动到它自己的子目录中，也不能移动到包含它的目录"
-        case .verificationFailed(let p): return "校验失败：\(p)"
+        case .sameLocation: return L("Destination is the same as the current location", zh: "目标与当前位置相同")
+        case .sourceMissing: return L("Couldn’t find the current Space", zh: "找不到当前空间")
+        case .nestedLocation: return L("Can’t move a Space into its own subdirectory, or into a folder that contains it", zh: "不能把空间移动到它自己的子目录中，也不能移动到包含它的目录")
+        case .verificationFailed(let p): return L("Verification failed: \(p)", zh: "校验失败：\(p)")
         }
     }
 }

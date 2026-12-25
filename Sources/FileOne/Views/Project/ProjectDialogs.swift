@@ -1,4 +1,5 @@
 import SwiftUI
+import FileOneCore
 import KingServices
 
 // MARK: 复制到文库 (spec 03 §5)
@@ -16,8 +17,8 @@ struct ProjectCopyDialog: View {
     var body: some View {
         let library = workspace.libraryRoot
         VStack(alignment: .leading, spacing: 14) {
-            Text("复制到空间").font(.ui(size: 15, weight: .semibold))
-            Text("将「\(ProjectDialogText.summary(items))」复制为空间中的独立副本，原项目不受影响。")
+            Text(L("Copy to Space", zh: "复制到空间")).font(.ui(size: 15, weight: .semibold))
+            Text(L("Copy “\(ProjectDialogText.summary(items))” into the Space as an independent copy. The original Project is unchanged.", zh: "将「\(ProjectDialogText.summary(items))」复制为空间中的独立副本，原项目不受影响。"))
                 .font(.ui(size: 12.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -31,11 +32,11 @@ struct ProjectCopyDialog: View {
             }
             .frame(height: 220)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-            Toggle("复制完成后在空间中查看", isOn: $openAfter)
+            Toggle(L("Show in Space when copy finishes", zh: "复制完成后在空间中查看"), isOn: $openAfter)
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("复制 \(items.count) 项") { copy() }
+                Button(L("Cancel", zh: "取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Copy \(items.count) items", zh: "复制 \(items.count) 项")) { copy() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy || target == nil)
             }
@@ -44,7 +45,7 @@ struct ProjectCopyDialog: View {
         .padding(20)
         .frame(width: 440)
         .onAppear {
-            let inbox = library.rootURL.appendingPathComponent(KingLayout.inboxName, isDirectory: true)
+            let inbox = library.store.inbox
             let wantsInbox = workspace.settings.projectCopyDestination == .inbox
             target = wantsInbox && FileService.isDirectory(inbox) ? inbox : library.rootURL
         }
@@ -53,10 +54,10 @@ struct ProjectCopyDialog: View {
     private func folderRow(_ url: URL, depth: Int, isRoot: Bool) -> some View {
         let on = target?.path == url.path
         return HStack(spacing: 6) {
-            Image(systemName: isRoot ? "books.vertical" : (url.lastPathComponent == KingLayout.inboxName ? "tray" : "folder"))
+            Image(systemName: isRoot ? "books.vertical" : (KingLayout.isInboxName(url.lastPathComponent) ? "tray" : "folder"))
                 .foregroundStyle(on ? Color.accentColor : .secondary)
                 .frame(width: 16)
-            Text(isRoot ? "空间" : url.lastPathComponent).lineLimit(1)
+            Text(isRoot ? L("Space", zh: "空间") : url.lastPathComponent).lineLimit(1)
             Spacer()
             if on { Image(systemName: "checkmark").font(.ui(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor) }
         }
@@ -77,7 +78,7 @@ struct ProjectCopyDialog: View {
         let urls = picked.map(\.url)
         let rels = items.map(\.rel)
         let open = openAfter
-        let folderName = target.path == workspace.libraryRoot.rootURL.path ? "空间" : target.lastPathComponent
+        let folderName = target.path == workspace.libraryRoot.rootURL.path ? L("Space", zh: "空间") : target.lastPathComponent
         Task {
             do {
                 let result = try await ops.copyFromProject(urls, projectRoot: root, to: target, keepStructure: false)
@@ -94,7 +95,7 @@ struct ProjectCopyDialog: View {
                     }
                 }
                 if open { view() } else {
-                    model.showToast("已复制 \(items.count) 项到「\(folderName)」", actionTitle: "查看", action: view)
+                    model.showToast(L("Copied \(items.count) items to “\(folderName)”", zh: "已复制 \(items.count) 项到「\(folderName)」"), actionTitle: L("View", zh: "查看"), action: view)
                 }
             } catch {
                 busy = false
@@ -120,19 +121,19 @@ struct ProjectBoardDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("引用到画板").font(.ui(size: 15, weight: .semibold))
-            Text("在画板现有内容的右侧放置 \(files.count) 张引用卡片，引用原文件，不复制。")
+            Text(L("Reference on Board", zh: "引用到画板")).font(.ui(size: 15, weight: .semibold))
+            Text(L("Place \(files.count) reference cards to the right of existing Board content. They point to the original files and are not copied.", zh: "在画板现有内容的右侧放置 \(files.count) 张引用卡片，引用原文件，不复制。"))
                 .font(.ui(size: 12.5))
                 .foregroundStyle(.secondary)
             if files.count < items.count {
-                Text("已忽略 \(items.count - files.count) 个文件夹：画板只能引用文件。")
+                Text(L("Ignored \(items.count - files.count) folders: a Board can only reference files.", zh: "已忽略 \(items.count - files.count) 个文件夹：画板只能引用文件。"))
                     .font(.ui(size: 12))
                     .foregroundStyle(.orange)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     if boards.isEmpty {
-                        Text("空间中还没有画板").foregroundStyle(.tertiary).padding(10)
+                        Text(L("This Space has no Boards yet", zh: "空间中还没有画板")).foregroundStyle(.tertiary).padding(10)
                     }
                     ForEach(boards, id: \.path) { url in boardRow(url) }
                 }
@@ -140,11 +141,11 @@ struct ProjectBoardDialog: View {
             }
             .frame(height: 200)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-            Toggle("完成后打开画板", isOn: $openAfter)
+            Toggle(L("Open Board when done", zh: "完成后打开画板"), isOn: $openAfter)
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("引用 \(files.count) 项") { insert() }
+                Button(L("Cancel", zh: "取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Reference \(files.count) items", zh: "引用 \(files.count) 项")) { insert() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(target == nil || files.isEmpty)
             }
@@ -163,7 +164,7 @@ struct ProjectBoardDialog: View {
         let on = target?.path == url.path
         let folder = url.deletingLastPathComponent()
         let root = workspace.libraryRoot.rootURL
-        let where_ = folder.path == root.path ? "空间" : String(folder.path.dropFirst(root.path.count + 1))
+        let where_ = folder.path == root.path ? L("Space", zh: "空间") : String(folder.path.dropFirst(root.path.count + 1))
         return HStack(spacing: 8) {
             Image(systemName: url.pathExtension == ItemType.flowExtension ? "point.3.connected.trianglepath.dotted" : "square.on.square.dashed")
                 .foregroundStyle(on ? Color.accentColor : .secondary)
@@ -186,9 +187,9 @@ struct ProjectBoardDialog: View {
             try ProjectBoardRefs.append(files.map(\.rel), types: files.map(\.type), project: project.id, to: target)
             dismiss()
             if openAfter { workspace.go(.document(target)) }
-            else { model.showToast("已引用 \(files.count) 项到「\(target.deletingPathExtension().lastPathComponent)」") }
+            else { model.showToast(L("Referenced \(files.count) items on “\(target.deletingPathExtension().lastPathComponent)”", zh: "已引用 \(files.count) 项到「\(target.deletingPathExtension().lastPathComponent)」")) }
         } catch {
-            workspace.errorMessage = "无法写入画板：\(error.localizedDescription)"
+            workspace.errorMessage = L("Couldn’t write Board: \(error.localizedDescription)", zh: "无法写入画板：\(error.localizedDescription)")
         }
     }
 }
@@ -211,7 +212,7 @@ enum ProjectDialogText {
 
     static func summary(_ items: [ProjectItem]) -> String {
         let names = items.prefix(3).map(\.name).joined(separator: "、")
-        return items.count > 3 ? "\(names) 等 \(items.count) 项" : names
+        return items.count > 3 ? L("\(names) · \(items.count) items", zh: "\(names) 等 \(items.count) 项") : names
     }
 
     /// Library folder tree (root first), depth-first, capped for very large libraries.

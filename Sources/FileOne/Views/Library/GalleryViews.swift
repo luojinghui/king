@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 extension GallerySort {
     var sortMode: SortMode {
@@ -50,19 +51,19 @@ struct FolderGalleryView: View {
                 emptyState(width)
             } else {
                 if !sections.pinned.isEmpty {
-                    GallerySectionHeader(symbol: "pin", title: "置顶")
+                    GallerySectionHeader(symbol: "pin", title: L("Pin", zh: "置顶"))
                     CardGrid(workspace: workspace, items: sections.pinned, wideIDs: sections.wideIDs, width: width)
                 }
                 if !sections.folders.isEmpty {
-                    GallerySectionHeader(symbol: "folder", title: "文件夹")
+                    GallerySectionHeader(symbol: "folder", title: L("Folder", zh: "文件夹"))
                     CardGrid(workspace: workspace, items: sections.folders, width: width)
                 }
                 if !sections.documents.isEmpty || query.isEmpty {
-                    GallerySectionHeader(symbol: "doc.text", title: "文档", trailing: GallerySort(sort.mode).title)
+                    GallerySectionHeader(symbol: "doc.text", title: L("Documents", zh: "文档"), trailing: GallerySort(sort.mode).title)
                     CardGrid(workspace: workspace, items: sections.documents, width: width,
                              ghostFolder: query.isEmpty ? folder : nil)
                 }
-                if !query.isEmpty && shown.isEmpty { GalleryEmptyText(text: "没有匹配「\(query)」的项") }
+                if !query.isEmpty && shown.isEmpty { GalleryEmptyText(text: L("No items matching “\(query)”", zh: "没有匹配「\(query)」的项")) }
             }
         }
         .task(id: folder.path) { syncSortFromStore() }
@@ -74,15 +75,15 @@ struct FolderGalleryView: View {
     private func emptyState(_ width: CGFloat) -> some View {
         CardGrid(workspace: workspace, items: [], width: width, ghostFolder: folder)
             .padding(.top, 30)
-        GalleryEmptyText(text: "这里还没有内容 · 新建文档，或把文件从 Finder 拖进来")
+        GalleryEmptyText(text: L("Nothing here yet · Create a document, or drag files from Finder", zh: "这里还没有内容 · 新建文档，或把文件从 Finder 拖进来"))
     }
 
     private func metaLine(all: [KingItem], matches: Int?) -> String {
-        var s = "\(all.count) 项"
+        var s = L("\(all.count) items", zh: "\(all.count) 项")
         let latest = all.map(\.modified).max()
             ?? (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        if let latest { s += " · 更新于 " + relativeTime(latest) }
-        if let matches { s += " · 匹配 \(matches) 项" }
+        if let latest { s += L(" · Updated ", zh: " · 更新于 ") + relativeTime(latest) }
+        if let matches { s += L(" · \(matches) matches", zh: " · 匹配 \(matches) 项") }
         return s
     }
 
@@ -126,16 +127,16 @@ struct SmartGalleryView: View {
                     .padding(.top, 30)
             }
             if !all.isEmpty && !query.isEmpty && shown.isEmpty {
-                GalleryEmptyText(text: "没有匹配「\(query)」的项")
+                GalleryEmptyText(text: L("No items matching “\(query)”", zh: "没有匹配「\(query)」的项"))
             }
         }
     }
 
     private var emptyText: String {
         switch view {
-        case .recent: return "最近打开或编辑的文件会出现在这里"
-        case .pinned: return "还没有置顶的文件 · 悬停卡片点 📌 即可置顶"
-        case .trash: return "回收站是空的"
+        case .recent: return L("Recently opened or edited files appear here", zh: "最近打开或编辑的文件会出现在这里")
+        case .pinned: return L("No pinned files · Hover a card and click 📌 to pin", zh: "还没有置顶的文件 · 悬停卡片点 📌 即可置顶")
+        case .trash: return L("Trash is empty", zh: "回收站是空的")
         }
     }
 
@@ -143,11 +144,11 @@ struct SmartGalleryView: View {
         var s: String
         switch view {
         case .trash:
-            s = "\(n) 项 · 保留 30 天后自动清除 · 可恢复到原位置"
-        case .recent: s = "\(n) 项 · 跨空间聚合"
-        case .pinned: s = "\(n) 项 · 跨目录聚合"
+            s = L("\(n) items · Kept 30 days, then auto-deleted · Can restore to original location", zh: "\(n) 项 · 保留 30 天后自动清除 · 可恢复到原位置")
+        case .recent: s = L("\(n) items · Across Spaces", zh: "\(n) 项 · 跨空间聚合")
+        case .pinned: s = L("\(n) items · Across folders", zh: "\(n) 项 · 跨目录聚合")
         }
-        if let matches { s += " · 匹配 \(matches) 项" }
+        if let matches { s += L(" · \(matches) matches", zh: " · 匹配 \(matches) 项") }
         return s
     }
 
@@ -186,7 +187,7 @@ struct SmartGalleryView: View {
 
     private func subtitle(_ item: KingItem) -> String? {
         guard case .trash(let e) = context(item) else { return nil }
-        return "来自 " + (e.originalFolder.isEmpty ? "空间" : e.originalFolder)
+        return L("From ", zh: "来自 ") + (e.originalFolder.isEmpty ? L("Space", zh: "空间") : e.originalFolder)
     }
 
     private func recentGroups(_ items: [KingItem]) -> [(title: String, items: [KingItem])] {
@@ -198,6 +199,6 @@ struct SmartGalleryView: View {
             else if cal.isDate(i.modified, equalTo: now, toGranularity: .weekOfYear) { week.append(i) }
             else { older.append(i) }
         }
-        return [("今天", today), ("本周", week), ("更早", older)].filter { !$0.1.isEmpty }
+        return [(L("Today", zh: "今天"), today), (L("This Week", zh: "本周"), week), (L("Earlier", zh: "更早"), older)].filter { !$0.1.isEmpty }
     }
 }

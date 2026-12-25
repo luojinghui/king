@@ -2,6 +2,7 @@ import type { MindDir } from '../../bridge/schema';
 import type { Controller, MenuSpec } from '../engine/controller';
 import { toMarkdown } from '../diagrams/mind';
 import { post } from '../port';
+import { tr } from '../../shared/i18n';
 
 const anchor = (ctl: Controller, el: HTMLElement) => {
   const r = el.getBoundingClientRect(), c = ctl.canvasEl?.getBoundingClientRect() ?? { left: 0, top: 0 };
@@ -20,14 +21,14 @@ export function mindMenu(ctl: Controller, id: string, el: HTMLElement): MenuSpec
   return {
     ...anchor(ctl, el),
     items: [
-      { header: '显示为' },
-      { label: '思维导图 · 向右展开', check: dir === 'right', run: set('right') },
-      { label: '组织结构 · 向下展开', check: dir === 'down', run: set('down') },
-      { label: '大纲列表', check: dir === 'outline', run: set('outline') },
+      { header: tr('Show as', '显示为') },
+      { label: tr('Mind Map · Right', '思维导图 · 向右展开'), check: dir === 'right', run: set('right') },
+      { label: tr('Org Chart · Down', '组织结构 · 向下展开'), check: dir === 'down', run: set('down') },
+      { label: tr('Outline', '大纲列表'), check: dir === 'outline', run: set('outline') },
       'sep',
-      { label: '转为流程图（可编辑图形）', icon: 'flow', run: () => ctl.mindToFlowchart(id) },
+      { label: tr('Convert to Flowchart', '转为流程图（可编辑图形）'), icon: 'flow', run: () => ctl.mindToFlowchart(id) },
       {
-        label: '导出为 Markdown 大纲', icon: 'doc', run: () => {
+        label: tr('Export Markdown Outline', '导出为 Markdown 大纲'), icon: 'doc', run: () => {
           const m = ctl.store.get(id);
           if (m?.k === 'mind') void copyText(toMarkdown(m.tree));
         },

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import CryptoKit
+import FileOneCore
 import KingServices
 
 /// SwiftUI (DeveloperToolsSupport) also exports `LibraryItem`; views use this alias.
@@ -54,7 +55,7 @@ struct LibraryToast: Identifiable {
 /// Also holds gallery UI state shared by the gallery, sidebar and inspector.
 @MainActor @Observable
 final class KingLibrary: LibraryProviding {
-    static let inboxName = KingLayout.inboxName
+    static var inboxName: String { KingLayout.inboxName }
 
     let store: LibraryStore
     @ObservationIgnored let thumbnails = ThumbnailService()

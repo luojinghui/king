@@ -1,5 +1,6 @@
 import SwiftUI
 import KingServices
+import FileOneCore
 
 /// 目录大纲 (spec 03 §2.2): tools, filter and the lazily listed outline.
 struct ProjectOutlinePanel: View {
@@ -54,7 +55,7 @@ struct ProjectOutlinePanel: View {
                 ModeSwitch(model: model, selection: selection)
                 Spacer(minLength: 4)
             } else {
-                Text("目录大纲")
+                Text(L("Outline", zh: "目录大纲"))
                     .font(.ui(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -66,25 +67,25 @@ struct ProjectOutlinePanel: View {
                 .frame(width: 1, height: 14)
                 .padding(.horizontal, 3)
                 .accessibilityHidden(true)
-            ToolbarButton(symbol: "sidebar.left", help: "收起目录大纲 ⌥⌘0") { model.setOutlineCollapsed(true) }
+            ToolbarButton(symbol: "sidebar.left", help: L("Hide Outline ⌥⌘0", zh: "收起目录大纲 ⌥⌘0")) { model.setOutlineCollapsed(true) }
         }
     }
 
     @ViewBuilder private func tools(selectedRel: String) -> some View {
         if model.showsChanges {
-            ToolbarButton(symbol: "list.bullet", help: "列表", isOn: changesLayout == "list") { changesLayout = "list" }
-            ToolbarButton(symbol: "list.bullet.indent", help: "按目录", isOn: changesLayout == "tree") { changesLayout = "tree" }
-            ToolbarButton(symbol: "arrow.clockwise", help: "刷新") { model.refresh() }
+            ToolbarButton(symbol: "list.bullet", help: L("List", zh: "列表"), isOn: changesLayout == "list") { changesLayout = "list" }
+            ToolbarButton(symbol: "list.bullet.indent", help: L("By Folder", zh: "按目录"), isOn: changesLayout == "tree") { changesLayout = "tree" }
+            ToolbarButton(symbol: "arrow.clockwise", help: L("Refresh", zh: "刷新")) { model.refresh() }
         } else {
             let anyExpanded = model.expanded.contains { !$0.isEmpty }
-            ToolbarButton(symbol: "scope", help: "聚焦当前文件 ⌥⌘L", disabled: selectedRel.isEmpty) {
+            ToolbarButton(symbol: "scope", help: L("Reveal Current File ⌥⌘L", zh: "聚焦当前文件 ⌥⌘L"), disabled: selectedRel.isEmpty) {
                 model.focus(on: selection)
             }
-            ToolbarButton(symbol: FoldChevronsIcon.collapse, help: "全部收起", disabled: !anyExpanded) {
+            ToolbarButton(symbol: FoldChevronsIcon.collapse, help: L("Collapse All", zh: "全部收起"), disabled: !anyExpanded) {
                 model.collapseAll()
             }
-            ToolbarButton(symbol: "arrow.clockwise", help: "刷新（重新扫描目录）") { model.refresh() }
-            ToolbarButton(symbol: "folder", help: "在 Finder 中显示") {
+            ToolbarButton(symbol: "arrow.clockwise", help: L("Refresh (rescan folders)", zh: "刷新（重新扫描目录）")) { model.refresh() }
+            ToolbarButton(symbol: "folder", help: L("Show in Finder", zh: "在 Finder 中显示")) {
                 if let root = model.root { FileService.revealInFinder(root) }
             }
         }
@@ -92,24 +93,24 @@ struct ProjectOutlinePanel: View {
 
     /// The same tools as `tools`, behind one ⋯ menu.
     private func compactTools(selectedRel: String) -> some View {
-        ToolbarMenu(symbol: "ellipsis", help: "更多") {
+        ToolbarMenu(symbol: "ellipsis", help: L("More", zh: "更多")) {
             if model.showsChanges {
-                Picker("显示方式", selection: $changesLayout) {
-                    Text("列表").tag("list")
-                    Text("按目录").tag("tree")
+                Picker(L("View", zh: "显示方式"), selection: $changesLayout) {
+                    Text(L("List", zh: "列表")).tag("list")
+                    Text(L("By Folder", zh: "按目录")).tag("tree")
                 }
                 .pickerStyle(.inline)
                 Divider()
-                Button("刷新") { model.refresh() }
+                Button(L("Refresh", zh: "刷新")) { model.refresh() }
             } else {
                 let anyExpanded = model.expanded.contains { !$0.isEmpty }
-                Button("聚焦当前文件") { model.focus(on: selection) }
+                Button(L("Reveal Current File", zh: "聚焦当前文件")) { model.focus(on: selection) }
                     .disabled(selectedRel.isEmpty)
-                Button("全部收起") { model.collapseAll() }
+                Button(L("Collapse All", zh: "全部收起")) { model.collapseAll() }
                     .disabled(!anyExpanded)
-                Button("刷新（重新扫描目录）") { model.refresh() }
+                Button(L("Refresh (rescan folders)", zh: "刷新（重新扫描目录）")) { model.refresh() }
                 Divider()
-                Button("在 Finder 中显示") {
+                Button(L("Show in Finder", zh: "在 Finder 中显示")) {
                     if let root = model.root { FileService.revealInFinder(root) }
                 }
             }
@@ -139,14 +140,14 @@ struct ProjectOutlinePanel: View {
                         if !model.trimmedFilter.isEmpty && (model.indexing || model.contentSearching) {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
-                                Text(model.indexing ? "正在索引…" : "正在搜索文件内容…")
+                                Text(model.indexing ? L("Indexing…", zh: "正在索引…") : L("Searching file contents…", zh: "正在搜索文件内容…"))
                                     .font(.ui(size: 11.5))
                                     .foregroundStyle(.tertiary)
                             }
                             .padding(12)
                         } else if !model.trimmedFilter.isEmpty && model.searchError == nil && model.matches.isEmpty
                                     && model.contentOnlyMatchCount == 0 && model.index != nil {
-                            Text("没有匹配“\(model.trimmedFilter)”的文件")
+                            Text(L("No files matching “\(model.trimmedFilter)”", zh: "没有匹配“\(model.trimmedFilter)”的文件"))
                                 .font(.ui(size: 12))
                                 .foregroundStyle(.tertiary)
                                 .padding(12)
@@ -213,15 +214,15 @@ struct ProjectOutlinePanel: View {
     private var footer: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             HStack(spacing: 6) {
-                Text(model.fileCount.map { "\($0.formatted()) 个文件" } ?? "正在索引…")
+                Text(model.fileCount.map { L("\($0.formatted()) files", zh: "\($0.formatted()) 个文件") } ?? L("Indexing…", zh: "正在索引…"))
                 Text("·").foregroundStyle(.quaternary)
-                Text("同步于 \(ProjectStyle.synced(model.syncedAt, now: ctx.date))")
+                Text(L("Synced \(ProjectStyle.synced(model.syncedAt, now: ctx.date))", zh: "同步于 \(ProjectStyle.synced(model.syncedAt, now: ctx.date))"))
                 Spacer(minLength: 4)
                 if model.git.availability == .missingTool {
-                    Label("未找到 git", systemImage: "exclamationmark.triangle")
+                    Label(L("Git not found", zh: "未找到 git"), systemImage: "exclamationmark.triangle")
                         .labelStyle(.titleAndIcon)
                         .foregroundStyle(GitStyle.modified)
-                        .hoverTip("没有找到 git，分支与变更功能不可用。安装 Xcode 命令行工具（xcode-select --install）或 Homebrew git 后重新打开项目。")
+                        .hoverTip(L("Git was not found, so Branch and Changes are unavailable. Install Xcode Command Line Tools (xcode-select --install) or Homebrew git, then reopen the Project.", zh: "没有找到 git，分支与变更功能不可用。安装 Xcode 命令行工具（xcode-select --install）或 Homebrew git 后重新打开项目。"))
                 }
             }
             .font(.ui(size: 11))
@@ -237,7 +238,7 @@ struct ProjectOutlinePanel: View {
         HStack(spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.ui(size: 11))
-                TextField(model.showsChanges ? "筛选变更文件" : "搜索文件名或内容", text: $model.filter)
+                TextField(model.showsChanges ? L("Filter changed files", zh: "筛选变更文件") : L("Search filenames or contents", zh: "搜索文件名或内容"), text: $model.filter)
                     .textFieldStyle(.plain)
                     .focused($filterFocused)
                     .font(.ui(size: 12.5))
@@ -247,13 +248,13 @@ struct ProjectOutlinePanel: View {
                         Image(systemName: "xmark.circle.fill").font(.ui(size: 11))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("清除筛选")
+                    .accessibilityLabel(L("Clear Filter", zh: "清除筛选"))
                 }
                 if !model.showsChanges {
                     HStack(spacing: 1) {
-                        OptionToggle(label: "Aa", help: "区分大小写", isOn: $model.searchOptions.caseSensitive)
-                        OptionToggle(label: "ab", help: "全字匹配", isOn: $model.searchOptions.wholeWord, underline: true)
-                        OptionToggle(label: ".*", help: "使用正则表达式", isOn: $model.searchOptions.regex)
+                        OptionToggle(label: "Aa", help: L("Match Case", zh: "区分大小写"), isOn: $model.searchOptions.caseSensitive)
+                        OptionToggle(label: "ab", help: L("Match Whole Word", zh: "全字匹配"), isOn: $model.searchOptions.wholeWord, underline: true)
+                        OptionToggle(label: ".*", help: L("Use Regular Expression", zh: "使用正则表达式"), isOn: $model.searchOptions.regex)
                     }
                 }
             }
@@ -270,8 +271,8 @@ struct ProjectOutlinePanel: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .hoverTip("包含 / 排除的文件")
-                .accessibilityLabel("包含 / 排除的文件")
+                .hoverTip(L("Files to Include / Exclude", zh: "包含 / 排除的文件"))
+                .accessibilityLabel(L("Files to Include / Exclude", zh: "包含 / 排除的文件"))
             }
         }
     }
@@ -281,8 +282,8 @@ struct ProjectOutlinePanel: View {
     /// 包含的文件 / 排除的文件 (comma-separated globs, VS Code style).
     private var searchDetails: some View {
         VStack(alignment: .leading, spacing: 4) {
-            globField("包含的文件", prompt: "例如 *.ts, src/**/include", text: $model.searchOptions.include)
-            globField("排除的文件", prompt: "例如 *.spec.ts, dist", text: $model.searchOptions.exclude)
+            globField(L("Files to Include", zh: "包含的文件"), prompt: L("e.g. *.ts, src/**/include", zh: "例如 *.ts, src/**/include"), text: $model.searchOptions.include)
+            globField(L("Files to Exclude", zh: "排除的文件"), prompt: L("e.g. *.spec.ts, dist", zh: "例如 *.spec.ts, dist"), text: $model.searchOptions.exclude)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
@@ -313,10 +314,10 @@ struct ProjectOutlinePanel: View {
         let line: Text? = {
             if let err = model.searchError { return Text(err).foregroundStyle(Color.red.opacity(0.85)) }
             guard model.searchIsCurrent, !model.contentSearching else { return nil }
-            var t = Text("\(model.matchTotal.formatted()) 个结果，分布在 \(model.contentHits.count.formatted()) 个文件中")
+            var t = Text(L("\(model.matchTotal.formatted()) results in \(model.contentHits.count.formatted()) files", zh: "\(model.matchTotal.formatted()) 个结果，分布在 \(model.contentHits.count.formatted()) 个文件中"))
             let names = model.contentOnlyNameCount
-            if names > 0 { t = t + Text(" · \(names) 个文件名匹配") }
-            if model.limitHit { t = t + Text(" · 结果过多，仅显示部分").foregroundStyle(GitStyle.modified) }
+            if names > 0 { t = t + Text(L(" · \(names) filename matches", zh: " · \(names) 个文件名匹配")) }
+            if model.limitHit { t = t + Text(L(" · Too many results; showing some", zh: " · 结果过多，仅显示部分")).foregroundStyle(GitStyle.modified) }
             return t
         }()
         if let line {
@@ -330,7 +331,7 @@ struct ProjectOutlinePanel: View {
                             .font(.ui(size: 10.5))
                     }
                     .buttonStyle(.plain)
-                    .hoverTip(collapsed ? "展开全部结果" : "折叠全部结果")
+                    .hoverTip(collapsed ? L("Expand All Results", zh: "展开全部结果") : L("Collapse All Results", zh: "折叠全部结果"))
                 }
             }
             .font(.ui(size: 11))
@@ -400,7 +401,7 @@ private struct ProjectMatchRowView: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { model.reveal(match, in: row.item.rel) }
-        .help("第 \(match.line) 行：\(match.before)\(match.match)\(match.after)")
+        .help(L("Line \(match.line): \(match.before)\(match.match)\(match.after)", zh: "第 \(match.line) 行：\(match.before)\(match.match)\(match.after)"))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
@@ -453,7 +454,7 @@ private struct ProjectOutlineRowView: View {
                 .contentShape(Rectangle())
                 .allowsHitTesting(!isRoot)
                 .onTapGesture { model.toggleChecked(item.rel) }
-                .accessibilityLabel(checked ? "取消勾选" : "勾选")
+                .accessibilityLabel(checked ? L("Uncheck", zh: "取消勾选") : L("Check", zh: "勾选"))
             Image(systemName: "chevron.right")
                 .font(.ui(size: 9, weight: .semibold))
                 .foregroundStyle(.tertiary)
@@ -478,7 +479,7 @@ private struct ProjectOutlineRowView: View {
             Spacer(minLength: 4)
             if model.copied.contains(item.rel) {
                 // Transient: takes the trailing slot so the name keeps its room.
-                ProjectBadge(text: "已复制", tint: .green)
+                ProjectBadge(text: L("Copied", zh: "已复制"), tint: .green)
             } else if let status, searchCount != nil {
                 GitStatusLetter(kind: status)
             }
@@ -497,7 +498,7 @@ private struct ProjectOutlineRowView: View {
             } else if item.isFolder, !isRoot, model.git.dirtyFolders.contains(item.rel) {
                 Circle().fill(GitStyle.modified.opacity(0.85)).frame(width: 6, height: 6)
                     .padding(.trailing, 4)
-                    .hoverTip("包含变更")
+                    .hoverTip(L("Contains changes", zh: "包含变更"))
             } else {
                 Text(item.isFolder ? (item.childCount.map(String.init) ?? "") : ProjectStyle.size(item.size))
                     .font(.ui(size: 11).monospacedDigit())
@@ -543,36 +544,37 @@ private struct ProjectOutlineRowView: View {
 
     @ViewBuilder
     private var menu: some View {
-        Button("预览") { select() }
+        Button(L("Preview", zh: "预览")) { select() }
         if item.isFolder {
             Divider()
             Button { workspace.newProjectMarkdownNow(in: item.url, project: model.id) } label: {
-                Label("Markdown 文档", systemImage: "doc.richtext")
+                Label(L("MD Document", zh: "MD 文档"), systemImage: "doc.richtext")
             }
             Button { workspace.newProjectFile(in: item.url, project: model.id) } label: {
-                Label("新建文件…", systemImage: "doc.badge.plus")
+                Label(L("New File…", zh: "新建文件…"), systemImage: "doc.badge.plus")
             }
             Button { workspace.newProjectFolder(in: item.url, project: model.id) } label: {
-                Label("新建文件夹", systemImage: "folder.badge.plus")
+                Label(L("New Folder", zh: "新建文件夹"), systemImage: "folder.badge.plus")
             }
         }
         if !isRoot {
-            Button("复制到空间…") { model.copyRequest = ProjectItemsRequest(items: menuTargets) }
-            Button("引用到画板…") { model.boardRequest = ProjectItemsRequest(items: menuTargets) }
+            Button(L("Copy to Space…", zh: "复制到空间…")) { model.copyRequest = ProjectItemsRequest(items: menuTargets) }
+            Button(L("Reference on Board…", zh: "引用到画板…")) { model.boardRequest = ProjectItemsRequest(items: menuTargets) }
         }
         Divider()
-        Button("复制路径") { FileService.copyPath(item.url) }
-        Button("在 Finder 中显示") { FileService.revealInFinder(item.url) }
+        Button(L("Copy Path", zh: "复制路径")) { FileService.copyPath(item.url) }
+        Button(L("Show in Finder", zh: "在 Finder 中显示")) { FileService.revealInFinder(item.url) }
         if item.isFolder {
-            Button("在终端中打开") { ProjectActions.openInTerminal(item.url) }
+            Button(L("Open in Terminal", zh: "在终端中打开")) { ProjectActions.openInTerminal(item.url) }
         } else {
-            Button("用默认应用打开") { FileService.openWithDefaultApp(item.url) }
+            Button(L("Open with Default App", zh: "用默认应用打开")) { FileService.openWithDefaultApp(item.url) }
+            ExportPDFMenuItem(workspace: workspace, url: item.url)
         }
         if !isRoot {
             Divider()
-            Button { workspace.renameTarget = item.url } label: { Label("重命名…", systemImage: "square.and.pencil") }
+            Button { workspace.renameTarget = item.url } label: { Label(L("Rename…", zh: "重命名…"), systemImage: "square.and.pencil") }
             Button(role: .destructive) { workspace.confirmTrashProjectItem(item.url) } label: {
-                Label("移到废纸篓…", systemImage: "trash")
+                Label(L("Move to Trash…", zh: "移到废纸篓…"), systemImage: "trash")
             }
         }
     }
@@ -590,8 +592,8 @@ private struct ModeSwitch: View {
 
     var body: some View {
         HStack(spacing: 1) {
-            segment(.files, title: "文件")
-            segment(.changes, title: "变更", count: model.git.changes.count)
+            segment(.files, title: L("Files", zh: "文件"))
+            segment(.changes, title: L("Changes", zh: "变更"), count: model.git.changes.count)
         }
         .padding(2)
         .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -620,14 +622,14 @@ private struct ModeSwitch: View {
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.contentBackground)
+                        .fill(Color.raisedBackground)
                         .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverTip(mode == .files ? "文件 ⌥⌘1" : "变更 ⌥⌘2")
+        .hoverTip(mode == .files ? L("Files ⌥⌘1", zh: "文件 ⌥⌘1") : L("Changes ⌥⌘2", zh: "变更 ⌥⌘2"))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }

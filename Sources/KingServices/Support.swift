@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import FileOneCore
 
 // MARK: - Locations
 
@@ -50,18 +51,35 @@ public enum KingLayout {
     public static let metaFile = "meta.json"
     public static let trashFolder = "trash"
     public static let trashFile = "trash.json"
-    public static let inboxName = "收件箱"
-    public static let welcomeName = "欢迎使用 King.md"
-    public static let welcomeContent = """
-    # 欢迎使用 King
-    这里是你的个人文库。所有内容都是磁盘上真实的文件与文件夹。
+    public static let inboxNames = ["Inbox", "收件箱"]
+    public static let welcomeNames = ["Welcome to King.md", "欢迎使用 King.md"]
+    public static var inboxName: String { L("Inbox", zh: "收件箱") }
+    public static var welcomeName: String { L("Welcome to King.md", zh: "欢迎使用 King.md") }
+    public static var welcomeContent: String {
+        L("""
+        # Welcome to King
+        This is your personal library. Everything here is a real file or folder on disk.
 
-    ## 开始
-    - ⌘N 新建文档，⇧⌘N 新建文件夹
-    - 双击卡片打开，空格快速预览
-    - 从 Finder 拖入文件即可导入
+        ## Get started
+        - ⌘N new document, ⇧⌘N new folder
+        - Double-click a card to open, Space to preview
+        - Drag files from Finder to import
 
-    """
+        """, zh: """
+        # 欢迎使用 King
+        这里是你的个人文库。所有内容都是磁盘上真实的文件与文件夹。
+
+        ## 开始
+        - ⌘N 新建文档，⇧⌘N 新建文件夹
+        - 双击卡片打开，空格快速预览
+        - 从 Finder 拖入文件即可导入
+
+        """)
+    }
+    public static var inboxDescription: String {
+        L("Files you drop or copy from a project land here.", zh: "拖入或从项目复制的文件默认落在这里")
+    }
+    public static func isInboxName(_ name: String) -> Bool { inboxNames.contains(name) }
 }
 
 // MARK: - Shared value types

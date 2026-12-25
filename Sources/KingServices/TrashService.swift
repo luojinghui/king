@@ -1,4 +1,5 @@
 import Foundation
+import FileOneCore
 
 /// One item in the King trash (`<library>/.king/trash.json`).
 public struct TrashEntry: Codable, Identifiable, Hashable, Sendable {
@@ -35,7 +36,7 @@ public enum TrashError: Error, Equatable { case notInLibrary, notFound }
 /// King's own trash inside the library: `.king/trash/` keeps the original relative paths, `trash.json` records
 /// ids, original paths and deletion times. Restores recreate missing ancestors and never overwrite.
 public final class TrashService: @unchecked Sendable {
-    public static let restoreSuffix = "（恢复）"
+    public static let restoreSuffix = L(" (restored)", zh: "（恢复）")
 
     public let root: URL
     public let identity: FileIdentityService

@@ -2,6 +2,7 @@ import AppKit
 import Observation
 import Sparkle
 import KingServices
+import FileOneCore
 
 /// Sparkle-backed self-update with King's own UI. The feed (`SUFeedURL`) and public key (`SUPublicEDKey`)
 /// live in Info.plist; releases are published by `.github/workflows/release.yml`. See spec/release-update.md.
@@ -100,7 +101,7 @@ final class AppUpdater: NSObject {
 
     func checkForUpdates() {
         guard let updater else {
-            alert("无法检查更新", info: "当前不是从 King.app 运行，自动更新不可用。")
+            alert(L("Unable to Check for Updates", zh: "无法检查更新"), info: L("King is not running from King.app, so automatic updates are unavailable.", zh: "当前不是从 King.app 运行，自动更新不可用。"))
             return
         }
         if case .failed = phase { phase = .idle }
@@ -153,10 +154,10 @@ final class AppUpdater: NSObject {
         }
         // Sidebar hidden: ask with an alert instead.
         let alert = NSAlert()
-        alert.messageText = "King \(version ?? "") 已下载完成"
-        alert.informativeText = "重启 King 即可完成升级，也可以在退出时自动安装。"
-        alert.addButton(withTitle: "重启并安装")
-        alert.addButton(withTitle: "退出时安装")
+        alert.messageText = L("King \(version ?? "") downloaded", zh: "King \(version ?? "") 已下载完成")
+        alert.informativeText = L("Restart King to finish the upgrade, or install automatically when you quit.", zh: "重启 King 即可完成升级，也可以在退出时自动安装。")
+        alert.addButton(withTitle: L("Restart and Install", zh: "重启并安装"))
+        alert.addButton(withTitle: L("Install on Quit", zh: "退出时安装"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn { installNow() } else { installOnQuit() }
     }
@@ -231,7 +232,7 @@ extension AppUpdater: SPUUserDriver {
         userInitiated = false
         if phase == .checking { phase = .idle }
         if wasUserInitiated {
-            alert("已是最新版本", info: "King \(currentVersion) 是目前的最新版本。")
+            alert(L("You're Up to Date", zh: "已是最新版本"), info: L("King \(currentVersion) is the latest version.", zh: "King \(currentVersion) 是目前的最新版本。"))
         }
         acknowledgement()
     }
@@ -243,7 +244,7 @@ extension AppUpdater: SPUUserDriver {
         let visible = userInitiated || phase != .idle && phase != .checking
         if userInitiated {
             phase = .idle
-            alert("检查更新失败", info: message)
+            alert(L("Update Check Failed", zh: "检查更新失败"), info: message)
         } else if visible {
             phase = .failed(message)
         }

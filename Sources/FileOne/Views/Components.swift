@@ -206,22 +206,13 @@ enum LayoutMetrics {
 }
 
 extension Color {
-    private static func dynamic(light: NSColor, dark: NSColor) -> Color {
-        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light })
-    }
-
-    private static func hex(_ v: UInt32) -> NSColor {
-        NSColor(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255,
-                blue: CGFloat(v & 0xff) / 255, alpha: 1)
-    }
-
-    // Default 「纸墨」 palette from the prototype; the theme service (spec 08) will supply these.
-    static let toolbarBackground = dynamic(light: hex(0xf5f3ef), dark: hex(0x232325))
-    static let sidebarBackground = dynamic(light: hex(0xf1eee8), dark: hex(0x1f1f21))
-    static let inspectorBackground = dynamic(light: hex(0xf5f3ef), dark: hex(0x212123))
+    // Surfaces of the current theme (spec 08 §3); reading them in a view body tracks theme changes.
+    @MainActor static var sidebarBackground: Color { ThemeService.shared.colors.side }
+    @MainActor static var contentBackground: Color { ThemeService.shared.colors.win }
+    /// Selected segments and small panels that stand out from the area around them.
+    @MainActor static var raisedBackground: Color { ThemeService.shared.colors.card }
     /// Low-contrast 1 px separators between chrome areas.
     static let chromeLine = Color.primary.opacity(0.09)
-    static let contentBackground = Color(nsColor: .textBackgroundColor)
     static let selectionFill = Color.accentColor.opacity(0.13)
     static let hoverFill = Color.primary.opacity(0.06)
 }

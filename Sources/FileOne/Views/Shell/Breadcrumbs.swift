@@ -25,7 +25,7 @@ extension Workspace {
         case .agents:
             return [Crumb(id: "agents", title: "Agents", icon: .symbol("sparkle"), target: .go(.agents))]
         case .agent(let id):
-            let title = id.flatMap { AIAssistant.shared.store.summary($0)?.title } ?? "新对话"
+            let title = id.flatMap { AIAssistant.shared.store.summary($0)?.title } ?? L("New Chat", zh: "新对话")
             return [Crumb(id: "agents", title: "Agents", icon: .symbol("sparkle"), target: .go(.agents)),
                     Crumb(id: "agent", title: title)]
         case .project(let id, let sel):
@@ -40,7 +40,7 @@ extension Workspace {
 
     private func libraryCrumbs(to url: URL) -> [Crumb] {
         let root = libraryRoot.rootURL
-        var out = [Crumb(id: root.path, title: "空间", target: .go(.folder(root)), url: root)]
+        var out = [Crumb(id: root.path, title: L("Space", zh: "空间"), target: .go(.folder(root)), url: root)]
         for folder in libraryRoot.ancestorFolders(of: url).dropFirst() {
             out.append(Crumb(id: folder.path, title: folder.lastPathComponent, icon: .none,
                              target: .go(.folder(folder)), url: folder))
@@ -54,7 +54,7 @@ extension Workspace {
         func target(_ u: URL?) -> Crumb.Target {
             inProjectView ? .selectInProject(u) : .go(.project(id: record.id, selection: u))
         }
-        var out = [Crumb(id: "projects", title: "项目"),
+        var out = [Crumb(id: "projects", title: L("Project", zh: "项目")),
                    Crumb(id: root.path, title: record.name, icon: .none, target: target(nil), url: root)]
         guard let url = url?.standardizedFileURL, url.path != root.path else { return out }
         let rel = url.path.dropFirst(root.path.count).split(separator: "/")
@@ -216,7 +216,7 @@ private struct CollapsedCrumbs: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel("已折叠的路径")
+        .accessibilityLabel(L("Collapsed path", zh: "已折叠的路径"))
     }
 }
 
@@ -255,8 +255,8 @@ private struct CrumbItemMenu: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .onHover { hovering = $0 }
-            .hoverTip("更多操作")
-            .accessibilityLabel("“\(url.lastPathComponent)”的更多操作")
+            .hoverTip(L("More Actions", zh: "更多操作"))
+            .accessibilityLabel(L("More actions for “\(url.lastPathComponent)”", zh: "“\(url.lastPathComponent)”的更多操作"))
         }
     }
 
@@ -265,43 +265,44 @@ private struct CrumbItemMenu: View {
         let _ = lib.version
         let pinned = lib.item(at: url)?.isPinned ?? false
         Button { workspace.togglePin(url) } label: {
-            Label(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin")
+            Label(pinned ? L("Unpin", zh: "取消置顶") : L("Pin", zh: "置顶"), systemImage: pinned ? "pin.slash" : "pin")
         }
-        Button { workspace.renameTarget = url } label: { Label("重命名…", systemImage: "square.and.pencil") }
-        Button { workspace.duplicateLibraryItem(url) } label: { Label("复制", systemImage: "plus.square.on.square") }
+        Button { workspace.renameTarget = url } label: { Label(L("Rename…", zh: "重命名…"), systemImage: "square.and.pencil") }
+        Button { workspace.duplicateLibraryItem(url) } label: { Label(L("Copy", zh: "复制"), systemImage: "plus.square.on.square") }
         Divider()
         commonItems
         Divider()
         Button(role: .destructive) { workspace.trashLibraryItem(url) } label: {
-            Label("移到回收站", systemImage: "trash")
+            Label(L("Move to Trash", zh: "移到回收站"), systemImage: "trash")
         }
     }
 
     @ViewBuilder
     private func projectItems(_ project: ProjectRecord) -> some View {
-        Button { workspace.projectRenameTarget = project.id } label: { Label("重命名项目…", systemImage: "square.and.pencil") }
+        Button { workspace.projectRenameTarget = project.id } label: { Label(L("Rename Project…", zh: "重命名项目…"), systemImage: "square.and.pencil") }
         Divider()
         commonItems
         Divider()
         Button(role: .destructive) { workspace.confirmRemoveProject(project) } label: {
-            Label("移除项目", systemImage: "minus.circle")
+            Label(L("Remove Project", zh: "移除项目"), systemImage: "minus.circle")
         }
     }
 
     @ViewBuilder
     private var fileItems: some View {
-        Button { workspace.renameTarget = url } label: { Label("重命名…", systemImage: "square.and.pencil") }
+        Button { workspace.renameTarget = url } label: { Label(L("Rename…", zh: "重命名…"), systemImage: "square.and.pencil") }
         Divider()
         commonItems
         Divider()
         Button(role: .destructive) { workspace.confirmTrashProjectItem(url) } label: {
-            Label("移到废纸篓", systemImage: "trash")
+            Label(L("Move to Trash", zh: "移到废纸篓"), systemImage: "trash")
         }
     }
 
     @ViewBuilder
     private var commonItems: some View {
-        Button { FileService.copyPath(url) } label: { Label("复制路径", systemImage: "doc.on.doc") }
-        Button { FileService.revealInFinder(url) } label: { Label("在 Finder 中显示", systemImage: "folder") }
+        Button { FileService.copyPath(url) } label: { Label(L("Copy Path", zh: "复制路径"), systemImage: "doc.on.doc") }
+        Button { FileService.revealInFinder(url) } label: { Label(L("Show in Finder", zh: "在 Finder 中显示"), systemImage: "folder") }
+        ExportPDFMenuItem(workspace: workspace, url: url, showsIcon: true)
     }
 }

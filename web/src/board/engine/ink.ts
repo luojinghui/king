@@ -1,15 +1,16 @@
 // Ink lives in world coordinates. Moving a stroke changes only its origin.
 import type { InkColor, InkNode, InkPoint, InkStyle } from '../../bridge/schema';
 import type { Box, Pt } from '../model';
+import { tr } from '../../shared/i18n';
 
 export const PENS = {
-  pen: { label: '钢笔', widths: [2, 4, 6, 10], color: 'blue', width: 4, opacity: 1 },
-  marker: { label: '荧光笔', widths: [8, 14, 20, 28], color: 'yellow', width: 20, opacity: .4 },
+  pen: { label: tr('Pen', '钢笔'), widths: [2, 4, 6, 10], color: 'blue', width: 4, opacity: 1 },
+  marker: { label: tr('Marker', '荧光笔'), widths: [8, 14, 20, 28], color: 'yellow', width: 20, opacity: .4 },
 } as const;
 
 export const INKS: Record<InkColor, [string, string]> = {
-  ink: ['墨色', 'var(--text)'], blue: ['蓝色', '#366bfa'], violet: ['紫色', '#9054ed'], green: ['绿色', '#12a779'],
-  red: ['红色', '#f24f50'], orange: ['橙色', '#ff922f'], yellow: ['黄色', '#ffce35'], pink: ['粉色', '#ed6baa'],
+  ink: [tr('Ink', '墨色'), 'var(--text)'], blue: [tr('Blue', '蓝色'), '#366bfa'], violet: [tr('Violet', '紫色'), '#9054ed'], green: [tr('Green', '绿色'), '#12a779'],
+  red: [tr('Red', '红色'), '#f24f50'], orange: [tr('Orange', '橙色'), '#ff922f'], yellow: [tr('Yellow', '黄色'), '#ffce35'], pink: [tr('Pink', '粉色'), '#ed6baa'],
 };
 export const inkColors = Object.keys(INKS) as InkColor[];
 export function inkStyle(raw: Record<string, unknown>): InkStyle {

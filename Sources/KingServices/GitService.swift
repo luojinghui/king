@@ -107,7 +107,7 @@ public enum GitService {
         let ms = Int(Date().timeIntervalSince(started) * 1000)
         if p.terminationReason == .uncaughtSignal {
             KingLog.warn("process", "\(command) timed out after \(ms)ms in \(cwd?.path ?? "-")")
-            throw GitError("Git 状态读取超时")
+            throw GitError(L("Timed out reading Git status", zh: "Git 状态读取超时"))
         }
         KingLog.info("process", "\(command) → \(p.terminationStatus) (\(ms)ms, \(stdoutData.count)B)")
         return Output(status: p.terminationStatus, stdout: stdoutData, stderr: String(decoding: stderrData, as: UTF8.self))
@@ -127,7 +127,7 @@ public enum GitService {
         let r = try await run(git, args, cwd: cwd)
         guard r.status == 0 else {
             let msg = r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw GitError(msg.isEmpty ? "git \(args.first ?? "") 失败（退出码 \(r.status)）" : msg)
+            throw GitError(msg.isEmpty ? L("git \(args.first ?? "") failed (exit code \(r.status))", zh: "git \(args.first ?? "") 失败（退出码 \(r.status)）") : msg)
         }
         return r.stdout
     }
@@ -244,7 +244,7 @@ public enum GitService {
         let context = max(lines(a).count, lines(b).count) + 1
         let r = try await run(git, ["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--text", "-U\(context)", "a", "b"],
                               cwd: dir)
-        guard r.status == 0 || r.status == 1 else { throw GitError(r.stderr.isEmpty ? "git diff 失败" : r.stderr) }
+        guard r.status == 0 || r.status == 1 else { throw GitError(r.stderr.isEmpty ? L("git diff failed", zh: "git diff 失败") : r.stderr) }
         return GitParsing.unifiedDiff(String(decoding: r.stdout, as: UTF8.self))
     }
 

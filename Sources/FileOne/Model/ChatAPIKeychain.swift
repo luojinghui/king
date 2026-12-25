@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import KingServices
+import FileOneCore
 
 /// A single generic password in the user's login keychain. Security calls may block on user consent.
 actor ChatAPIKeychain {
@@ -48,6 +49,6 @@ actor ChatAPIKeychain {
 
     private struct Failure: LocalizedError {
         let status: OSStatus
-        var errorDescription: String? { "无法访问钥匙串（\(status)），请检查权限后重试。" }
+        var errorDescription: String? { L("Could not access the Keychain (\(status)). Check permissions and try again.", zh: "无法访问钥匙串（\(status)），请检查权限后重试。") }
     }
 }

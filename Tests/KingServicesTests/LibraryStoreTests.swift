@@ -7,16 +7,16 @@ import Foundation
         let tmp = TempDir()
         let store = LibraryStore(root: tmp.path("King"))
         #expect(try store.initializeIfNeeded() == true)
-        #expect(tmp.exists("King/收件箱"))
+        #expect(tmp.exists("King/\(KingLayout.inboxName)"))
         #expect(tmp.exists("King/.king"))
-        #expect(tmp.read("King/欢迎使用 King.md")?.hasPrefix("# 欢迎使用 King\n这里是你的个人文库。") == true)
-        let welcome = try #require(store.item(at: tmp.path("King/欢迎使用 King.md")))
+        #expect(tmp.read("King/\(KingLayout.welcomeName)")?.hasPrefix(KingLayout.welcomeContent.prefix(12)) == true)
+        let welcome = try #require(store.item(at: tmp.path("King/\(KingLayout.welcomeName)")))
         #expect(welcome.meta.pinned && welcome.meta.emoji == "👋" && welcome.accent == .teal)
         // Second run doesn't recreate deleted content.
-        try FileManager.default.removeItem(at: tmp.path("King/欢迎使用 King.md"))
+        try FileManager.default.removeItem(at: tmp.path("King/\(KingLayout.welcomeName)"))
         try FileManager.default.createDirectory(at: tmp.path("King/Notes"), withIntermediateDirectories: true)
         #expect(try store.initializeIfNeeded() == false)
-        #expect(!tmp.exists("King/欢迎使用 King.md"))
+        #expect(!tmp.exists("King/\(KingLayout.welcomeName)"))
     }
 
     @Test func listingHidesPrivateAndDotFiles() throws {
@@ -27,7 +27,7 @@ import Foundation
         tmp.write("King/.DS_Store", "")
         tmp.write("King/a.json", "{}")
         var names = Set(try store.items().map(\.name))
-        #expect(names == ["收件箱", "欢迎使用 King.md", "a.json"])
+        #expect(names == [KingLayout.inboxName, KingLayout.welcomeName, "a.json"])
         store.showHiddenFiles = true
         names = Set(try store.items().map(\.name))
         #expect(names.contains(".hidden") && !names.contains(".king") && !names.contains(".DS_Store"))
@@ -159,11 +159,11 @@ import Foundation
         let tmp = TempDir()
         let store = LibraryStore(root: tmp.path("A"))
         try store.initializeIfNeeded()
-        let pinnedID = try #require(store.item(at: tmp.path("A/欢迎使用 King.md"))?.id)
+        let pinnedID = try #require(store.item(at: tmp.path("A/\(KingLayout.welcomeName)"))?.id)
         try store.switchRoot(to: tmp.path("B"))
-        #expect(tmp.exists("B/.king") && tmp.exists("B/收件箱"))
+        #expect(tmp.exists("B/.king") && tmp.exists("B/\(KingLayout.inboxName)"))
         try store.switchRoot(to: tmp.path("A"))
         #expect(store.metadata.meta(for: pinnedID).pinned)
-        #expect(store.pinnedItems().map(\.name) == ["欢迎使用 King.md"])
+        #expect(store.pinnedItems().map(\.name) == [KingLayout.welcomeName])
     }
 }

@@ -11,7 +11,7 @@ struct DocumentInspector<Footer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             InspectorSegments(selection: $workspace.inspectorTab,
-                              items: [(.outline, "大纲"), (.info, "信息")])
+                              items: [(.outline, L("Outline", zh: "大纲")), (.info, L("Info", zh: "信息"))])
                 .padding(EdgeInsets(top: 16, leading: 16, bottom: 12, trailing: 16))
             switch workspace.inspectorTab {
             case .outline:
@@ -19,7 +19,7 @@ struct DocumentInspector<Footer: View>: View {
                     OutlineList(session: session)
                         .padding(.horizontal, 16)
                 } else {
-                    Text(session.kind == .markdown ? "文档中没有标题" : "此类型没有大纲")
+                    Text(session.kind == .markdown ? L("This document has no headings", zh: "文档中没有标题") : L("This type has no outline", zh: "此类型没有大纲"))
                         .font(.ui(size: 12))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 16)
@@ -77,10 +77,10 @@ struct DocumentInfo: View {
             InspectorDivider()
             InspectorLocation(url: session.url, compact: true)
             if session.kind == .html {
-                inspectorButton("在浏览器中打开", symbol: "globe") { FileService.openWithDefaultApp(session.url) }
+                inspectorButton(L("Open in Browser", zh: "在浏览器中打开"), symbol: "globe") { FileService.openWithDefaultApp(session.url) }
                     .padding(.top, 12)
             } else if !session.kind.isText {
-                inspectorButton("用默认应用打开", symbol: "arrow.up.forward.app") {
+                inspectorButton(L("Open with Default App", zh: "用默认应用打开"), symbol: "arrow.up.forward.app") {
                     FileService.openWithDefaultApp(session.url)
                 }
                 .padding(.top, 12)
@@ -91,11 +91,11 @@ struct DocumentInfo: View {
 
     private var facts: [(String, String)] {
         var rows: [(String, String)] = []
-        if let date = session.diskModificationDate { rows.append(("修改时间", date.formatted(inspectorDateFormat))) }
+        if let date = session.diskModificationDate { rows.append((L("Date Modified", zh: "修改时间"), date.formatted(inspectorDateFormat))) }
         if let decoded = session.decoded {
-            rows.append(("编码", Self.encodingName(decoded.encoding) + (decoded.hasBOM ? " · BOM" : "")))
+            rows.append((L("Encoding", zh: "编码"), Self.encodingName(decoded.encoding) + (decoded.hasBOM ? " · BOM" : "")))
         }
-        if let info = session.viewerInfo { rows.append(("查看", info)) }
+        if let info = session.viewerInfo { rows.append((L("View", zh: "查看"), info)) }
         return rows
     }
 
@@ -153,7 +153,7 @@ struct InspectorSegments<Value: Hashable>: View {
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.contentBackground)
+                                    .fill(Color.raisedBackground)
                                     .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                             }
                         }
