@@ -112,7 +112,7 @@ struct AIInputBar: View {
                     .accessibilityLabel(L("Ask AI", zh: "向 AI 提问"))
                 trailing
             }
-            if let notice = notice ?? conversation.modelNotice {
+            if let notice = notice ?? conversation.notice {
                 Text(notice).font(.ui(size: 11.5)).foregroundStyle(.orange)
             }
         }
@@ -351,7 +351,7 @@ struct AIModelMenu: View {
         Menu {
             Section(L("AI Service", zh: "AI 服务")) {
                 ForEach(assistant.readyAgents) { a in
-                    Button { conversation.selectAgent(a.id); assistant.selectedAgent = a.id } label: {
+                    Button { conversation.pickAgent(a.id) } label: {
                         if a.id == conversation.agent { Label(a.id.title, systemImage: "checkmark") } else { Text(a.id.title) }
                     }
                 }
@@ -382,6 +382,11 @@ struct AIModelMenu: View {
                         }
                     }
                 }
+            }
+            if conversation.hasOwnChoice {
+                Divider()
+                Button(L("Use Default Model", zh: "使用默认模型")) { conversation.useDefaultModel() }
+                    .disabled(conversation.isBusy)
             }
         } label: {
             HStack(spacing: 3) {

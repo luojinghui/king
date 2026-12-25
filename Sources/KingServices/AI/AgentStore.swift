@@ -146,7 +146,11 @@ public struct AgentSummary: Codable, Equatable, Identifiable, Sendable {
 public struct AgentCLISession: Codable, Equatable, Sendable {
     public var agent: AIAgentID
     public var id: String
-    public init(agent: AIAgentID, id: String) { self.agent = agent; self.id = id }
+    /// The model and thinking level this conversation keeps, whatever the default becomes later.
+    public var options: [String: String]?
+    public init(agent: AIAgentID, id: String, options: [String: String]? = nil) {
+        self.agent = agent; self.id = id; self.options = options
+    }
 }
 
 /// A whole conversation on disk: `agents/<id>/conversation.json`.

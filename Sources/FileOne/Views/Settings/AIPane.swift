@@ -11,6 +11,10 @@ struct AIPane: View {
 
     var body: some View {
         PaneHeader(title: L("AI Assistant", zh: "AI 助手"), subtitle: L("Connect a model service directly, or use a local CLI. Switch in the chat input.", zh: "可直接连接模型服务，也可使用本机的 CLI。在对话输入框中切换。"))
+        DefaultModelGroup(assistant: assistant)
+        Text(L("Used for new chats. A model you switch to in a project or in your space is remembered there and doesn’t change this default.", zh: "用于新对话。在项目或空间中切换的模型只在该处记住，不会改变这里的默认值。"))
+            .font(.ui(size: 11.5)).foregroundStyle(.secondary)
+            .padding(.horizontal, 4).padding(.top, 10).padding(.bottom, 16)
         SettingsGroup(title: L("Custom API", zh: "自定义 API")) {
             SettingRow(title: L("OpenAI-Compatible API", zh: "OpenAI 兼容接口"), detail: apiDetail) {
                 Button(L("Configure…", zh: "配置…")) { editingAPI = true }
@@ -41,10 +45,10 @@ struct AIPane: View {
             }
         }
         .padding(.top, -10)
-        Text(L("Model and thinking level follow each CLI’s own settings by default. After you switch in the input, your choice is remembered.", zh: "模型与思考等级默认跟随各 CLI 自己的设置；在输入框里切换后会记住你的选择。"))
-            .font(.ui(size: 11.5)).foregroundStyle(.secondary)
-            .padding(.horizontal, 4).padding(.top, 10)
-        .onAppear { if !assistant.detecting { assistant.detect() } }
+        .onAppear {
+            if !assistant.detecting { assistant.detect() }
+            assistant.loadDefaultModels()
+        }
         .sheet(item: $editing) { id in AIAgentConfigSheet(id: id) }
     }
 
@@ -101,7 +105,7 @@ struct AIPane: View {
     }
 
     private func detail(_ id: AIAgentID, _ s: AIAgentStatus?) -> String {
-        let model = assistant.preferredModelName(for: id).map { L("Model: \($0)", zh: "模型：\($0)") } ?? L("Model: Follow CLI Default", zh: "模型：跟随 CLI 默认")
+        let model = assistant.choices.defaultOptions(for: id)["model"].map { L("Model: \($0)", zh: "模型：\($0)") } ?? L("Model: Follow CLI Default", zh: "模型：跟随 CLI 默认")
         switch s?.state {
         case .ready?:
             let cmd = ([s?.executable.map { AIToolRow.abbreviate($0.path) } ?? ""] + (s?.arguments ?? [])).joined(separator: " ")
@@ -112,7 +116,73 @@ struct AIPane: View {
     }
 }
 
-/// 「配置…」: executable path and ACP arguments overrides, and resetting the remembered model.
+/// 「默认模型」: service, model and thinking level of new conversations (spec 13 §1.2).
+private struct DefaultModelGroup: View {
+    let assistant: AIAssistant
+
+    var body: some View {
+        // The catalog itself is not observable.
+        let _ = assistant.catalogRevision
+        let agent = assistant.choices.defaultAgent ?? assistant.agent(in: nil)
+        let wanted = assistant.choices.defaultOptions(for: agent)
+        let standard = assistant.cachedOptions(for: agent, wanted: [:])
+        let options = assistant.cachedOptions(for: agent, wanted: wanted)
+        SettingsGroup(title: L("Default Model", zh: "默认模型")) {
+            SettingRow(title: L("AI Service", zh: "AI 服务"), detail: unavailable) {
+                Picker("", selection: Binding(get: { assistant.choices.defaultAgent }, set: { assistant.setDefaultAgent($0) })) {
+                    Text(L("Automatic", zh: "自动")).tag(AIAgentID?.none)
+                    ForEach(services) { Text($0.title).tag(AIAgentID?.some($0)) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingRow(title: L("Model", zh: "模型")) {
+                if agent == .api {
+                    Text(assistant.apiConfiguration?.model ?? L("Not Configured", zh: "未配置")).font(.ui(size: 12)).foregroundStyle(.secondary)
+                } else if let m = options.first(where: { $0.category == "model" }) {
+                    picker(m, wanted: wanted, standard: standard, agent: agent)
+                } else {
+                    Text(L("Models appear after connecting", zh: "连接后显示模型")).font(.ui(size: 12)).foregroundStyle(.secondary)
+                }
+            }
+            if agent != .api, let t = options.first(where: { $0.category == "thought_level" }) {
+                SettingRow(title: L("Thinking Level", zh: "思考等级")) { picker(t, wanted: wanted, standard: standard, agent: agent) }
+            }
+        }
+    }
+
+    /// Usable services, and the chosen one even while it isn't.
+    private var services: [AIAgentID] {
+        let ready = assistant.readyAgents.map(\.id)
+        return AIAgentID.allCases.filter { ready.contains($0) || $0 == assistant.choices.defaultAgent }
+    }
+
+    private var unavailable: String? {
+        guard let gone = assistant.unavailableAgent(in: nil) else { return nil }
+        let used = assistant.agent(in: nil)
+        return used == gone ? L("\(gone.title) is unavailable.", zh: "\(gone.title) 当前不可用。")
+            : L("\(gone.title) is unavailable. Using \(used.title) for now.", zh: "\(gone.title) 当前不可用，暂时使用 \(used.title)。")
+    }
+
+    private func picker(_ o: ACPConfigOption, wanted: [String: String], standard: [ACPConfigOption], agent: AIAgentID) -> some View {
+        let saved = wanted[AIAssistant.preferenceKey(o)]
+        let isModel = o.category == "model"
+        // The CLI's thinking level is only known for its own default model.
+        let base = isModel || wanted["model"] == nil ? standard.first { $0.id == o.id }?.currentChoice : nil
+        let name = base.map { isModel ? $0.name : AIAssistant.thoughtTitle($0) }
+        return Picker("", selection: Binding(get: { saved }, set: { assistant.setDefaultOption($0, for: o, agent: agent) })) {
+            Text(L("Follow CLI Default", zh: "跟随 CLI 默认") + (name.map { L(" (\($0))", zh: "（\($0)）") } ?? "")).tag(String?.none)
+            ForEach(o.choices, id: \.value) { c in
+                Text(isModel ? c.name : AIAssistant.thoughtTitle(c)).tag(String?.some(c.value))
+            }
+            if let saved, !o.choices.contains(where: { $0.value == saved }) {
+                Text(L("\(saved) (Unavailable)", zh: "\(saved)（不可用）")).tag(String?.some(saved))
+            }
+        }
+        .labelsHidden().fixedSize()
+    }
+}
+
+/// 「配置…」: executable path and ACP arguments overrides, and resetting its default model.
 struct AIAgentConfigSheet: View {
     let id: AIAgentID
     @State private var path = ""
@@ -138,8 +208,8 @@ struct AIAgentConfigSheet: View {
                 Text(L("Leave empty to use the default arguments.", zh: "留空使用默认参数。")).font(.ui(size: 11)).foregroundStyle(.secondary)
             }
             HStack {
-                Button(L("Restore CLI Default Model and Thinking Level", zh: "恢复 CLI 默认模型与思考等级")) { AIAssistant.shared.resetPreferences(for: id) }
-                    .disabled(AIAssistant.shared.preferences[id] == nil)
+                Button(L("Restore CLI Default Model and Thinking Level", zh: "恢复 CLI 默认模型与思考等级")) { AIAssistant.shared.resetDefaultOptions(for: id) }
+                    .disabled(AIAssistant.shared.choices.defaultOptions(for: id).isEmpty)
                 Spacer()
                 Button(L("Cancel", zh: "取消")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(L("Save", zh: "保存")) {

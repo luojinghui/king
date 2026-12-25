@@ -68,6 +68,12 @@ final class AgentConversation: Identifiable {
     /// Working directory of the CLI session (decided when the first session starts).
     private(set) var cwd: URL?
 
+    /// Options that belong to this conversation: fixed by its first message, or picked where no project or space
+    /// remembers them. nil → it follows the choice of its place (spec 13 §1.2).
+    private var ownOptions: [String: String]?
+    /// Options last applied to the live session.
+    @ObservationIgnored private var appliedOptions: [String: String] = [:]
+
     @ObservationIgnored private(set) var cliSession: AgentCLISession?
     /// Live session id, valid for `sessionClient`.
     @ObservationIgnored private(set) var sessionID: String?
@@ -125,8 +131,9 @@ final class AgentConversation: Identifiable {
         status = r.summary.status == .running ? .interrupted : r.summary.status
         unread = r.summary.unread
         title = r.summary.title
-        agent = r.cliSession?.agent ?? AIAssistant.shared.selectedAgent
+        agent = r.cliSession?.agent ?? AIAssistant.shared.agent(in: AIAssistant.shared.scope(for: r.summary.anchor))
         cliSession = r.cliSession
+        ownOptions = r.cliSession?.options
         cwd = r.cwd.map { URL(fileURLWithPath: $0) }
         changes = r.files
         items = r.entries.map(Self.item)
@@ -158,12 +165,18 @@ final class AgentConversation: Identifiable {
         guard isBlank, phase == .idle, a != anchor else { return }
         // A session in another working directory is dropped; the next message starts one in the right place.
         let moved = (cwd ?? startingCwd).map { hub.workingDirectory(anchor: a, references: references) != $0 } ?? false
+        let oldScope = scope
         anchor = a
         if moved {
             dropSession()
             cwd = nil
-            prewarm()
         }
+        // Another project may use another model.
+        if scope != oldScope {
+            ownOptions = nil
+            adoptChoice()
+        }
+        if moved { prewarm() }
     }
 
     /// Follows a rename or move of the anchor or of touched files.
@@ -174,6 +187,53 @@ final class AgentConversation: Identifiable {
     }
 
     // MARK: Agent & options
+
+    /// Where choices made in this conversation are remembered.
+    private var scope: String? { hub.scope(for: anchor) }
+    private var wantedOptions: [String: String] { ownOptions ?? hub.choices.options(for: agent, in: scope) }
+
+    /// The user picked a service in the model menu.
+    func pickAgent(_ id: AIAgentID) {
+        guard phase == .idle else { return }
+        let scope = scope
+        let next = id == agent ? wantedOptions : hub.choices.options(for: id, in: scope)
+        ownOptions = scope == nil || !isBlank ? next : nil
+        selectAgent(id)
+        if let scope { hub.rememberChoice(id, options: next, in: scope) }
+    }
+
+    /// Something was picked here instead of using the default.
+    var hasOwnChoice: Bool { scope.map(hub.choices.hasChoice) ?? (ownOptions != nil) }
+
+    /// 「使用默认模型」: forgets what this project, space or conversation picked.
+    func useDefaultModel() {
+        guard phase == .idle else { return }
+        ownOptions = nil
+        if let scope { hub.forgetChoice(in: scope) }
+        if isBlank { adoptChoice(); return }
+        let target = hub.agent(in: nil)
+        let next = hub.choices.defaultOptions(for: target)
+        ownOptions = next
+        guard target == agent else { selectAgent(target); return }
+        modelNotice = nil
+        let live = options
+        options = hub.cachedOptions(for: agent, wanted: next)
+        if isSaved { saveNow() }
+        guard let sid = sessionID, let c = hub.liveClient(agent), ObjectIdentifier(c) == sessionClient else { return }
+        // The session keeps earlier picks unless every option is set back explicitly.
+        let values = Dictionary(options.map { (AIAssistant.preferenceKey($0), $0.currentValue) }, uniquingKeysWith: { a, _ in a })
+        Task {
+            let updated = await hub.applyPreferences(values, client: c, session: sid, options: live)
+            if sessionID == sid { options = updated }
+        }
+    }
+
+    /// Shown under the input: a model that is gone, or the chosen service being replaced for now.
+    var notice: String? {
+        if let modelNotice { return modelNotice }
+        guard isBlank, ownOptions == nil, let gone = hub.unavailableAgent(in: scope), gone != agent else { return nil }
+        return L("\(gone.title) is unavailable. Using \(agent.title) for now.", zh: "\(gone.title) 当前不可用，暂时使用 \(agent.title)。")
+    }
 
     func selectAgent(_ id: AIAgentID) {
         guard id != agent, phase == .idle else { return }
@@ -198,7 +258,15 @@ final class AgentConversation: Identifiable {
 
     func choose(_ value: String, for option: ACPConfigOption) {
         modelNotice = nil
-        hub.rememberPreference(value, for: option, agent: agent)
+        let key = AIAssistant.preferenceKey(option)
+        var next = wantedOptions
+        next[key] = value
+        appliedOptions[key] = value
+        if scope == nil || !isBlank { ownOptions = next }
+        defer {
+            if let scope { hub.rememberChoice(agent, options: next, in: scope) }
+            if isSaved { saveNow() }
+        }
         // Without a session yet, creating it applies the choice.
         options = hub.picking(value, for: option, in: options, agent: agent)
         guard let sid = sessionID, let c = hub.liveClient(agent), ObjectIdentifier(c) == sessionClient else { return }
@@ -216,12 +284,19 @@ final class AgentConversation: Identifiable {
 
     /// The models and commands known from earlier sessions, until this conversation has its own.
     private func showCached() {
-        options = hub.cachedOptions(for: agent)
+        options = hub.cachedOptions(for: agent, wanted: wantedOptions)
         commands = hub.cachedCommands(for: agent)
     }
 
-    /// A blank conversation prepared earlier takes over choices made elsewhere since.
-    func adoptPreferences() {
+    /// A blank conversation prepared earlier takes over the service and model chosen for its place since.
+    func adoptChoice() {
+        guard isBlank, phase == .idle else { return }
+        if ownOptions != nil, !hub.isUsable(agent) { ownOptions = nil }
+        let target = ownOptions == nil ? hub.agent(in: scope) : agent
+        if target != agent { selectAgent(target) } else { adoptOptions() }
+    }
+
+    private func adoptOptions() {
         guard isBlank, phase == .idle else { return }
         // The library moved since: the prepared session runs in the old folder.
         if let dir = cwd ?? startingCwd, dir != hub.workingDirectory(anchor: anchor, references: references) {
@@ -233,14 +308,19 @@ final class AgentConversation: Identifiable {
             showCached()
             return
         }
+        let wanted = wantedOptions
+        guard wanted != appliedOptions else { return }
+        // Back to a CLI default: only a fresh session has it.
+        guard appliedOptions.keys.allSatisfy({ wanted[$0] != nil }) else { restartSession(); return }
+        appliedOptions = wanted
         Task {
-            let updated = await hub.applyPreferences(client: c, session: sid, agent: agent, options: options)
+            let updated = await hub.applyPreferences(wanted, client: c, session: sid, options: options)
             if sessionID == sid, updated != options { options = updated }
         }
     }
 
-    /// Starts over with a fresh session (the remembered choices were reset).
-    func restartSession() {
+    /// Starts over with a fresh session.
+    private func restartSession() {
         guard isBlank, phase == .idle else { return }
         dropSession()
         showCached()
@@ -268,6 +348,7 @@ final class AgentConversation: Identifiable {
         sessionClient = nil
         sessionTask = nil
         startingCwd = nil
+        appliedOptions = [:]
         sessionEpoch += 1
         warming = false
     }
@@ -317,15 +398,17 @@ final class AgentConversation: Identifiable {
                 hub.recordCommands(s.commands, for: agentID)
             }
             hub.recordOptions(s.options, isDefault: !resumed, for: agentID)
-            if let gone = hub.missingPreferredModel(in: s.options, agent: agentID) {
+            if let gone = hub.missingPreferredModel(in: s.options, wanted: wantedOptions, agent: agentID) {
                 modelNotice = L("Model \"\(gone)\" is no longer available. Using the default model for \(agentID.title).", zh: "模型「\(gone)」已不可用，已改用 \(agentID.title) 的默认模型。")
             }
             // Shown in one step, with the user's choices applied: no flash of the CLI's default model.
             var updated = s.options
             for _ in 0..<3 {
-                let wanted = hub.preferences[agentID]
-                updated = await hub.applyPreferences(client: c, session: s.id, agent: agentID, options: updated)
-                if hub.preferences[agentID] == wanted { break }   // else picked something meanwhile
+                let wanted = wantedOptions
+                appliedOptions = wanted
+                updated = await hub.applyPreferences(wanted, client: c, session: s.id, options: updated)
+                guard sessionID == s.id else { return }
+                if wantedOptions == wanted { break }   // else picked something meanwhile
             }
             guard sessionID == s.id else { return }
             if options != updated { options = updated }
@@ -390,6 +473,8 @@ final class AgentConversation: Identifiable {
             for u in involved where !FileService.isDirectory(u) && anchor.kind != .webPage { captureBaseline(u.path) }
         }
 
+        // From here on the conversation keeps its model, whatever is chosen elsewhere.
+        ownOptions = wantedOptions
         let earlier = transcript()
         draft = ""
         references = []
@@ -799,7 +884,8 @@ final class AgentConversation: Identifiable {
     }
 
     var record: AgentRecord {
-        AgentRecord(summary: summaryRow, cwd: cwd?.path, cliSession: cliSession,
+        let session = cliSession.map { AgentCLISession(agent: $0.agent, id: $0.id, options: $0.agent == agent ? ownOptions : nil) }
+        return AgentRecord(summary: summaryRow, cwd: cwd?.path, cliSession: session,
                     entries: items.map(Self.entry), files: changes, baselines: baselineFiles.isEmpty ? nil : baselineFiles)
     }
 

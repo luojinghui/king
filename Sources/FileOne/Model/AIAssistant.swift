@@ -44,11 +44,16 @@ final class AIAssistant {
     private(set) var detecting = false
     private(set) var detectedOnce = false
     private(set) var searchPath: [String] = []
-    /// Provider for new conversations (the last one picked).
-    var selectedAgent: AIAgentID { didSet { defaults.set(selectedAgent.rawValue, forKey: "ai.agent") } }
+    /// The default service and model, and those picked in projects and the space.
+    private(set) var choices: AIModelChoices {
+        didSet {
+            guard choices != oldValue, let data = try? JSONEncoder().encode(choices) else { return }
+            defaults.set(data, forKey: "ai.modelChoices")
+        }
+    }
+    /// Increases when the catalog learned something (Settings lists its models).
+    private(set) var catalogRevision = 0
     private(set) var overrides: [AIAgentID: AIAgentOverride]
-    /// Options the user picked, per agent (option id → value), re-applied to new sessions.
-    private(set) var preferences: [AIAgentID: [String: String]]
 
     // MARK: Conversations
 
@@ -107,9 +112,12 @@ final class AIAssistant {
         let f = d.double(forKey: "ai.panelFraction")
         panelFraction = f > 0 ? min(max(f, Self.fractionRange.lowerBound), Self.fractionRange.upperBound) : 1.0 / 3.0
         panelLarge = d.bool(forKey: "ai.panelLarge")
-        selectedAgent = AIAgentID(rawValue: d.string(forKey: "ai.agent") ?? "") ?? .codex
         overrides = (d.data(forKey: "ai.overrides")).flatMap { try? JSONDecoder().decode([AIAgentID: AIAgentOverride].self, from: $0) } ?? [:]
-        preferences = (d.data(forKey: "ai.preferences")).flatMap { try? JSONDecoder().decode([AIAgentID: [String: String]].self, from: $0) } ?? [:]
+        // King 1.12 and earlier remembered one choice for everything: it becomes the default.
+        choices = d.data(forKey: "ai.modelChoices").flatMap { try? JSONDecoder().decode(AIModelChoices.self, from: $0) }
+            ?? AIModelChoices(default: .init(
+                agent: d.string(forKey: "ai.agent").flatMap(AIAgentID.init),
+                options: d.data(forKey: "ai.preferences").flatMap { try? JSONDecoder().decode([AIAgentID: [String: String]].self, from: $0) } ?? [:]))
         // Start from what the last run found; detection confirms it in the background.
         if let path = d.stringArray(forKey: "ai.searchPath") {
             searchPath = AIDiscoveryService.merge(path, AIDiscoveryService.fallbackFolders)
@@ -120,10 +128,10 @@ final class AIAssistant {
         summaries = store.summaries
     }
 
-    /// Shortly after launch: starts the last used CLI and a session for the first new conversation, so its slow
+    /// Shortly after launch: starts the default CLI and a session for the first new conversation, so its slow
     /// first start (up to 15 s for some CLIs) happens before anyone waits for it. Does nothing until AI was used once.
     func warmUpAfterLaunch() {
-        guard !summaries.isEmpty || catalog.entry(selectedAgent) != nil else { return }
+        guard !summaries.isEmpty || catalog.entry(agent(in: nil)) != nil else { return }
         Task {
             try? await Task.sleep(nanoseconds: 800_000_000)
             newPageConversation().prewarm()
@@ -196,7 +204,7 @@ final class AIAssistant {
             if let existing = recentConversation(at: anchor) { setDock(existing) } else { d.reanchor(anchor) }
             return
         }
-        setDock(recentConversation(at: anchor) ?? AgentConversation(anchor: anchor, agent: selectedAgent))
+        setDock(recentConversation(at: anchor) ?? AgentConversation(anchor: anchor, agent: agent(in: scope(for: anchor))))
     }
 
     /// The conversation shown at a place: running, unread, or updated in the last 24 hours.
@@ -230,7 +238,7 @@ final class AIAssistant {
         guard let anchor = workspace.aiAnchor ?? dock?.anchor else { return }
         diffVisible = false
         revalidateIfStale()
-        let c = AgentConversation(anchor: anchor, agent: selectedAgent)
+        let c = AgentConversation(anchor: anchor, agent: agent(in: scope(for: anchor)))
         dock = c
         panelExpanded = false
         focusRequest += 1
@@ -253,11 +261,11 @@ final class AIAssistant {
     func newPageConversation() -> AgentConversation {
         revalidateIfStale()
         if let c = newPage, c.isBlank {
-            // It may have been prepared before the user picked something else elsewhere.
-            if c.agent != selectedAgent, c.draft.isEmpty { c.selectAgent(selectedAgent) } else { c.adoptPreferences() }
+            // It may have been prepared before the default changed.
+            c.adoptChoice()
             return c
         }
-        let c = AgentConversation(anchor: .none, agent: selectedAgent)
+        let c = AgentConversation(anchor: .none, agent: agent(in: nil))
         newPage = c
         return c
     }
@@ -465,7 +473,6 @@ final class AIAssistant {
     }
 
     var readyAgents: [AIAgentStatus] { (statuses + [apiStatus]).filter(\.isReady) }
-    var currentStatus: AIAgentStatus? { status(selectedAgent) }
     func status(_ id: AIAgentID) -> AIAgentStatus? {
         id == .api ? apiStatus : statuses.first { $0.id == id }
     }
@@ -480,14 +487,13 @@ final class AIAssistant {
         restartClient(.api)
         apiConfiguration = configuration
         apiLoadError = nil
+        // 「保存并使用」 makes it the default; projects keep their own choice.
         if configuration != nil {
-            selectedAgent = .api
-        } else if selectedAgent == .api {
-            selectedAgent = readyAgents.first?.id ?? .codex
+            choices.defaultAgent = .api
+        } else if choices.defaultAgent == .api {
+            choices.defaultAgent = nil
         }
-        for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && (configuration != nil || c.agent == .api) {
-            c.selectAgent(selectedAgent)
-        }
+        adoptChoices()
     }
 
     /// Explicit connection check. Never sends any conversation content or changes the active client.
@@ -521,6 +527,7 @@ final class AIAssistant {
             }
             loadedAPI = true
             apiTask = nil
+            if detectedOnce { adoptChoices() }
         }
         apiTask = t
         await t.value
@@ -543,7 +550,8 @@ final class AIAssistant {
             if cached == nil { rememberShellPath(result.path) }
             apply(result)
             // Moving to another provider needs to know whether the API is one of them.
-            if currentStatus?.isReady != true {
+            let wanted = [agent(in: nil)] + [dock, newPage].compactMap { $0 }.map(\.agent)
+            if wanted.contains(where: { status($0)?.isReady != true }) {
                 await api.value
                 guard !Task.isCancelled else { return }
             }
@@ -611,14 +619,10 @@ final class AIAssistant {
         detecting = false
         detectedOnce = true
         lastDetection = Date()
-        // Keep the choice on a ready agent.
-        if !(currentStatus?.isReady ?? false), let first = readyAgents.first {
-            KingLog.info("ai", "\(selectedAgent.rawValue) is not available, using \(first.id.rawValue)")
-            selectedAgent = first.id
+        if let gone = unavailableAgent(in: nil) {
+            KingLog.info("ai", "\(gone.rawValue) is not available, using \(agent(in: nil).rawValue)")
         }
-        for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && status(c.agent)?.isReady != true {
-            c.selectAgent(selectedAgent)
-        }
+        adoptChoices()
         prewarmBlank()
     }
 
@@ -636,18 +640,12 @@ final class AIAssistant {
 
     func override(for id: AIAgentID) -> AIAgentOverride { overrides[id] ?? AIAgentOverride() }
 
-    func resetPreferences(for id: AIAgentID) {
-        preferences[id] = nil
-        savePreferences()
-        // Sessions prepared with the old choice.
-        for c in [dock, newPage].compactMap({ $0 }) where c.isBlank && c.agent == id { c.restartSession() }
-    }
-
     // MARK: Model catalog
 
-    /// What a new conversation with this CLI will offer, known from earlier sessions (empty before the first one).
-    func cachedOptions(for id: AIAgentID) -> [ACPConfigOption] {
-        catalog.entry(id)?.resolved(preferences: preferences[id] ?? [:]) ?? []
+    /// What a new conversation with this CLI will offer once `wanted` is applied, known from earlier sessions
+    /// (empty before the first one).
+    func cachedOptions(for id: AIAgentID, wanted: [String: String]) -> [ACPConfigOption] {
+        catalog.entry(id)?.resolved(preferences: wanted) ?? []
     }
 
     func cachedCommands(for id: AIAgentID) -> [ACPCommand] { catalog.entry(id)?.commands ?? [] }
@@ -666,7 +664,9 @@ final class AIAssistant {
 
     func recordOptions(_ options: [ACPConfigOption], isDefault: Bool = false, for id: AIAgentID) {
         guard id != .api, !options.isEmpty else { return }
+        let old = catalog.entry(id)
         catalog.record(options, isDefault: isDefault, for: id)
+        if catalog.entry(id) != old { catalogRevision += 1 }
     }
 
     func recordCommands(_ commands: [ACPCommand], for id: AIAgentID) {
@@ -674,35 +674,95 @@ final class AIAssistant {
         catalog.record(commands: commands, for: id)
     }
 
-    /// The remembered model when the CLI no longer offers it. Reported once per launch; the choice itself is
+    /// The wanted model when the CLI no longer offers it. Reported once per launch; the choice itself is
     /// kept in case the model comes back.
-    func missingPreferredModel(in options: [ACPConfigOption], agent: AIAgentID) -> String? {
-        guard let v = preferences[agent]?["model"], let m = options.first(where: { $0.category == "model" }),
+    func missingPreferredModel(in options: [ACPConfigOption], wanted: [String: String], agent: AIAgentID) -> String? {
+        guard let v = wanted["model"], let m = options.first(where: { $0.category == "model" }),
               !m.choices.isEmpty, !m.choices.contains(where: { $0.value == v }),
               reportedMissing.insert("\(agent.rawValue)/\(v)").inserted else { return nil }
         return v
     }
 
-    func preferredModelName(for id: AIAgentID) -> String? { preferences[id]?["model"] }
+    /// Model choices are stored under "model" so they survive the legacy / config-option split.
+    static func preferenceKey(_ option: ACPConfigOption) -> String { option.category == "model" ? "model" : option.id }
 
-    func rememberPreference(_ value: String, for option: ACPConfigOption, agent: AIAgentID) {
-        // Model preferences are stored under "model" so they survive the legacy / config-option split.
-        let key = option.category == "model" ? "model" : option.id
-        preferences[agent, default: [:]][key] = value
-        selectedAgent = agent
-        savePreferences()
+    // MARK: Model choices (spec 13 §1.2)
+
+    /// Where a choice made at this place is remembered: its project, else the space. nil for the 「新对话」 page
+    /// and loose files, where it only counts for that conversation.
+    func scope(for a: AgentAnchor) -> String? {
+        switch a.kind {
+        case .none: return nil
+        case .smart, .webPage: return AIModelChoices.spaceScope
+        case .project: return a.projectID.flatMap(workspace.project).map { AIModelChoices.projectScope($0.id) }
+        case .document, .folder:
+            guard let u = a.url else { return nil }
+            if let p = workspace.projectContaining(u) { return AIModelChoices.projectScope(p.id) }
+            return workspace.libraryRoot.contains(u) ? AIModelChoices.spaceScope : nil
+        }
     }
 
-    private func savePreferences() {
-        if let data = try? JSONEncoder().encode(preferences) { defaults.set(data, forKey: "ai.preferences") }
+    /// Whether a service can be used, as far as known: nothing is ruled out before detection finished.
+    func isUsable(_ id: AIAgentID) -> Bool {
+        status(id)?.isReady == true || !detectedOnce || (id == .api && !loadedAPI)
     }
 
-    /// Applies remembered model / thinking choices to a new session; returns the resulting options.
-    func applyPreferences(client c: any AIAgentClient, session sid: String, agent: AIAgentID,
+    /// The service for new conversations in a scope. An unavailable one is replaced for now; the choice is kept.
+    func agent(in scope: String?) -> AIAgentID {
+        let wanted = choices.agent(in: scope)
+        if let wanted, isUsable(wanted) { return wanted }
+        return readyAgents.first?.id ?? wanted ?? .codex
+    }
+
+    /// The chosen service of a scope while it can't be used.
+    func unavailableAgent(in scope: String?) -> AIAgentID? {
+        choices.agent(in: scope).flatMap { isUsable($0) ? nil : $0 }
+    }
+
+    func rememberChoice(_ agent: AIAgentID, options: [String: String], in scope: String) {
+        choices.remember(agent, options: options, in: scope)
+        adoptChoices()
+    }
+
+    func forgetChoice(in scope: String) {
+        choices.forget(scope)
+        adoptChoices()
+    }
+
+    func setDefaultAgent(_ id: AIAgentID?) {
+        choices.defaultAgent = id
+        adoptChoices()
+        loadDefaultModels()
+    }
+
+    func setDefaultOption(_ value: String?, for option: ACPConfigOption, agent: AIAgentID) {
+        choices.setDefault(value, option: Self.preferenceKey(option), for: agent)
+        adoptChoices()
+    }
+
+    func resetDefaultOptions(for id: AIAgentID) {
+        choices.resetDefaultOptions(for: id)
+        adoptChoices()
+    }
+
+    /// Settings lists the default service's models: connects once when they were never seen.
+    func loadDefaultModels() {
+        let id = agent(in: nil)
+        guard id != .api, status(id)?.isReady == true, catalog.entry(id) == nil else { return }
+        newPageConversation().prewarm()
+    }
+
+    /// Conversations without a message yet take over what was chosen since.
+    private func adoptChoices() {
+        for c in [dock, newPage].compactMap({ $0 }) { c.adoptChoice() }
+    }
+
+    /// Applies the wanted model / thinking level to a session; returns the resulting options.
+    func applyPreferences(_ wanted: [String: String], client c: any AIAgentClient, session sid: String,
                           options: [ACPConfigOption]) async -> [ACPConfigOption] {
         var options = options
         // The model first: the thinking levels on offer depend on it.
-        let wanted = (preferences[agent] ?? [:]).sorted { a, b in a.key == "model" && b.key != "model" }
+        let wanted = wanted.sorted { a, b in a.key == "model" && b.key != "model" }
         for (optionID, value) in wanted {
             let key = optionID == "model" ? options.first { $0.category == "model" }?.id : optionID
             guard let key, let i = options.firstIndex(where: { $0.id == key }), options[i].currentValue != value,
