@@ -119,10 +119,15 @@ body .milkdown .ProseMirror blockquote p { margin: 4px 0; }
 body .milkdown .ProseMirror hr { background-color: var(--line2); padding: 0; height: 1px; margin: 2em 0; border: 0; }
 body .milkdown .ProseMirror img { max-width: 100%; border-radius: 8px; }
 
-/* Tables. */
-body .milkdown .milkdown-table-block { margin: 0 0 14px; }
-body .milkdown .milkdown-table-block table { width: auto; margin: 0; }
-body .milkdown .ProseMirror th, body .milkdown .ProseMirror td { border-color: var(--line2); padding: 6px 12px; line-height: 1.6; }
+/* Tables: stay within 100% of the reading column and wrap long URLs/code instead of overflowing. */
+body .milkdown .milkdown-table-block { margin: 0 0 14px; max-width: 100%; }
+body .milkdown .milkdown-table-block .table-wrapper { max-width: 100%; }
+body:not(.editing) .milkdown .milkdown-table-block .table-wrapper { overflow-x: auto; }
+body .milkdown .milkdown-table-block table { width: 100%; max-width: 100%; table-layout: auto; margin: 0; }
+body .milkdown .ProseMirror th, body .milkdown .ProseMirror td {
+  border-color: var(--line2); padding: 6px 12px; line-height: 1.6;
+  overflow-wrap: anywhere; word-break: break-word;
+}
 body .milkdown .ProseMirror th { background: var(--codebg); font-weight: 600; }
 body .milkdown .ProseMirror th p, body .milkdown .ProseMirror td p { margin: 0; }
 
@@ -152,5 +157,6 @@ body.king-print .milkdown .milkdown-code-block :is(.cm-editor, .cm-scroller, .cm
 body.king-print .milkdown .milkdown-code-block .cm-content { white-space: pre-wrap !important; overflow-wrap: anywhere; }
 body.king-print .milkdown .milkdown-list-item-block > .list-item { display: block; position: relative; padding-left: 34px; }
 body.king-print .milkdown .milkdown-list-item-block > .list-item > .label-wrapper { position: absolute; left: 0; top: 0; }
+body.king-print .milkdown .milkdown-table-block .table-wrapper { overflow: visible; }
 body.king-print .milkdown .milkdown-table-block table { max-width: 100%; }
 body.king-print .milkdown .ProseMirror :is(th, td) { overflow-wrap: anywhere; }
