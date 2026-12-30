@@ -112,7 +112,7 @@ struct ProjectChangesList: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if layout == "tree" { grouped(list) } else { ForEach(list) { row($0, showsDir: true, indent: 0) } }
                             if list.isEmpty {
-                                Text(L("No changed files matching “\(model.trimmedFilter)”", zh: "没有匹配“\(model.trimmedFilter)”的变更文件"))
+                                Text(L("No changed files matching “\(model.trimmedChangesFilter)”", zh: "没有匹配“\(model.trimmedChangesFilter)”的变更文件"))
                                     .font(.ui(size: 12)).foregroundStyle(.tertiary).padding(12)
                             }
                             if let n = git.snapshot?.truncated, n > 0 {

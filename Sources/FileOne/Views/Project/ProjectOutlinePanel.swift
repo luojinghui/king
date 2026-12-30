@@ -40,7 +40,6 @@ struct ProjectOutlinePanel: View {
             }
         }
         .background(Color.sidebarBackground.opacity(0.55))
-        .onChange(of: model.filter) { if !model.trimmedFilter.isEmpty && !model.showsChanges { model.buildIndex() } }
         .onChange(of: model.wantsSearchFocus, initial: true) {
             guard model.wantsSearchFocus else { return }
             model.wantsSearchFocus = false
@@ -77,7 +76,7 @@ struct ProjectOutlinePanel: View {
             ToolbarButton(symbol: "list.bullet.indent", help: L("By Folder", zh: "按目录"), isOn: changesLayout == "tree") { changesLayout = "tree" }
             ToolbarButton(symbol: "arrow.clockwise", help: L("Refresh", zh: "刷新")) { model.refresh() }
         } else {
-            let anyExpanded = model.expanded.contains { !$0.isEmpty }
+            let anyExpanded = model.trimmedFilter.isEmpty && model.expanded.contains { !$0.isEmpty }
             ToolbarButton(symbol: "scope", help: L("Reveal Current File ⌥⌘L", zh: "聚焦当前文件 ⌥⌘L"), disabled: selectedRel.isEmpty) {
                 model.focus(on: selection)
             }
@@ -103,7 +102,7 @@ struct ProjectOutlinePanel: View {
                 Divider()
                 Button(L("Refresh", zh: "刷新")) { model.refresh() }
             } else {
-                let anyExpanded = model.expanded.contains { !$0.isEmpty }
+                let anyExpanded = model.trimmedFilter.isEmpty && model.expanded.contains { !$0.isEmpty }
                 Button(L("Reveal Current File", zh: "聚焦当前文件")) { model.focus(on: selection) }
                     .disabled(selectedRel.isEmpty)
                 Button(L("Collapse All", zh: "全部收起")) { model.collapseAll() }
@@ -182,14 +181,14 @@ struct ProjectOutlinePanel: View {
             return key == .downArrow || key == .upArrow ? select(rows[0].item) : nil
         }
         let item = rows[i].item
-        let expanded = model.trimmedFilter.isEmpty ? model.expanded.contains(item.rel) : true
+        let expanded = model.isFolderExpanded(item.rel)
         switch key {
         case .upArrow:
             return i > 0 ? select(rows[i - 1].item) : rel
         case .downArrow:
             return i + 1 < rows.count ? select(rows[i + 1].item) : rel
         case .leftArrow:
-            if item.isFolder && expanded && model.trimmedFilter.isEmpty {
+            if item.isFolder && expanded {
                 model.toggleExpanded(item.rel); return rel
             }
             guard !item.rel.isEmpty, let parent = rows.first(where: { $0.item.rel == ProjectItem.parent(of: item.rel) })
@@ -235,16 +234,17 @@ struct ProjectOutlinePanel: View {
     }
 
     private var filterField: some View {
-        HStack(spacing: 2) {
+        let input = model.showsChanges ? $model.changesFilter : $model.filter
+        return HStack(spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.ui(size: 11))
-                TextField(model.showsChanges ? L("Filter changed files", zh: "筛选变更文件") : L("Search filenames or contents", zh: "搜索文件名或内容"), text: $model.filter)
+                TextField(model.showsChanges ? L("Filter changed files", zh: "筛选变更文件") : L("Search filenames or contents", zh: "搜索文件名或内容"), text: input)
                     .textFieldStyle(.plain)
                     .focused($filterFocused)
                     .font(.ui(size: 12.5))
                     .foregroundStyle(.primary)
-                if !model.filter.isEmpty {
-                    Button { model.filter = "" } label: {
+                if !input.wrappedValue.isEmpty {
+                    Button { input.wrappedValue = "" } label: {
                         Image(systemName: "xmark.circle.fill").font(.ui(size: 11))
                     }
                     .buttonStyle(.plain)
@@ -325,7 +325,7 @@ struct ProjectOutlinePanel: View {
                 line.lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 if !model.contentHits.isEmpty {
-                    let collapsed = !model.collapsedHitFiles.isEmpty
+                    let collapsed = model.hasCollapsedResults
                     Button { model.setAllHitsCollapsed(!collapsed) } label: {
                         Image(systemName: collapsed ? FoldChevronsIcon.expand : FoldChevronsIcon.collapse)
                             .font(.ui(size: 10.5))
@@ -431,7 +431,7 @@ private struct ProjectOutlineRowView: View {
     private var isRoot: Bool { item.rel.isEmpty }
     private var isExpanded: Bool {
         if hitCount > 0 { return !model.collapsedHitFiles.contains(item.rel) }
-        return model.trimmedFilter.isEmpty ? model.expanded.contains(item.rel) : true
+        return model.isFolderExpanded(item.rel)
     }
     /// Search matches in this file (0 for folders and outside the filter).
     private var hitCount: Int { item.isFolder ? 0 : model.contentMatches(item.rel).count }
@@ -499,7 +499,7 @@ private struct ProjectOutlineRowView: View {
                 Circle().fill(GitStyle.modified.opacity(0.85)).frame(width: 6, height: 6)
                     .padding(.trailing, 4)
                     .hoverTip(L("Contains changes", zh: "包含变更"))
-            } else {
+            } else if !item.isFolder || model.trimmedFilter.isEmpty {
                 Text(item.isFolder ? (item.childCount.map(String.init) ?? "") : ProjectStyle.size(item.size))
                     .font(.ui(size: 11).monospacedDigit())
                     .foregroundStyle(.tertiary)
@@ -539,7 +539,7 @@ private struct ProjectOutlineRowView: View {
     }
 
     private func toggleFolder() {
-        if item.isFolder && model.trimmedFilter.isEmpty { model.toggleExpanded(item.rel) }
+        if item.isFolder { model.toggleExpanded(item.rel) }
     }
 
     @ViewBuilder

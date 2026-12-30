@@ -158,7 +158,7 @@ final class ProjectModels {
 
 @MainActor @Observable
 final class ProjectModel {
-    static let indexLimit = 20_000
+    nonisolated static let indexLimit = 20_000
 
     let id: UUID
     @ObservationIgnored unowned let workspace: Workspace
@@ -168,9 +168,17 @@ final class ProjectModel {
     /// Listed folders by relative path.
     private(set) var children: [String: [ProjectItem]] = [:]
     var expanded: Set<String> { didSet { persistExpanded() } }
+    var changesFilter = ""
+    var trimmedChangesFilter: String { changesFilter.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var collapsedSearchFolders: Set<String> = []
     var filter = "" { didSet { if filter != oldValue { filterDidChange() } } }
     /// Aa · ab · .* and include / exclude globs of the project search.
-    var searchOptions = ContentSearchOptions() { didSet { if searchOptions != oldValue { scheduleContentSearch(delay: 0.15) } } }
+    var searchOptions = ContentSearchOptions() {
+        didSet {
+            guard searchOptions != oldValue else { return }
+            filterDidChange(delay: 0.15)
+        }
+    }
     /// 包含 / 排除 fields shown under the filter.
     var showsSearchDetails = false
     /// Search results for `searchedQuery` + `searchedOptions` (rel → matches in the file).
@@ -207,7 +215,12 @@ final class ProjectModel {
     var branchName: String? { git.branch?.head }
     /// 文件 | 变更, remembered per project.
     var outlineMode: OutlineMode {
-        didSet { UserDefaults.standard.set(outlineMode.rawValue, forKey: "king.project.\(id.uuidString).outlineMode") }
+        didSet {
+            guard oldValue != outlineMode else { return }
+            UserDefaults.standard.set(outlineMode.rawValue, forKey: "king.project.\(id.uuidString).outlineMode")
+            KingLog.info("search", "outline \(oldValue.rawValue) -> \(outlineMode.rawValue)")
+            if !searchQuery.isEmpty { scheduleContentSearch(delay: 0) }
+        }
     }
     /// Project-relative path of the change shown in the diff view.
     var selectedChange: String?
@@ -283,7 +296,7 @@ final class ProjectModel {
 
     /// Changes matching the outline filter.
     var filteredChanges: [ProjectChange] {
-        let q = trimmedFilter
+        let q = trimmedChangesFilter
         guard !q.isEmpty else { return git.changes }
         return git.changes.filter { $0.rel.localizedCaseInsensitiveContains(q) }
     }
@@ -315,7 +328,7 @@ final class ProjectModel {
         git.activate(root: url)
         ensureChildren("")
         for rel in expanded { ensureChildren(rel) }
-        if !filter.isEmpty { buildIndex(); scheduleContentSearch(delay: 0) }
+        if !searchQuery.isEmpty { scheduleContentSearch(delay: 0) }
         if fileCount == nil || force { recount() }
     }
 
@@ -354,6 +367,7 @@ final class ProjectModel {
         }
         guard let root else { return nil }
         let rules = self.rules
+        KingLog.info("search", "index start")
         indexing = true
         let task = Task { [weak self] in
             let nodes = await Task.detached(priority: .userInitiated) {
@@ -362,6 +376,7 @@ final class ProjectModel {
             guard let self, !Task.isCancelled else { return }
             var out: [String: [ProjectItem]] = [:]
             for (k, v) in nodes { out[k] = v.map(ProjectItem.init) }
+            KingLog.info("search", "index ready folders=\(out.count)")
             self.index = out
             self.indexBuiltAt = Date()
             for (k, v) in out where self.children[k] == nil { self.children[k] = v }
@@ -435,12 +450,14 @@ final class ProjectModel {
 
     // MARK: Content search
 
-    private func filterDidChange() {
+    private func filterDidChange(delay: Double = 0.25) {
+        collapsedSearchFolders = []
+        collapsedHitFiles = []
         if trimmedFilter.isEmpty {
             clearSearchResults()
             clearRevealHighlight()
         }
-        scheduleContentSearch()
+        scheduleContentSearch(delay: delay)
     }
 
     private func clearSearchResults() {
@@ -457,6 +474,7 @@ final class ProjectModel {
     /// Debounced search of names and file contents (files in the index, text only, ≤ 2 MB).
     @discardableResult
     func scheduleContentSearch(delay: Double = 0.25) -> Task<Void, Never>? {
+        if contentSearching { KingLog.info("search", "cancel pending search") }
         contentTask?.cancel()
         let q = searchQuery
         let options = searchOptions
@@ -465,19 +483,33 @@ final class ProjectModel {
             contentSearching = false
             return nil
         }
+        KingLog.info("search", "schedule file search")
+        searchError = nil
         contentSearching = true
         let task = Task { [weak self] in
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled, let self else { return }
             await self.buildIndex(maxAge: Self.indexMaxAge)?.value
-            guard !Task.isCancelled, let index = self.index else { return }
+            guard !Task.isCancelled else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.contentSearching = false
+                    self.contentTask = nil
+                }
+            }
+            guard let index = self.index else {
+                self.clearSearchResults()
+                self.searchError = L("Index unavailable. Refresh the outline.", zh: "索引不可用，请刷新目录大纲。")
+                KingLog.warn("search", "index unavailable")
+                return
+            }
             let matcher: ContentMatcher
             do { matcher = try ContentMatcher(query: q, options: options) } catch {
                 self.clearSearchResults()
                 if case .invalidRegex(let message)? = error as? ContentMatcher.Failure { self.searchError = message }
                 self.searchedQuery = q
                 self.searchedOptions = options
-                self.contentSearching = false
+                KingLog.warn("search", "invalid search pattern")
                 return
             }
             let globs = PathGlobFilter(include: options.include, exclude: options.exclude)
@@ -506,7 +538,7 @@ final class ProjectModel {
             self.searchError = nil
             self.searchedQuery = q
             self.searchedOptions = options
-            self.contentSearching = false
+            KingLog.info("search", "complete names=\(names.count) files=\(hits.count) matches=\(result.totalMatches)")
         }
         contentTask = task
         return task
@@ -518,7 +550,10 @@ final class ProjectModel {
         return nameHits.filter { contentHits[$0.rel] == nil }.count
     }
 
+    var hasCollapsedResults: Bool { !collapsedSearchFolders.isEmpty || !collapsedHitFiles.isEmpty }
+
     func setAllHitsCollapsed(_ collapsed: Bool) {
+        if !collapsed { collapsedSearchFolders = [] }
         collapsedHitFiles = collapsed ? Set(contentHits.keys) : []
     }
 
@@ -557,10 +592,11 @@ final class ProjectModel {
             }
             walk("", 1)
         } else {
-            guard let index else { return out }
+            // An unfiltered child count must never masquerade as a search result.
+            guard let index, searchIsCurrent, !nameHits.isEmpty || !contentHits.isEmpty else { return [] }
+            guard isFolderExpanded("") else { return out }
             var keep = Set<String>()
-            var hits = matches.map(\.rel)
-            if searchIsCurrent { hits += contentHits.keys }
+            let hits = nameHits.map(\.rel) + contentHits.keys
             for rel in hits {
                 keep.insert(rel)
                 for a in ProjectItem.ancestors(of: rel) { keep.insert(a) }
@@ -568,7 +604,10 @@ final class ProjectModel {
             func walk(_ rel: String, _ depth: Int) {
                 for c in index[rel] ?? [] where keep.contains(c.rel) {
                     out.append(ProjectOutlineRow(item: c, depth: depth))
-                    if c.isFolder { walk(c.rel, depth + 1); continue }
+                    if c.isFolder {
+                        if isFolderExpanded(c.rel) { walk(c.rel, depth + 1) }
+                        continue
+                    }
                     guard !collapsedHitFiles.contains(c.rel) else { continue }
                     for m in contentMatches(c.rel) { out.append(ProjectOutlineRow(item: c, depth: depth + 1, match: m)) }
                 }
@@ -580,7 +619,15 @@ final class ProjectModel {
 
     // MARK: Expansion
 
+    func isFolderExpanded(_ rel: String) -> Bool {
+        trimmedFilter.isEmpty ? expanded.contains(rel) : !collapsedSearchFolders.contains(rel)
+    }
+
     func toggleExpanded(_ rel: String) {
+        if !trimmedFilter.isEmpty {
+            if !collapsedSearchFolders.insert(rel).inserted { collapsedSearchFolders.remove(rel) }
+            return
+        }
         if expanded.contains(rel) { expanded.remove(rel) } else { ensureChildren(rel); expanded.insert(rel) }
     }
 
