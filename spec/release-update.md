@@ -13,7 +13,8 @@
    └─ 确认后 push 分支和 tag
             │
             ▼
-GitHub Actions  .github/workflows/release.yml（由 tag v* 触发，runner 为 macos-26）
+GitHub Actions  .github/workflows/release.yml（由 tag v* 或手动 workflow_dispatch 触发，默认 runner 为 macos-26-intel）
+  └─ 若 GitHub 托管 Runner 排队超时，也可本机执行 scripts/publish-local.sh v1.1.0（或 scripts/release.sh --local）完成同等双架构构建、签名与发布
    1. 校验 tag 和 Info.plist 的版本一致
    2. 把自签证书导入临时钥匙串
    3. UNIVERSAL=1 scripts/bundle.sh：arm64 和 x86_64 各编一次，再用 lipo 合并，
@@ -48,8 +49,9 @@ GitHub 会把 `releases/latest/download/<文件名>` 自动跳转到最新正式
 | `SettingsPanes.swift`（`AboutPane`） | 「检查更新」按钮，显示当前更新状态和上次检查时间；「自动检查更新」开关（默认开） |
 | `Resources/Info.plist` | `SUFeedURL`、`SUPublicEDKey`、`SUEnableAutomaticChecks`、`SUScheduledCheckInterval` |
 | `scripts/bundle.sh` | 支持 `UNIVERSAL=1` 打双架构包；嵌入 Sparkle；从内到外签名；签名身份自动选择 |
-| `scripts/release.sh` | 发版：版本校验、CHANGELOG 归档、提交、打 tag、push |
-| `.github/workflows/release.yml` | CI 构建与发布 |
+| `scripts/release.sh` | 发版：版本校验、CHANGELOG 归档、提交、打 tag、push（加 `--local` 可直接调用本地发布） |
+| `scripts/publish-local.sh` | 本地一键双架构构建、签名、打包（zip/dmg）、生成 `appcast.xml` 并上传 GitHub Release（支持 `gh` CLI 或 `GITHUB_TOKEN`，`--dry-run` 仅本地出包） |
+| `.github/workflows/release.yml` | CI 构建与发布（默认 `macos-26-intel`，带 SwiftPM 缓存，支持 `workflow_dispatch` 按 tag/runner 手动补发） |
 | `CHANGELOG.md` | 更新说明的唯一来源 |
 
 ## 3. 签名

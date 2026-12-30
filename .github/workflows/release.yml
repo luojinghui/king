@@ -11,30 +11,51 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v1.15.0)'
+        required: true
+        type: string
+      runner:
+        description: 'GitHub-hosted macOS runner'
+        required: false
+        default: 'macos-26-intel'
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   release:
-    runs-on: macos-26
+    # Prefer macos-26-intel to avoid frequent macOS arm64 hosted runner capacity timeouts.
+    # scripts/bundle.sh with UNIVERSAL=1 cross-compiles both arm64 and x86_64 regardless of host arch.
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Resolve version
         id: v
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           PLIST_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
           if [ "$VERSION" != "$PLIST_VERSION" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match Info.plist version $PLIST_VERSION (use scripts/release.sh)"
+            echo "::error::Tag $TAG does not match Info.plist version $PLIST_VERSION (use scripts/release.sh)"
             exit 1
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           case "$VERSION" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
           swift --version
@@ -56,6 +77,14 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/king.p12"
           security find-identity -p codesigning "$KC"
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build universal King.app
         env:
@@ -93,7 +122,7 @@ jobs:
           REPO_URL="https://github.com/${{ github.repository }}"
           echo "$SPARKLE_ED_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast \
             --ed-key-file - \
-            --download-url-prefix "$REPO_URL/releases/download/$GITHUB_REF_NAME/" \
+            --download-url-prefix "$REPO_URL/releases/download/${{ steps.v.outputs.tag }}/" \
             --embed-release-notes \
             --maximum-deltas 0 \
             --link "$REPO_URL/releases" \
@@ -104,6 +133,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.v.outputs.tag }}
           name: King ${{ steps.v.outputs.version }}
           body_path: dist/appcast/King-${{ steps.v.outputs.version }}.md
           prerelease: ${{ steps.v.outputs.prerelease }}

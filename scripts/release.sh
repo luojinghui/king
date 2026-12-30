@@ -3,10 +3,11 @@
 # Info.plist, commits, tags vX.Y.Z and pushes. GitHub Actions (.github/workflows/release.yml) then
 # builds, signs and publishes it; installed apps pick it up through Sparkle.
 #
-# Usage: scripts/release.sh [X.Y.Z] [-y]
-#   X.Y.Z  defaults to the next minor version (1.0.38 → 1.1.0), so a release always outranks the
-#          patch-bumped local builds made by scripts/bundle.sh.
-#   -y     push without asking.
+# Usage: scripts/release.sh [X.Y.Z] [-y] [--local]
+#   X.Y.Z    defaults to the next minor version (1.0.38 → 1.1.0), so a release always outranks the
+#            patch-bumped local builds made by scripts/bundle.sh.
+#   -y       push without asking.
+#   --local  after pushing, also build & publish the GitHub Release locally via scripts/publish-local.sh.
 # See spec/release-update.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,12 +15,13 @@ cd "$(dirname "$0")/.."
 PLIST=Resources/Info.plist
 PB=/usr/libexec/PlistBuddy
 CHANGELOG=CHANGELOG.md
-VERSION="" ; YES=0
+VERSION="" ; YES=0 ; LOCAL=0
 for arg in "$@"; do
   case "$arg" in
     -y) YES=1 ;;
+    --local) LOCAL=1 ;;
     [0-9]*.[0-9]*.[0-9]*) VERSION="$arg" ;;
-    *) echo "usage: scripts/release.sh [X.Y.Z] [-y]" >&2; exit 2 ;;
+    *) echo "usage: scripts/release.sh [X.Y.Z] [-y] [--local]" >&2; exit 2 ;;
   esac
 done
 
@@ -71,3 +73,8 @@ fi
 git push origin "$BRANCH" "$TAG"
 URL="$(git remote get-url origin | sed -E 's#^git@github.com:#https://github.com/#; s#\.git$##')"
 echo "Pushed. Build: $URL/actions   Release: $URL/releases/tag/$TAG"
+
+if [ "$LOCAL" = "1" ]; then
+  echo ""
+  exec scripts/publish-local.sh "$TAG" --overwrite
+fi
