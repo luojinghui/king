@@ -42,6 +42,8 @@ import Foundation
         let src = "{\n  a: 123, // note\n  'b-c': 'it\\'s \"x\"',\n  c: [ { f: .5, }, +1, 2., ],\n  /* x */ 中文: true,\n}"
         let out = try JSONFormatter.format(src, relaxed: true).get()
         #expect(out == "{\n  \"a\": 123,\n  \"b-c\": \"it's \\\"x\\\"\",\n  \"c\": [\n    {\n      \"f\": 0.5\n    },\n    1,\n    2\n  ],\n  \"中文\": true\n}")
+        #expect(JSONFormatter.validate("+1") != nil)
+        #expect(JSONFormatter.validate(".5") != nil)
         #expect(JSONFormatter.validate("{a: 1}") != nil)
         #expect(JSONFormatter.validate("{a: }", relaxed: true) != nil)
     }
@@ -100,6 +102,7 @@ import Foundation
         #expect(FileKind.forExtension("jpg") == .image)
         #expect(FileKind.forExtension("JPEG") == .image)
         #expect(FileKind.forExtension("heic") == .image)
+        #expect(FileKind.forExtension("ts") == .code(.typescript))
         #expect(FileKind.forExtension("mp4") == .media)
         #expect(FileKind.forExtension("mp3") == .media)
         #expect(FileKind.forExtension("docx") == .document)

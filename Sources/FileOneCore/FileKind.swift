@@ -48,7 +48,7 @@ public enum FileKind: Equatable, Sendable {
             return .image
         case "pdf": return .pdf
         case "mp4", "m4v", "mov", "qt", "mp3", "m4a", "m4b", "wav", "aac", "aif", "aiff", "aifc", "flac", "caf",
-             "3gp", "ts":
+             "3gp":
             return .media
         case "doc", "docx", "xls", "xlsx", "ppt", "pptx", "key", "pages", "numbers", "rtf", "rtfd", "odt",
              "ods", "odp", "ttf", "otf", "ttc", "usdz", "reality", "epub":

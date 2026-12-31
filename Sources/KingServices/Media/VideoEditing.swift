@@ -167,19 +167,25 @@ public enum VideoEditing {
                                    outputSize: CGSize? = nil) async throws -> AVVideoComposition {
         let compiled = CompiledMediaEdits(edits, sourceSize: info.size)
         let target = outputSize ?? compiled.size
-        let composition = try await AVMutableVideoComposition.videoComposition(with: asset) { request in
+        let filtered = try await AVVideoComposition(applyingFiltersTo: asset) { request in
             let source = request.sourceImage
             let origin = source.extent.origin
             let upright = source.transformed(by: CGAffineTransform(translationX: -origin.x, y: -origin.y))
             let image = MediaRenderer.resized(compiled.apply(to: upright), from: compiled.size, to: target)
-            request.finish(with: image, context: nil)
+            return AVCIImageFilteringResult(resultImage: image)
         }
-        composition.renderSize = target
-        // Edited video is written as standard dynamic range.
-        composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
-        composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
-        composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
-        return composition
+        // Keep the Core Image filter instructions and timing, and render in SDR.
+        let configuration = AVVideoComposition.Configuration(
+            colorPrimaries: AVVideoColorPrimaries_ITU_R_709_2,
+            colorTransferFunction: AVVideoTransferFunction_ITU_R_709_2,
+            colorYCbCrMatrix: AVVideoYCbCrMatrix_ITU_R_709_2,
+            customVideoCompositorClass: filtered.customVideoCompositorClass,
+            frameDuration: filtered.frameDuration,
+            instructions: filtered.instructions,
+            renderSize: target,
+            sourceTrackIDForFrameTiming: filtered.sourceTrackIDForFrameTiming
+        )
+        return AVVideoComposition(configuration: configuration)
     }
 
     /// The edited frame at `seconds`.

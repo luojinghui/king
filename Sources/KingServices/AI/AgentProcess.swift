@@ -30,7 +30,7 @@ public final class AgentProcess: @unchecked Sendable {
         posix_spawn_file_actions_adddup2(&actions, inPipe.fileHandleForReading.fileDescriptor, 0)
         posix_spawn_file_actions_adddup2(&actions, outPipe.fileHandleForWriting.fileDescriptor, 1)
         posix_spawn_file_actions_adddup2(&actions, errPipe.fileHandleForWriting.fileDescriptor, 2)
-        if let cwd { posix_spawn_file_actions_addchdir_np(&actions, cwd.path) }
+        if let cwd { posix_spawn_file_actions_addchdir(&actions, cwd.path) }
 
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)

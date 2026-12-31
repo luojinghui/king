@@ -100,7 +100,7 @@ public enum JSONFormatter {
             case "f": try literal("false")
             case "n": try literal("null")
             case "-", "0"..."9": try number()
-            case "+", "." where relaxed: try number()
+            case "+" where relaxed, "." where relaxed: try number()
             default: throw issue("Unexpected character '\(c)'")
             }
         }
