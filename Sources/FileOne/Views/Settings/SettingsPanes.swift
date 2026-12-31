@@ -337,7 +337,7 @@ struct AboutPane: View {
                     .disabled(updater.isAvailable && !updater.canCheckForUpdates)
             }
             if updater.isAvailable {
-                SettingRow(title: L("Automatically Check for Updates", zh: "自动检查更新"), detail: L("Checks daily and downloads in the background.", zh: "每天检查，后台下载")) {
+                SettingRow(title: L("Automatically Check for Updates", zh: "自动检查更新"), detail: L("Checks at launch and daily, then downloads updates in the background.", zh: "每次启动时及之后每 24 小时检查，后台下载更新")) {
                     SettingSwitch(isOn: $updater.automaticallyChecks)
                 }
             }

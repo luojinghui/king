@@ -89,12 +89,11 @@ final class AppUpdater: NSObject {
         lastCheckDate = updater.lastUpdateCheckDate
     }
 
-    /// Creates the updater so its scheduled checks start; call once at launch.
-    /// `KING_CHECK_UPDATES_ON_LAUNCH=1` forces a background check right away (for testing the update UI).
+    /// Called once at launch, before Sparkle schedules its first automatic check.
     func start() {
-        if ProcessInfo.processInfo.environment["KING_CHECK_UPDATES_ON_LAUNCH"] == "1" {
-            updater?.checkForUpdatesInBackground()
-        }
+        guard let updater, automaticallyChecks || debug, !updater.sessionInProgress else { return }
+        trace("launchCheck")
+        updater.checkForUpdatesInBackground()
     }
 
     // MARK: - Actions
